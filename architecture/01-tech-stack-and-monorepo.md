@@ -53,7 +53,7 @@ Synapse/
 
 ## 3. Non-Negotiable Code & Quality Gates (CI & Pre-Commit)
 
-Every commit and pull request is validated by `.githooks/pre-commit`, `playbooks/scripts/verify-lexicon-completeness.py`, and `.github/workflows/ci.yml` against the following strict thresholds:
+Every commit and pull request is validated by `.githooks/pre-commit`, `playbooks/scripts/verify-lexicon-completeness.py`, `playbooks/scripts/verify-go-coverage.sh`, and `.github/workflows/ci.yml` against the following strict thresholds. `.github/workflows/release.yml` repeats that Go gate, cross-compiles release binaries, and builds the GHCR images on every pull request without publishing. Tag pushes (`vX.Y.Z`) and a manual dispatch publish the GitHub Release and GHCR images with the built-in `GITHUB_TOKEN`.
 
 1. **Strict File Size Caps (Modularization Requirement):**
    - **Go files (`*.go`):** Maximum **`499` lines** (`< 500` lines).
