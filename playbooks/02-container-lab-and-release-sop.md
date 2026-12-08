@@ -58,4 +58,6 @@ git push origin vX.Y.Z
 bash containers/manage.sh restart
 
 # 4. Verify GitHub Actions CI & Release workflows complete with 0 errors
+#    Pull requests run release.yml in build-only mode (no GHCR push, no GitHub Release).
+#    Publishing happens on the `vX.Y.Z` tag push, or via workflow_dispatch with a semver tag.
 ```

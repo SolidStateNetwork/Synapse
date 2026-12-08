@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -458,7 +459,7 @@ func TestMultiCoreSharedHealthCollectorMergesTargets(t *testing.T) {
 	rawAg.connectedTargets = nil
 	rawAg.setTargetConnected("127.0.0.1:8443", true)
 	_ = sSess.Close()
-	_ = rawAg.runSingleTelemetryStream(t.Context(), sSess, CoreTarget{Name: "closed"}, rawAg.HealthCol)
+	_ = rawAg.runSingleTelemetryStream(context.Background(), sSess, CoreTarget{Name: "closed"}, rawAg.HealthCol)
 	p1, p2 := net.Pipe()
 	_ = p1.Close()
 	rawAg.handleFsStream(p2, "")

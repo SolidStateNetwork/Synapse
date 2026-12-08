@@ -501,8 +501,9 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
       "README.md must include verified M8ven badge slug"
     );
     assert.ok(
-      agentsMd.includes("Strict Single-Repository Scope"),
-      "AGENTS.md must document Strict Single-Repository Scope"
+      agentsMd.includes("Strict Single-Repository Isolation") &&
+        agentsMd.includes("sibling directories"),
+      "AGENTS.md must document Strict Single-Repository Isolation"
     );
     assert.ok(changelogMd.includes("## [v2.5.0]"), "CHANGELOG.md must document v2.5.0");
     assert.ok(versionTs.includes('SYNAPSE_SEMVER = "2.5.0"'), "version.ts must export SYNAPSE_SEMVER = 2.5.0");

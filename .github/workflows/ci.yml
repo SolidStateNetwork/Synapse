@@ -8,7 +8,7 @@ on:
     branches: ["main"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -16,15 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Go 1.24
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: "1.24"
+          cache-dependency-path: |
+            agents/axon/go.sum
+            apps/core-gateway/go.sum
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
@@ -47,11 +50,25 @@ jobs:
             echo "::error::Go files exceeding 500 lines: $GO_OVER"
             exit 1
           fi
-          TS_OVER=$(find apps/core-web/src -name '*.ts' -o -name '*.tsx' | xargs awk 'FNR == 600 { print FILENAME }')
+          TS_OVER=$(find apps/core-web/src -type f \( -name '*.ts' -o -name '*.tsx' \) -exec awk 'FNR == 600 { print FILENAME }' {} +)
           if [ -n "$TS_OVER" ]; then
             echo "::error::TypeScript files exceeding 600 lines: $TS_OVER"
             exit 1
           fi
+
+      - name: ShellCheck deployment scripts
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y shellcheck
+          fi
+          shellcheck -S warning scripts/*.sh
+          for script in scripts/*.sh; do
+            bash -n "${script}"
+            if ! head -n 1 "${script}" | grep -q bash; then
+              sh -n "${script}"
+            fi
+          done
 
       - name: Build & Vet Go Binaries (`core-gateway` & `axon`)
         run: |
@@ -64,23 +81,7 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -C agents/axon -ldflags="-s -w -X main.version=v2.5.0" -o ../../bin/axon-linux-arm64 ./cmd/axon
 
       - name: Run Go Unit Tests & Enforce >= 90% Statement Coverage Across All 11 Packages
-        run: |
-          FAILED=0
-          for mod in proto apps/core-gateway agents/axon; do
-            echo "=== Module: $mod ==="
-            for pkg in $(go list -C "$mod" ./...); do
-              out=$(go test -C "$mod" -race -cover "$pkg")
-              echo "$out"
-              cov=$(echo "$out" | grep -oE '[0-9]+\.[0-9]+%' | head -1 | tr -d '%')
-              if [ -z "$cov" ]; then
-                echo "::error::Missing coverage output for $pkg"
-                FAILED=1
-              else
-                awk -v c="$cov" -v p="$pkg" 'BEGIN { if (c + 0.0 < 90.0) { printf "::error::Package %s coverage %.1f%% is below 90.0%%\n", p, c; exit 1 } }' || FAILED=1
-              fi
-            done
-          done
-          exit $FAILED
+        run: bash playbooks/scripts/verify-go-coverage.sh
 
       - name: Install Core-Web Dependencies & Audit Supply Chain
         working-directory: apps/core-web
@@ -98,17 +99,7 @@ jobs:
 
       - name: Run Core-Web & MCP Server Unit & Fault-Injection Tests
         working-directory: apps/core-web
-        run: |
-          node --no-warnings=MODULE_TYPELESS_PACKAGE_JSON \
-            --import ./src/__tests__/register-hooks.mjs \
-            --test \
-            src/__tests__/synapse.test.ts \
-            src/__tests__/fault-injection.test.ts \
-            src/__tests__/api-routes.test.ts \
-            src/__tests__/core-deep.test.ts \
-            src/__tests__/llm-and-ota.test.ts \
-            src/__tests__/v240-security.test.ts \
-            src/__tests__/v250-enterprise.test.ts
+        run: npm test
 
       - name: Build Production Next.js Bundle & Generate Supply-Chain SBOM
         working-directory: apps/core-web
@@ -117,38 +108,3 @@ jobs:
         run: |
           npm run build
           npm sbom --sbom-format cyclonedx > sbom-core-web.cdx.json
-
-  release-binaries:
-    name: Build & Publish Multi-Arch Binaries on Tag
-    needs: verify
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Go 1.24
-        uses: actions/setup-go@v5
-        with:
-          go-version: "1.24"
-
-      - name: Build Static Release Binaries & Checksums
-        run: |
-          VERSION="${GITHUB_REF_NAME}"
-          COMMIT="${GITHUB_SHA::7}"
-          mkdir -p dist
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -C apps/core-gateway -ldflags="-s -w" -o ../../dist/core-gateway-linux-amd64 .
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -C apps/core-gateway -ldflags="-s -w" -o ../../dist/core-gateway-linux-arm64 .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -C agents/axon -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o ../../dist/axon-linux-amd64 ./cmd/axon
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -C agents/axon -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o ../../dist/axon-linux-arm64 ./cmd/axon
-          cd dist && sha256sum * > SHA256SUMS.txt
-
-      - name: Publish GitHub Release Assets
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/core-gateway-linux-amd64
-            dist/core-gateway-linux-arm64
-            dist/axon-linux-amd64
-            dist/axon-linux-arm64
-            dist/SHA256SUMS.txt
