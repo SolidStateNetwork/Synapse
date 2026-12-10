@@ -1,0 +1,11 @@
+{
+  "description": "Frozen WCAG 2.1 AA axe-core violation node-count baseline per view and rule (1280x720 hydrated steady-state viewport). Counts may only decrease.",
+  "login": {
+    "color-contrast": 1
+  },
+  "dashboard": {
+    "button-name": 1,
+    "color-contrast": 12,
+    "select-name": 1
+  }
+}

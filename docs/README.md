@@ -29,5 +29,6 @@ The original German planning draft (`v0.5`, `2026-12-10`) contains private fleet
 | [`DEPENDENCIES.md`](./DEPENDENCIES.md) | Current `v2.5.0` toolchain matrix + planned built-in, optional, external, and build-time dependencies | Section 4.9 |
 | [`RISKS.md`](./RISKS.md) | Risk register `R1`–`R25` and concrete technical/operational mitigations | Section 7 |
 | [`REPORT_TEMPLATE.md`](./REPORT_TEMPLATE.md) | Mandatory German final report specification (long & short forms, `test-results/reports/` persistence) | Governance `G1` |
+| [`ENVIRONMENTS.md`](./ENVIRONMENTS.md) | Termux + `proot-distro` Ubuntu (`synapse-browser`) and Windows/Desktop Playwright E2E setups & limits | Governance `G1` |
 | [`contracts/module.v1.md`](./contracts/module.v1.md) | Contract specification for supervised sub-process/container modules (`IMPLEMENTED in P2b`) | Section 4.2 |
 | [`assets/`](./assets/) | Existing SVG diagrams referenced by the root `README.md` | Unchanged in `P0` |

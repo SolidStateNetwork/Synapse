@@ -1,0 +1,92 @@
+# Development & Verification Environments (`ENVIRONMENTS.md`)
+
+> **Scope:** Documents the two supported local developer and AI-agent execution environments for **Synapse (`SolidStateNetwork/Synapse`)** alongside GitHub Actions Linux CI:
+> 1. **Environment A — Termux on Android (`aarch64`) + `proot-distro` Ubuntu (`aarch64`)**
+> 2. **Environment B — Windows Workstation (Antigravity 2.0 / Desktop OS)**
+
+---
+
+## 1. Environment A — Termux (`aarch64`) + `proot-distro` Ubuntu Browser Runner
+
+### 1.1 Golden Rules on Termux
+
+- **Working Copy:** `~/projects/Synapse` in native Termux (`Go 1.27.5`, `Node.js`, `Python 3`, `gh`).
+- **Never Install Playwright Browsers Directly in Termux:** Playwright and Chromium binaries **must never** be downloaded or executed natively inside Termux Bionic (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` when modifying `package-lock.json`).
+- **Isolated `proot-distro` Ubuntu Execution:** All headless browser and `axe-core` accessibility tests execute exclusively inside a `proot-distro` Ubuntu (`aarch64`, glibc) container using a dedicated Git clone at `/root/synapse-browser`, invoked from Termux through `~/bin/synapse-browser` (templated at [`scripts/dev/synapse-browser.sh`](../scripts/dev/synapse-browser.sh)).
+- **Coexistence Rule:** Shared `proot-distro` Ubuntu installations may host other isolated project clones under `/root/*` and helpers under `~/bin/*`; never modify unrelated clones, helper scripts, or global Ubuntu packages used by other projects.
+
+### 1.2 One-Time Ubuntu Runner Setup
+
+1. Install and initialize Ubuntu inside Termux (if not already present):
+   ```bash
+   pkg install proot-distro
+   proot-distro install ubuntu
+   ```
+2. Inside `proot-distro login ubuntu`, ensure `git`, `nodejs` (`>= 20`), `npm`, and ARM64 Chromium shared libraries are available, then install Playwright's ARM64 Chromium cache once:
+   ```bash
+   apt-get update
+   apt-get install -y git curl ca-certificates libnss3 libnspr4 libatk1.0-0t64 \
+     libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 \
+     libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2
+   ```
+3. Install the helper script in Termux outside the repository:
+   ```bash
+   mkdir -p ~/bin ~/synapse-shots ~/reports
+   cp scripts/dev/synapse-browser.sh ~/bin/synapse-browser
+   chmod +x ~/bin/synapse-browser
+   ```
+
+### 1.3 How `~/bin/synapse-browser` Works
+
+1. **Exact `HEAD` Commit Transfer (`git fetch` + `--detach`):**
+   - Resolves `HEAD_SHA=$(git -C ~/projects/Synapse rev-parse HEAD)` from the Termux working copy.
+   - If `git status --porcelain` in Termux is non-empty, prints an explicit warning that only committed states are tested.
+   - Inside Ubuntu, fetches `HEAD_SHA` directly from `~/projects/Synapse` into `/root/synapse-browser` and checks out `git checkout --detach --force "$HEAD_SHA"` (never hardcoded to `main`).
+2. **SHA-256 Lockfile Stamp (Zero Redundant `npm ci`):**
+   - Computes the `SHA-256` digest of `/root/synapse-browser/apps/core-web/package-lock.json` and compares it against `/root/synapse-browser/.git/synapse-core-web-lock.sha256` (stored inside `.git/`, outside tracked repository files).
+   - Runs `npm ci` (and `npx playwright install chromium`) **only** when the lockfile digest changed or `node_modules/` is missing; otherwise logs `package-lock.json unchanged (<hash>); skipping npm ci.`
+3. **Argument & Exit-Code Passthrough:**
+   - `~/bin/synapse-browser smoke` (or `cd apps/core-web && npm run e2e:smoke`) runs `tests/e2e/smoke.spec.ts`.
+   - `~/bin/synapse-browser e2e` (or `cd apps/core-web && npm run e2e`) runs the full Playwright + `axe` WCAG 2.1 AA suite.
+   - Extra flags pass straight through (for example `~/bin/synapse-browser e2e --grep login` or `~/bin/synapse-browser e2e --repeat-each=20`) and the exact Playwright exit status is returned to Termux.
+4. **Dual Screenshot Locations (`390 px` & `1440 px`):**
+   - Suites write viewport screenshots (`390x844` and `1440x900`) strictly to `/root/synapse-browser/test-results/shots/` (gitignored).
+   - After each run, `synapse-browser` copies all generated screenshots out to `~/synapse-shots/` in Termux (outside the repository) for quick mobile inspection.
+
+### 1.4 Known Termux Platform Boundaries
+
+The following checks cannot execute natively on Android/Termux (`android/arm64`) and **must always be reported as `"übersprungen (Termux: <Grund>)"` — never as `"bestanden"` — and verified green in GitHub Actions CI**:
+
+- **Docker & Docker Compose (`containers/`, `docker-compose.yml`, `P1c-G13`):** No Docker daemon on unrooted Android/Termux.
+- **Go Race Detector (`go test -race`):** Go's ThreadSanitizer runtime is unsupported on `android/arm64` (run `go test -cover` locally and verify `-race` in Linux CI).
+- **GNU `\b` in POSIX ERE `git grep -iE`:** Android Bionic `regcomp()` rejects the non-standard GNU `\b` word-boundary escape in `git grep -iE` (`exit 128`); full `npm test` runs cleanly under glibc (`proot-distro` Ubuntu and Linux CI).
+
+---
+
+## 2. Environment B — Windows Workstation (Antigravity 2.0) & Desktop Linux/macOS
+
+### 2.1 Direct Playwright Setup
+
+On Windows (Antigravity 2.0), macOS, or desktop Linux, Playwright runs directly inside `apps/core-web` without a container wrapper:
+
+```powershell
+cd apps/core-web
+npm ci
+npx playwright install chromium
+```
+
+### 2.2 Running Smoke & Full E2E Suites
+
+The Node wrapper [`apps/core-web/tests/e2e/run-e2e.mjs`](../apps/core-web/tests/e2e/run-e2e.mjs) automatically detects whether it is running inside Termux or on a standard desktop/CI host:
+
+- **On Termux:** delegates to `~/bin/synapse-browser`.
+- **On Windows / Desktop / GitHub Actions CI:** invokes local `playwright test` directly.
+
+```powershell
+cd apps/core-web
+npm run e2e:smoke
+npm run e2e
+```
+
+- **Test Data Isolation & Teardown:** Each Playwright run provisions a unique temporary `SYNAPSE_DATA_DIR` under the OS temp directory (`synapse-e2e-data-<uuid>`), resets state deterministically between specs, and deletes the entire temporary directory in `global-teardown.ts`.
+- **Screenshots:** Saved exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed).
