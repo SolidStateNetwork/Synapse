@@ -2,6 +2,19 @@
 
 All notable changes to **Synapse** are documented in this file.
 
+## [Unreleased]
+
+### Security & Hardening (`P1b`)
+- **Vault Master Key Hardening & Lossless Auto-Migration (`apps/core-web/src/lib/vault/masterKey.ts`, `secretsCrypto.ts`, `secretsMigration.ts`, `vault.ts`, `docker-compose.yml`, `containers/docker-compose.yml`, `.env.example`)**:
+  - Removed all hardcoded fallback and placeholder `SYNAPSE_MASTER_KEY` defaults; known defaults and keys shorter than `32` characters are now rejected fail-closed.
+  - When `SYNAPSE_MASTER_KEY` is unset, Synapse lazily generates a random `0600` `.synapse-master.key` file inside the persistent data directory on first vault access.
+  - Made `Secrets.enc` decryption strict (`VaultKeyMismatchError`) so key mismatches can never silently overwrite existing secrets with `{}`.
+  - Added idempotent lossless re-keying (`migrateProjectSecretsIfNeeded`) from `SYNAPSE_OLD_MASTER_KEY` and legacy defaults (including legacy `SHA-256` envelopes) with exclusive `0600` `Secrets.enc.pre-rekey-<UTC>.bak` backups, round-trip verification, and hash-chained audit logging.
+- **Unified Go `1.27.5` Toolchain (`ADR-019`)**:
+  - Unified `go.work`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod`, container builder Dockerfiles (`golang:1.27.5-alpine`), and GitHub Actions workflows (`ci.yml`, `release.yml`) on Go `1.27.5`.
+
+---
+
 ## [v2.5.0] — 2026-11-02 (X.509 CRL & Instant Session Eviction, Signed Topology Bundles & Drift Simulator, Multi-Stage DAG Playbooks, Procfs Anomaly Guard, Policy-as-Code & OpenMetrics)
 
 ### Added & Improved

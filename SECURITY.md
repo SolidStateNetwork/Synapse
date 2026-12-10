@@ -37,3 +37,26 @@ Synapse (`v2.5.0`) enforces a defense-in-depth security model that **never relie
 3. **Self-Lockout & Optional Command Allowlist Guardrail:** `agents/axon/internal/guard/guard.go` blocks commands that would stop `axon.service`, kill the agent's own PID, sever outbound Core/SSH connectivity, or violate a node's deterministic `allowed_commands` allowlist.
 4. **Encrypted Secrets (`PBKDF2-SHA256` + `AES-256-GCM`) & Automatic Redaction:** Secrets are stored encrypted at rest in `Secrets.enc` using `PBKDF2-SHA256` (`100,000` iterations + random 16-byte salt) and automatically scrubbed from all PTY outputs (`[REDACTED_SECRET:KEY]`) before reaching LLM context windows or UI logs.
 5. **3-Tier Scoped MCP API Keys, HMAC Request Signing & Hash-Chained Audit Log:** External MCP clients authenticate via `SHA-256` hashed `syn_mcp_...` tokens with strict `read` / `execute` / `admin` scope separation, per-key sliding-window rate limits, optional `HMAC-SHA256` request signing (`X-Synapse-Signature` / `X-Synapse-Timestamp` 300s replay guard), and a tamper-evident SHA-256 hash chain in `Audit.jsonl`.
+
+## Master Key Management
+
+Starting with slice `P1b`, Synapse removes all hardcoded fallback and placeholder vault master keys and enforces fail-closed decryption:
+
+1. **Key Resolution Order (Lazy on First Vault Access):**
+   - **Environment Override (`SYNAPSE_MASTER_KEY`):** When `SYNAPSE_MASTER_KEY` is non-empty, Synapse validates that it is at least **`32` characters** long and does **not** match any publicly known former default value. Invalid or default values are rejected immediately before reading or writing `Secrets.enc`.
+   - **Automatic Key File (`.synapse-master.key`):** When `SYNAPSE_MASTER_KEY` is unset or empty, Synapse resolves `<SYNAPSE_DATA_DIR>/.synapse-master.key` (or `<dirname(SYNAPSE_VAULT_DIR)>/.synapse-master.key`, which maps to `/var/lib/synapse/.synapse-master.key` in Docker Compose). If the file does not exist yet, Synapse generates `48` cryptographically random bytes (`base64url`-encoded) and creates the file exclusively (`O_CREAT | O_EXCL`) with POSIX mode `0600`.
+   - **Windows / NTFS Note:** POSIX `0600` file mode bits are not enforced by NTFS; on Windows workstations, protect the data directory via user-profile isolation and NTFS ACLs, or supply `SYNAPSE_MASTER_KEY` via a restricted service environment.
+2. **Rejected Public Default Strings:**
+   The following four legacy defaults and template placeholders are permanently blocked:
+   - `synapse-production-aes-256-gcm-master-key`
+   - `synapse-local-aes-256-gcm-master-key`
+   - `synapse-default-aes-256-gcm-master-secret-key-2026`
+   - `change-me-in-production-aes-256-gcm-master-key`
+3. **Strict Decryption & Automatic Lossless Migration:**
+   - Decryption failures (`VaultKeyMismatchError`) never return `{}` on write or read paths, preventing accidental overwrite of `Secrets.enc` when the wrong key is active.
+   - When an existing `Secrets.enc` cannot be decrypted with the active key, Synapse automatically checks `SYNAPSE_OLD_MASTER_KEY` (optional, comma-separated) followed by the four legacy defaults above (supporting both `PBKDF2-SHA256` and legacy `SHA-256` envelopes).
+   - On a match, Synapse creates an exclusive `0600` backup `Secrets.enc.pre-rekey-<UTC yyyymmddThhmmssZ>.bak` (aborting without modification if the backup cannot be written), re-encrypts `Secrets.enc` with the active master key, verifies a full decrypt round-trip, and appends an audit record (`vault re-keyed from a legacy/default master key`).
+   - **Rotating from `.synapse-master.key` to `SYNAPSE_MASTER_KEY` (or Rotating Custom Keys):** Set `SYNAPSE_MASTER_KEY=<new-random-key>` and `SYNAPSE_OLD_MASTER_KEY=<previous-key-or-file-contents>` for one startup cycle, verify your secrets in the Brain Vault, and then unset `SYNAPSE_OLD_MASTER_KEY`.
+4. **Backup Guidance:**
+   - Always back up `.synapse-master.key` (or your external `SYNAPSE_MASTER_KEY`) together with your `/var/lib/synapse` project directories; without the master key, `Secrets.enc` and encrypted offsite backups cannot be recovered.
+   - Remove `Secrets.enc.pre-rekey-*.bak` files manually once you have verified the migrated vault, as those backups remain encrypted under the previous key.

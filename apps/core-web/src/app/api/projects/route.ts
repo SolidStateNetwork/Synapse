@@ -35,7 +35,8 @@ import {
 } from "@/lib/runtimeResolver";
 
 export async function GET(req: NextRequest) {
-  const projectId = resolveActiveProjectId(
+  try {
+    const projectId = resolveActiveProjectId(
     req.nextUrl.searchParams.get("project_id") ||
       req.nextUrl.searchParams.get("projectId")
   );
@@ -59,10 +60,15 @@ export async function GET(req: NextRequest) {
     gateway_nodes: liveNodes,
     gateway_url: CORE_GATEWAY_URL,
   });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Projects API error";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {
-  const body = await safeParseRequestJson(req);
+  try {
+    const body = await safeParseRequestJson(req);
   const action = String(body.action || "");
   const projectId = resolveActiveProjectId(
     String(body.project_id || body.projectId || "")
@@ -565,4 +571,8 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Projects API error";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  }
 }

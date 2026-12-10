@@ -60,74 +60,58 @@ export function resolveVaultBaseDir(): string {
   }
 }
 
-import { computeAuditEntryHash } from "./vault/auditChatAndMcp";
+import { appendAuditLog, computeAuditEntryHash } from "./vault/auditChatAndMcp";
+import {
+  KNOWN_DEFAULT_MASTER_KEYS,
+  MIN_MASTER_KEY_LENGTH,
+  resetMasterSecretCacheForTests,
+  resolveMasterKeyFilePath,
+  resolveMasterSecret,
+  VaultMasterKeyError,
+} from "./vault/masterKey";
+import {
+  decryptSecretsStrict,
+  derivePbkdf2KeyFromSecret,
+  encryptSecretsWithSecret,
+  PBKDF2_ITERATIONS,
+  VaultKeyMismatchError,
+} from "./vault/secretsCrypto";
+import {
+  migrateProjectSecretsIfNeeded,
+  resetVaultMigrationCacheForTests,
+} from "./vault/secretsMigration";
 
-const PBKDF2_ITERATIONS = 100_000;
+export {
+  KNOWN_DEFAULT_MASTER_KEYS,
+  MIN_MASTER_KEY_LENGTH,
+  VaultMasterKeyError,
+  VaultKeyMismatchError,
+  resolveMasterKeyFilePath,
+  resolveMasterSecret,
+  resetMasterSecretCacheForTests,
+  encryptSecretsWithSecret,
+  decryptSecretsStrict,
+  migrateProjectSecretsIfNeeded,
+  resetVaultMigrationCacheForTests,
+};
 
 function getRawMasterSecret(): string {
-  return (
-    process.env.SYNAPSE_MASTER_KEY ||
-    "synapse-default-aes-256-gcm-master-secret-key-2026"
-  );
+  return resolveMasterSecret(resolveVaultBaseDir);
 }
 
-function getLegacyMasterKey(): Buffer {
-  return crypto.createHash("sha256").update(getRawMasterSecret()).digest();
-}
-
-export function getMasterKey(salt: Buffer = Buffer.alloc(16, 0), iterations = PBKDF2_ITERATIONS): Buffer {
-  return crypto.pbkdf2Sync(getRawMasterSecret(), salt, iterations, 32, "sha256");
-}
-
-function derivePbkdf2MasterKey(salt: Buffer, iterations = PBKDF2_ITERATIONS): Buffer {
-  return getMasterKey(salt, iterations);
+export function getMasterKey(
+  salt: Buffer = Buffer.alloc(16, 0),
+  iterations = PBKDF2_ITERATIONS
+): Buffer {
+  return derivePbkdf2KeyFromSecret(getRawMasterSecret(), salt, iterations);
 }
 
 export function encryptSecretsMap(secrets: Record<string, string>): string {
-  const salt = crypto.randomBytes(16);
-  const key = derivePbkdf2MasterKey(salt, PBKDF2_ITERATIONS);
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  const plaintext = Buffer.from(JSON.stringify(secrets), "utf8");
-  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-  return JSON.stringify({
-    alg: "AES-256-GCM",
-    kdf: "PBKDF2-SHA256",
-    iterations: PBKDF2_ITERATIONS,
-    salt: salt.toString("hex"),
-    iv: iv.toString("hex"),
-    tag: authTag.toString("hex"),
-    ciphertext: encrypted.toString("base64"),
-  });
+  return encryptSecretsWithSecret(secrets, getRawMasterSecret());
 }
 
 export function decryptSecretsMap(rawEnc: string): Record<string, string> {
-  if (!rawEnc || !rawEnc.trim()) {
-    return {};
-  }
-  try {
-    const parsed = JSON.parse(rawEnc);
-    const key =
-      parsed.kdf === "PBKDF2-SHA256" && typeof parsed.salt === "string"
-        ? derivePbkdf2MasterKey(
-            Buffer.from(parsed.salt, "hex"),
-            Math.max(10_000, Number(parsed.iterations) || PBKDF2_ITERATIONS)
-          )
-        : getLegacyMasterKey();
-    const iv = Buffer.from(parsed.iv, "hex");
-    const tag = Buffer.from(parsed.tag, "hex");
-    const ciphertext = Buffer.from(parsed.ciphertext, "base64");
-    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-    decipher.setAuthTag(tag);
-    const decrypted = Buffer.concat([
-      decipher.update(ciphertext),
-      decipher.final(),
-    ]);
-    return JSON.parse(decrypted.toString("utf8"));
-  } catch {
-    return {};
-  }
+  return decryptSecretsStrict(rawEnc, getRawMasterSecret());
 }
 
 export function sanitizeProjectId(id: string): string {
@@ -286,6 +270,11 @@ flowchart LR
       ? existing.registered_services
       : [];
     existing.planning_only = existing.assigned_nodes.length === 0;
+    migrateProjectSecretsIfNeeded(dir, cleanId, {
+      resolveCurrentSecret: getRawMasterSecret,
+      atomicWriteText: atomicWriteTextSync,
+      appendAudit: appendAuditLog,
+    });
     return existing;
   }
 
@@ -339,6 +328,11 @@ flowchart LR
   };
 
   atomicWriteJsonSync(statePath, initialState);
+  migrateProjectSecretsIfNeeded(dir, cleanId, {
+    resolveCurrentSecret: getRawMasterSecret,
+    atomicWriteText: atomicWriteTextSync,
+    appendAudit: appendAuditLog,
+  });
   return initialState;
 }
 

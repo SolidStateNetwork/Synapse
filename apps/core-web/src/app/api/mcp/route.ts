@@ -229,7 +229,8 @@ async function executeMcpTool(
 }
 
 export async function GET(req: NextRequest) {
-  const projectId = resolveActiveProjectId(
+  try {
+    const projectId = resolveActiveProjectId(
     req.nextUrl.searchParams.get("project_id")
   );
   const state = ensureProjectVault(projectId);
@@ -257,10 +258,15 @@ export async function GET(req: NextRequest) {
     })),
     tools,
   });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "MCP API error";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {
-  const rawBodyText = await req.clone().text().catch(() => "");
+  try {
+    const rawBodyText = await req.clone().text().catch(() => "");
   const body = await safeParseRequestJson(req);
   const projectId = resolveActiveProjectId(
     String(
@@ -519,4 +525,11 @@ export async function POST(req: NextRequest) {
     },
     { status: 400 }
   );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "MCP API error";
+    return NextResponse.json(
+      { ok: false, error: msg, jsonrpc: "2.0", id: null },
+      { status: 500 }
+    );
+  }
 }
