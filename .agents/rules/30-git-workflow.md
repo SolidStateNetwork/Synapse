@@ -1,0 +1,3 @@
+## 4. Git, Branch, Pull Request & CI Workflow
+
+Never commit or push directly to `main`. For every change set: (1) create a branch `<type>/<slug>` from an up-to-date `main`; (2) commit in English with Conventional Commits; (3) update memory (`PROJECT_STATE`/`MILESTONES`, new `BLACKBOX` entry) in the same PR; (4) run the local gates; (5) push the branch and open a pull request against `main`; (6) wait until all CI checks are green; (7) merge with a merge commit (no squash, no rebase unless the project owner says so); (8) verify the CI run on `main` is green; (9) delete the branch. Never force-push `main`, never skip hooks (`--no-verify`), never leave uncommitted work at the end of a session.

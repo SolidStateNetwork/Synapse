@@ -39,8 +39,10 @@ def main() -> None:
                         "[SYNAPSE-LEXICON-GUARDRAIL]: Uncommitted changes detected in the working tree:\n"
                         f"{porcelain}\n"
                         "Please ensure memory/BLACKBOX.md, memory/PROJECT_STATE.md, and memory/MILESTONES.md "
-                        "are updated in English, run `python playbooks/scripts/verify-lexicon-completeness.py`, "
-                        "and commit/push to `origin main` before concluding your response."
+                        "are updated in English, run `python playbooks/scripts/verify-lexicon-completeness.py` "
+                        "and `python .agents/scripts/render-agent-files.py --check`, and commit on a feature branch "
+                        "(open a PR, wait for green CI, and merge with a merge commit — never push directly to `main`) "
+                        "before concluding your response."
                     ),
                 }
             )
