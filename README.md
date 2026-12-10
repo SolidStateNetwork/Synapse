@@ -139,7 +139,7 @@ Your server connects automatically in the background (without opening any inboun
 bash containers/manage.sh restart
 bash containers/manage.sh status
 
-# Option B: Run full test & coverage gates (>= 85% Go across 11 packages, >= 90% TS line coverage)
+# Option B: Run full test & coverage gates (>= 90% Go across 11 packages, >= 90% TS line coverage)
 go test -v -race -cover ./proto/... ./agents/axon/... ./apps/core-gateway/...
 npm --prefix apps/core-web ci
 npx --prefix apps/core-web tsc -p apps/core-web/tsconfig.json --noEmit

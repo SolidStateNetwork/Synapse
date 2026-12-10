@@ -1,3 +1,5 @@
+<!-- GENERATED FILE, do not edit. Source: .agents/rules/*.md. Regenerate: python .agents/scripts/render-agent-files.py -->
+
 # 🤖 GEMINI.md — AI Enforcement Directive for Synapse
 
 > **MANDATORY DIRECTIVE FOR GEMINI / ANTIGRAVITY AGENTS:**
@@ -7,18 +9,20 @@
 
 ## Core Non-Negotiable Rules
 
-1. **Read First:** Always read [`AGENTS.md`](./AGENTS.md), [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md), [`memory/BLACKBOX.md`](./memory/BLACKBOX.md), and [`memory/MILESTONES.md`](./memory/MILESTONES.md) before modifying any file.
+1. **Read First:** Always read [`AGENTS.md`](./AGENTS.md), [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md), [`memory/BLACKBOX.md`](./memory/BLACKBOX.md), [`memory/MILESTONES.md`](./memory/MILESTONES.md), [`docs/README.md`](./docs/README.md), and [`architecture/`](./architecture/) before modifying any file.
 2. **Strict Single-Repository Isolation (`CWD` Only):** Operate exclusively inside the current working directory (`CWD`). Never read, modify, or run commands in sibling directories (`../`).
-3. **Language Standard:** Communicate with the user in **German** in chat. Write **100% of repository files, code, comments, documentation, and commit messages in English**.
-4. **Quality & Clean-Room Gates:** Keep Go files `< 500` lines (`>= 90%` coverage across 11 packages), TypeScript/React files `< 600` lines (`0` `any` types), and never commit secrets, local user paths, or real server IPs.
+3. **Language Standard:** Communicate with the user in **German** in chat. Write **100% of repository files, code, comments, documentation, commits, and PR descriptions in English**.
+4. **Quality & Clean-Room Gates:** Keep Go files `< 500` lines (`>= 90%` per-package coverage), TypeScript/React files `< 600` lines (`0` `any` types, `>= 90%` line coverage), Python scripts `< 300` lines, and never commit secrets, local user paths, internal hostnames, or real server IPs.
+5. **Git Workflow (Branch, PR, Green CI):** Never commit or push directly to `main`. For every change set: (1) create a branch `<type>/<slug>` from an up-to-date `main`; (2) commit in English with Conventional Commits; (3) update memory (`PROJECT_STATE`/`MILESTONES`, new `BLACKBOX` entry) in the same PR; (4) run the local gates; (5) push the branch and open a pull request against `main`; (6) wait until all CI checks are green; (7) merge with a merge commit (no squash, no rebase unless the project owner says so); (8) verify the CI run on `main` is green; (9) delete the branch. Never force-push `main`, never skip hooks (`--no-verify`), never leave uncommitted work at the end of a session.
+6. **Rule Precedence:** Repository rules in `AGENTS.md` always override skill instructions.
 
 ---
 
-## Mandatory Post-Change Checklist (Execute in the Same Turn)
+## Mandatory Post-Change Protocol (Branch, PR, CI)
 
-**No batching. No postponing. No skipping steps.** After **every** change, complete all steps below in the **same turn**:
+**Never commit or push directly to `main`. Never skip hooks (`--no-verify`).** For every change set:
 
-- [ ] **1. Read & Comply:** Confirm all changes adhere to [`AGENTS.md`](./AGENTS.md) and [`architecture/`](./architecture/).
-- [ ] **2. Update Memory Lexicon:** Update [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md) / [`memory/MILESTONES.md`](./memory/MILESTONES.md) (if applicable) and prepend a new `[BB-XXX]` entry in [`memory/BLACKBOX.md`](./memory/BLACKBOX.md).
-- [ ] **3. Run Automated Verification:** Run `python3 playbooks/scripts/verify-lexicon-completeness.py` (plus relevant Go/TS tests) and ensure `EXIT 0`.
-- [ ] **4. Commit & Push Immediately:** Run `git add -A && git commit -m "..." && git push origin main` in the **same turn** and verify a clean working tree (`git status --porcelain`).
+- [ ] **1. Update Project State & Milestones (if applicable):** Update [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md) and [`memory/MILESTONES.md`](./memory/MILESTONES.md).
+- [ ] **2. Prepend Blackbox Entry:** Prepend a dated `[BB-XXX]` entry at the top of the log in [`memory/BLACKBOX.md`](./memory/BLACKBOX.md) (keep file `<= 650` lines).
+- [ ] **3. Run Automated Local Gates:** Run `python playbooks/scripts/verify-lexicon-completeness.py`, `python .agents/scripts/render-agent-files.py --check`, `python .agents/scripts/verify-skills-lock.py`, and the relevant Go/TypeScript tests (`EXIT 0`).
+- [ ] **4. Ship via Branch, PR, Green CI & Merge Commit:** Commit in English with Conventional Commits on a `<type>/<slug>` branch, push the branch, open a PR against `main`, wait for all CI checks to turn green, merge with a merge commit, verify green CI on `main`, and delete the branch.

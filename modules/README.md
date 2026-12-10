@@ -1,0 +1,23 @@
+# Planned Modules Index (`modules/`)
+
+> **Important:** This directory tree is **planning documentation only** (`P0` foundation). It contains **no Go or TypeScript code**, no `go.work` entries, and no `package.json`. Today's running `v2.5.0` code lives in `apps/core-gateway`, `apps/core-web`, `agents/axon`, and `proto`.
+
+Every functional module below follows the draft [`module.v1`](../docs/contracts/module.v1.md) contract (isolated child process or container, dedicated `/healthz` and version, timeouts + circuit breaker in `core`, zero cross-module Go imports).
+
+| Module | Class | Phase | Status | Summary |
+| :--- | :---: | :---: | :--- | :--- |
+| [`core`](./core/README.md) | Core host | `P2` | `PLANNED, no code in this directory` | `Store` (SQLite/Postgres), bus + outbox, jobs, `module.v1` supervisor, auth/RBAC, `tenant_id`, audit chain, Vault, embedded UI, HTTPS/ACME, `axon` mTLS hub |
+| [`widgets`](./widgets/README.md) | Permanent (`D5`) | `P3` | `PLANNED, no code in this directory` | Configurable external tool link tiles + server-side reachability pings (no credentials, no iframes) |
+| [`status`](./status/README.md) | `(a)` | `P3` | `PLANNED, no code in this directory` | Public and internal status pages replacing the legacy public-status exporter |
+| [`health`](./health/README.md) | `(a)` | `P3` | `PLANNED, no code in this directory` | HTTP/TCP/TLS/ping monitors, uptime history, and `axon`/local host metrics (replaces Uptime Kuma & Beszel) |
+| [`logs`](./logs/README.md) | `(a)` / `(b)` | `P4` | `PLANNED, no code in this directory` | Read-only live `journald` & Docker log viewer/search via `axon` (replaces Dozzle) |
+| [`alerts`](./alerts/README.md) | `(a)` | `P4` | `PLANNED, no code in this directory` | Alert rules, escalation, quiet hours, built-in SMTP client, `ntfy`/webhook dispatch, morning briefing |
+| [`notify`](./notify/README.md) | `(a)` / `(b)` | `P4` `[OPEN]` | `PLANNED, no code in this directory` | Delivery channel abstraction; may be merged into `alerts` (decision in `P4`, `[OPEN]`) |
+| [`ai`](./ai/README.md) | `(a)` | `P5` | `PLANNED, no code in this directory` | Built-in Go AI provider layer, embedded SPA chat, 42-tool Go MCP server (read-only first), sentinel port |
+| [`backup`](./backup/README.md) | `(a)` + `(c)` adapter | `P6` | `PLANNED, no code in this directory` | Backup schedules, PBS verification, restore drills, and encrypted offsite sync (PBS engine stays) |
+| [`panic`](./panic/README.md) | `(a)` | `P6` | `PLANNED, no code in this directory` | TOTP-protected DEFCON/lockdown operating without core UI or AI + local no-core break-glass path |
+| [`stacks`](./stacks/README.md) | `(a)` | `P7` | `PLANNED, no code in this directory` | High-privilege Docker Compose management when Docker is installed (replaces Dockge) |
+| [`deploy`](./deploy/README.md) | `(a)` | `P7` | `PLANNED, no code in this directory` | Canary & rollback application deployment workflows replacing legacy deploy CLIs |
+| [`edge`](./edge/README.md) | `(c)` adapter + `(a)` | `P7` | `PLANNED, no code in this directory` | Control/visibility adapters for reverse-proxy routes, mesh VPN, DNS filter, DNS API, and certificate expiry |
+| [`security`](./security/README.md) | `(c)` adapter + `(a)` | `P7` | `PLANNED, no code in this directory` | IPS (`CrowdSec`) LAPI adapter, file-integrity & SSH observer, security audit score, threat blocklists |
+| [`archive`](./archive/README.md) | `(a)` | `P8`+ | `PLANNED, no code in this directory` | Long-term telemetry retention and compliance reporting |
