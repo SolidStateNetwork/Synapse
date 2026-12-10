@@ -1,7 +1,8 @@
 # Agent Skills Directory & Pinning Specification
 
 This directory contains all coding-agent skills used in `SolidStateNetwork/Synapse`:
-- **16 audited third-party skills** copied unmodified from pinned upstream Git commits (attributed in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)).
+
+- **25 audited third-party skills** copied unmodified from pinned upstream Git commits (attributed in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)).
 - **5 repository-local Synapse skills** (`blackbox-entry`, `synapse-module-contract`, `synapse-release`, `axon-safe-update`, `panic-runbook`).
 
 > **Rule Precedence:** Repository rules in [`.agents/rules/`](../rules/) (rendered to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`) **always override** conflicting instructions in any skill. No skill may commit or push directly to `main`, merge locally into `main`, or bypass `.githooks/pre-commit` (`--no-verify`).
@@ -31,6 +32,7 @@ All subdirectories in `.agents/skills/` are locked in [`../../skills-lock.json`]
 ### `computedHash` Formula
 
 For a skill folder `.agents/skills/<name>/`:
+
 1. Enumerate every regular file inside the folder recursively.
 2. Convert each file's path relative to `.agents/skills/<name>/` to forward-slash POSIX notation (`/`), and sort paths lexicographically by UTF-8 code points.
 3. For each file in sorted order, compute `file_sha256 = sha256(raw_file_bytes).hexdigest()` and append `<rel_posix_path>\n<file_sha256>\n` (UTF-8, LF `\n`).

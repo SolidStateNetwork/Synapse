@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-036] 2026-12-11 00:25 (CET) – [ARCH-LEXICON / v2.5.1] Governance G1 Step 7: Pinned Third-Party Agent Skills Import & Rule Precedence Overrides
+- **Actor:** Antigravity (Gemini)
+- **Type:** `ARCHITECTURE` | `SECURITY`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Expand `.agents/skills/` with audited, immutable commit-pinned third-party skills for systematic debugging, verification discipline, differential security review, Go testing/concurrency/style, GitHub Actions hardening, Docker Compose patterns, and accessibility engineering without installing unapproved tools or weakening clean-room guardrails.
+- **Completed Steps:**
+  1. Audited 11 candidate upstream skills across 6 pinned commits (`obra/superpowers@22f0b463e7a5e579904dd6211a520321035526f7`, `trailofbits/skills@c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5`, `samber/cc-skills-golang@545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf`, `github/awesome-copilot@fd7ed59cc7f06e827716d93460fd830fab64a4ac`, `docker/skills@26e3d50ae89aa12111519455a5e01de4481fa5ab`, `addyosmani/agent-skills@57d90c8b288b6d87787e6451f24af6e095ef4488`): copied 9 clean-room-compliant skills verbatim (`systematic-debugging`, `verification-before-completion`, `differential-review`, `golang-testing`, `golang-concurrency`, `golang-code-style`, `github-actions-hardening`, `docker-compose-patterns`, `accessibility-engineering`) and omitted 2 skills that trigger repository security/clean-room guardrails unmodified (`golang-security` due to a sample PEM private-key header marker in `references/secrets.md:189`; `docker-build-strategies` due to a hardcoded `/home/<user>/` path in `references/layer-caching.md:84` and `git config --global` in `references/multi-stage-builds.md:65`).
+  2. Bumped the 6 existing `trailofbits/skills` pins in `skills-lock.json` and `.agents/skills/THIRD_PARTY_NOTICES.md` from `149d7b21f406` to `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` (verified zero file/hash changes), added SHA-256 tree digests for the 9 new skills (`30` total locked skills), and documented full copyright and license notices (`MIT`, `CC-BY-SA-4.0`, `Apache-2.0`) in `.agents/skills/THIRD_PARTY_NOTICES.md` and `.agents/skills/README.md`.
+  3. Added rule overrides in `.agents/rules/60-skills-and-rule-precedence.md` (forbidding installation of skill-suggested CLI tools/packages and confirming WCAG 2.1 AA as Synapse's mandatory standard with WCAG 2.2 informational only), regenerated `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`, and updated `CHANGELOG.md` and `memory/PROJECT_STATE.md`.
+- **Verification:** `verify-skills-lock.py` (`30/30` skills verified); `verify-lexicon-completeness.py` (`103` mandatory artifacts, `0` leaks); CI Zero-Secret grep (`0` hits); `render-agent-files.py --check` (`EXIT 0`).
+
 ### [BB-035] 2026-12-10 23:15 (CET) – [CORE-WEB / ARCH-LEXICON / v2.5.1] Governance G1 Step 6 (incl. 0b): Playwright E2E, WCAG 2.1 AA `axe` Ratchet, Dual-Environment Runner & CI `E2E` Job
 - **Actor:** Antigravity (Gemini)
 - **Type:** `TEST` | `UI` | `ARCHITECTURE`

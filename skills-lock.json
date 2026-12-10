@@ -3,6 +3,15 @@
   "description": "Pinned agent skills lock file for .agents/skills/* (computedHash = SHA-256 over sorted <rel_posix_path>\\n<file_sha256_hex>\\n manifest; see .agents/skills/README.md).",
   "skills": [
     {
+      "name": "accessibility-engineering",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "ref": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "skillPath": "skills/accessibility-engineering",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:dc43f881562e7b2530c3decc61b7772c4aa2ec617f2c29bff47b4a0bfd5963b6"
+    },
+    {
       "name": "axon-safe-update",
       "source": "local",
       "sourceType": "local",
@@ -22,7 +31,7 @@
       "name": "codeql",
       "source": "trailofbits/skills",
       "sourceType": "github",
-      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "ref": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
       "skillPath": "plugins/static-analysis/skills/codeql",
       "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
       "computedHash": "sha256:17b59677259d53912d523def703f9f1ba47926437d714c4c1b7a16c21319c603"
@@ -37,6 +46,24 @@
       "computedHash": "sha256:b87f4ba02c128076935fce31ce18344d472df280a0bd3f523b0359c1b76b782e"
     },
     {
+      "name": "differential-review",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "ref": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "skillPath": "plugins/differential-review/skills/differential-review",
+      "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:972284320267dd829c6fbbee0ae9223c628056c855e1415dac0b03765b0d7deb"
+    },
+    {
+      "name": "docker-compose-patterns",
+      "source": "docker/skills",
+      "sourceType": "github",
+      "ref": "26e3d50ae89aa12111519455a5e01de4481fa5ab",
+      "skillPath": "skills/docker-compose-patterns",
+      "license": "Apache-2.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:87085d59ebfc1d9a650c1f337cb5e745f1cd97964158fd0b052dd1b493c60828"
+    },
+    {
       "name": "finishing-a-development-branch",
       "source": "obra/superpowers",
       "sourceType": "github",
@@ -49,10 +76,46 @@
       "name": "gh-cli",
       "source": "trailofbits/skills",
       "sourceType": "github",
-      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "ref": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
       "skillPath": "plugins/gh-cli/skills/gh-cli",
       "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
       "computedHash": "sha256:9af6d0d06653a24febf0e9a801371b830e03c4c8ec2abb7f1e2c72558ae0885b"
+    },
+    {
+      "name": "github-actions-hardening",
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "ref": "fd7ed59cc7f06e827716d93460fd830fab64a4ac",
+      "skillPath": "skills/github-actions-hardening",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:78e97a9351eeeddb76dd60701d7770ed9ae06e84af7d85493105a9186b30e144"
+    },
+    {
+      "name": "golang-code-style",
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github",
+      "ref": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-code-style",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:5497f8e9d5d01d8485c4ec8bacd790562696f012f3fa014d568f50cac8653cc8"
+    },
+    {
+      "name": "golang-concurrency",
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github",
+      "ref": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-concurrency",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:91d579298f2d37e9a4acbf7af897fbb3f1bd08c4e5423752c55f8212ab668558"
+    },
+    {
+      "name": "golang-testing",
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github",
+      "ref": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-testing",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:f6f4215f7fc716f331c33845f8ec957e0fead8e9e905243dc6835f4494b3f97f"
     },
     {
       "name": "mcp-builder",
@@ -75,7 +138,7 @@
       "name": "property-based-testing",
       "source": "trailofbits/skills",
       "sourceType": "github",
-      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "ref": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
       "skillPath": "plugins/property-based-testing/skills/property-based-testing",
       "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
       "computedHash": "sha256:6cf331130875e50d302c8e2e5d161e9da3d533355b811084bedd3fe71009ed16"
@@ -102,7 +165,7 @@
       "name": "sarif-parsing",
       "source": "trailofbits/skills",
       "sourceType": "github",
-      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "ref": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
       "skillPath": "plugins/static-analysis/skills/sarif-parsing",
       "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
       "computedHash": "sha256:dbcdd6b16c25ddc49ae6ebc94ba9c30ceb34a664cd3780f41a49bb3c69f4a1e0"
@@ -111,7 +174,7 @@
       "name": "semgrep",
       "source": "trailofbits/skills",
       "sourceType": "github",
-      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "ref": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
       "skillPath": "plugins/static-analysis/skills/semgrep",
       "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
       "computedHash": "sha256:dcd368eff432722638e5de1ccdde1649497dda0044b8a63c6269c4f9bac7bb57"
@@ -129,7 +192,7 @@
       "name": "supply-chain-risk-auditor",
       "source": "trailofbits/skills",
       "sourceType": "github",
-      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "ref": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
       "skillPath": "plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor",
       "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
       "computedHash": "sha256:49879f2edd4a4ab3bbde4923b14dc9f43ea8e0e2ef355257cfaba19a2e3b7fb0"
@@ -151,6 +214,15 @@
       "computedHash": "sha256:72a105b09497aae27302bead585cb690d087f589d7953e8e6b30b693b8e223e4"
     },
     {
+      "name": "systematic-debugging",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/systematic-debugging",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:4561add4458881122251de6e533d0308faf8344ff2cddf61fedd016bee5873ff"
+    },
+    {
       "name": "test-driven-development",
       "source": "obra/superpowers",
       "sourceType": "github",
@@ -158,6 +230,15 @@
       "skillPath": "skills/test-driven-development",
       "license": "MIT (see THIRD_PARTY_NOTICES.md)",
       "computedHash": "sha256:44e2fdf852bf8e9f4b6581ef54793bfe658efaf21db0ee0bd1688fd5426162d3"
+    },
+    {
+      "name": "verification-before-completion",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/verification-before-completion",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:4fbde960a43235d237dccdb5d4a8e0aa789aca6a6e37c35de928e7f08c3f381c"
     },
     {
       "name": "web-design-guidelines",
