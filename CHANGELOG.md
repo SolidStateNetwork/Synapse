@@ -4,6 +4,16 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added & Architecture (`P2b` — `module.v1` Supervisor, SQLite Outbox/Jobs & Embedded Minimal UI)
+- **Embedded UI Architecture Decision (`docs/adr/ADR-023`, `docs/DECISIONS.md`, `docs/OPEN-QUESTIONS.md`)**:
+  - **`ADR-023` (`E2`, `D8`)**: Selected **Vite + React 19 + TypeScript (`ui/`)** compiled into deterministic static assets (`internal/ui/static/`, `~205 kB` raw / `~63 kB` gzipped, `1.66 s` build, `46/47` `core-web` TSX component compatibility) and served via Go `embed.FS` under a strict zero-inline, zero-CDN `Content-Security-Policy` (`script-src 'self'; style-src 'self'`).
+- **`module.v1` Child-Process Supervisor & Reference Module (`internal/modulecontract`, `internal/modules`, `modules/echo`, `docs/contracts/module.v1.md`)**:
+  - Implemented `internal/modulecontract` (wire types, `N`/`N-1` contract compatibility checks, Section 8 capability rights validator, `0600` Unix-socket / `127.0.0.1` HTTP listener & client helpers, and reusable `RunTestSuite` contract verifier) and reference module `modules/echo` (`synapse module echo`).
+  - Implemented `internal/modules` supervising child processes with `/manifest` + `/healthz` validation, per-request timeouts, per-module circuit breakers (`closed`/`open`/`half_open`), bounded exponential-backoff restarts with crash quarantine, graceful `SIGTERM` shutdown, SQLite `module_states` + SHA-256 audit logging, scrubbed child environments, and isolated `HKDF-SHA256` Vault subkeys (`vault:subkey:<module>`).
+- **Durable SQLite Event Outbox, Leased Job Queue, `/api/v2` Routes & Embedded UI (`internal/events`, `internal/jobs`, `internal/ui`, `internal/api`, `cmd/synapse`)**:
+  - Implemented `internal/events` (at-least-once SQLite `events` + `event_deliveries` + `event_cursors` outbox with `X-Synapse-Idempotency-Key` deduplication, lease-timeout crash recovery verified under hard `SIGKILL`, exponential backoff retries, and dead-lettering) and `internal/jobs` (leased SQLite `jobs` queue with crash recovery and stale-worker fencing).
+  - Added `/api/v2/modules` (`GET` for `admin`+`operator`; CSRF-protected `POST` start/stop/restart for `admin`), `/api/v2/jobs` (read-only `GET` for `admin`), `/api/v2/auth/status`, and the embedded minimal cockpit UI (`/` — first-start setup wizard, login + TOTP/recovery codes, read-only nodes, module controls, and admin audit/jobs views), keeping `v2.5.1` `core-web`/`core-gateway`/Compose untouched.
+
 ### Added & Architecture (`P2a` — Go Core Foundation: ADRs, Store, Vault, Audit & Auth)
 - **Architecture Decision Records (`docs/adr/ADR-020..022`, `docs/DECISIONS.md`)**:
   - **`ADR-020`**: Standardized pure-Go `modernc.org/sqlite` (`CGO_ENABLED=0`, single-writer WAL pool + concurrent reader pool, `_pragma` enforcement, `PRAGMA quick_check(1)`) and versioned forward-only embedded SQL migrations (`schema_migrations` checksum guard).

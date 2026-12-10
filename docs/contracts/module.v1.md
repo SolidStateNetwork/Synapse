@@ -1,6 +1,6 @@
 # Module Contract Specification — `module.v1`
 
-> **Status:** `DRAFT, not implemented` (`P0` documentation placeholder — no `.proto` or `.go` code in this slice; implementation scheduled for `P2`).
+> **Status:** `IMPLEMENTED (P2b)` — Enforced by `internal/modules` (Supervisor), `internal/modulecontract` (wire SDK & reusable contract test suite), and `modules/echo` (reference contract module).
 
 ## 1. Purpose
 
@@ -21,8 +21,8 @@ Every `module.v1` process exposes a declarative manifest containing:
 | `name` | `string` | Canonical module identifier (e.g. `"health"`, `"widgets"`, `"panic"`). |
 | `version` | `string` | Semantic version of the module build (e.g. `"3.0.0"`). |
 | `contract_version` | `string` | Contract identifier (`"module.v1"`). |
-| `rights` | `string[]` | Declared capability scopes requested from Core (`[OPEN]`: exact capability taxonomy finalized in `P2`). |
-| `ui_entries` | `object[]` | Navigation metadata, status card descriptors, and route prefixes surfaced in the embedded SPA (`[OPEN]`: exact JSON fields finalized in `P2`). |
+| `rights` | `string[]` | Declared capability scopes requested from Core (`"events:consume"`, `"nodes:read"`, `"vault:subkey:<module>"`, `"store:namespace:<module>"`). |
+| `ui_entries` | `object[]` | Navigation metadata surfaced in the embedded SPA (`{ "id": string, "title": string, "route": "/...", "category"?: string }`). |
 
 ## 4. Transport & Mandatory HTTP Endpoints
 
@@ -30,13 +30,12 @@ Every `module.v1` process exposes a declarative manifest containing:
 - **Endpoints:**
   - `GET /healthz` — Fast liveness/readiness check returning module status (`ok` / `degraded`), `name`, `version`, and `contract_version`.
   - `GET /manifest` — Returns the static `module.v1` manifest above.
-  - `/v1/...` — Module-specific JSON API endpoints invoked by the Core client (and by `ai` MCP tools via Core routing). `[OPEN]`: exact envelope and error-code schema finalized in `P2`.
+  - `/v1/...` — Module-specific JSON API endpoints invoked by the Core client (and by `ai` MCP tools via Core routing), returning standard JSON envelopes (`{"ok": true, ...}` on success and `{"ok": false, "error": "<message>"}` on error).
 
 ## 5. Event Delivery & Durable Outbox (`ADR-011`)
 
 - Modules publish and consume domain events through the Core event bus backed by the `events` outbox table (`id`, `topic`, `payload`, `created_at`, and per-consumer acknowledged cursor).
-- Core pushes or streams new events over the module's local connection; after any module restart, the module resumes reading from its last acknowledged event `id` so zero events are lost (`R8`).
-- `[OPEN]`: Exact JSON payload envelope, idempotency-key header, and dead-letter retry threshold finalized in `P2`.
+- Core pushes new events via `POST /v1/events` over the module's local connection carrying header `X-Synapse-Idempotency-Key` and JSON envelope `{ "event_id": int64, "tenant_id": string, "topic": string, "idempotency_key": string, "payload": object, "created_at": string }`; modules deduplicate by `idempotency_key` and return `{ "ok": true, "acked": true, "deduplicated": bool, "event_id": int64, "idempotency_key": string, "total_unique": int64 }`. Unacknowledged deliveries retry with bounded exponential backoff and move to `dead_letter` after `max_attempts` (default `5`) so zero events are lost across restarts (`R8`).
 
 ## 6. Version Compatibility (`N` / `N-1`)
 
@@ -53,4 +52,4 @@ Every `module.v1` process exposes a declarative manifest containing:
 ## 8. Rights & Security Guardrails
 
 - Modules receive least-privilege access scoped to their declared `rights` (`tenant_id`-aware `Store` namespace, explicitly permitted secret keys from Vault, and audited `axon` RPC calls).
-- Mutating operations triggered on behalf of users or AI tools remain subject to Synapse's 3 autonomy tiers, Pre-Flight Checkpoints, secret scrubbing, and SHA-256 hash-chained audit trail. `[OPEN]`: Exact capability token or socket-peer auth handshake finalized in `P2`.
+- Mutating operations triggered on behalf of users or AI tools remain subject to Synapse's 3 autonomy tiers, Pre-Flight Checkpoints, secret scrubbing, and SHA-256 hash-chained audit trail. On child spawn, the Core supervisor scrubs parent master/internal secrets from the environment, injects a per-process 256-bit `SYNAPSE_MODULE_TOKEN` verified in constant time on every request via `X-Synapse-Module-Token`, rejects any unapproved or cross-module right (`vault:subkey:<other>`), and injects exclusively the module's own `HKDF-SHA256` Vault subkey (`module:<name>:<slot>`) when `vault:subkey:<name>` is granted.

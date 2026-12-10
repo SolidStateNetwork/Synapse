@@ -1,11 +1,12 @@
 # Planned Modules Index (`modules/`)
 
-> **Important:** This directory tree is **planning documentation only** (`P0` foundation). It contains **no Go or TypeScript code**, no `go.work` entries, and no `package.json`. Today's running `v2.5.0` code lives in `apps/core-gateway`, `apps/core-web`, `agents/axon`, and `proto`.
+> **Note:** Functional modules (`P3`–`P8`) remain documentation stubs until their target phases; `P2b` delivers the reference contract verification module [`echo`](./echo/README.md) (`synapse module echo`) supervised by `internal/modules`. Today's running `v2.5.1` stack continues operating unchanged in `apps/core-gateway`, `apps/core-web`, `agents/axon`, and `proto`.
 
-Every functional module below follows the draft [`module.v1`](../docs/contracts/module.v1.md) contract (isolated child process or container, dedicated `/healthz` and version, timeouts + circuit breaker in `core`, zero cross-module Go imports).
+Every functional module below follows the [`module.v1`](../docs/contracts/module.v1.md) contract (isolated child process or container, dedicated `/healthz` and `/manifest`, timeouts + circuit breaker in `core`, Section 8 Vault subkey isolation, zero cross-module Go imports).
 
 | Module | Class | Phase | Status | Summary |
 | :--- | :---: | :---: | :--- | :--- |
+| [`echo`](./echo/README.md) | Reference (`module.v1`) | `P2b` | `IMPLEMENTED` | Minimal `module.v1` contract probe (`/manifest`, `/healthz`, idempotent `/v1/events`, `/v1/echo`) |
 | [`core`](./core/README.md) | Core host | `P2` | `PLANNED, no code in this directory` | `Store` (SQLite/Postgres), bus + outbox, jobs, `module.v1` supervisor, auth/RBAC, `tenant_id`, audit chain, Vault, embedded UI, HTTPS/ACME, `axon` mTLS hub |
 | [`widgets`](./widgets/README.md) | Permanent (`D5`) | `P3` | `PLANNED, no code in this directory` | Configurable external tool link tiles + server-side reachability pings (no credentials, no iframes) |
 | [`status`](./status/README.md) | `(a)` | `P3` | `PLANNED, no code in this directory` | Public and internal status pages replacing the legacy public-status exporter |

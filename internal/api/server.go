@@ -13,8 +13,12 @@ import (
 
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
+	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
+	"github.com/SolidStateNetwork/Synapse/internal/jobs"
+	"github.com/SolidStateNetwork/Synapse/internal/modules"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
+	"github.com/SolidStateNetwork/Synapse/internal/ui"
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 )
 
@@ -32,17 +36,22 @@ type Dependencies struct {
 	Audit     *audit.Logger
 	Auth      *auth.Service
 	NodeHub   *hub.Hub
+	Modules   *modules.Supervisor
+	Events    *events.Outbox
+	Jobs      *jobs.Queue
+	UI        http.Handler
 	Version   string
 	StartedAt time.Time
 }
 
-// Server serves the Synapse P2a Go Core HTTP API.
+// Server serves the Synapse P2a/P2b Go Core HTTP API and embedded minimal cockpit UI.
 type Server struct {
-	deps    Dependencies
-	handler http.Handler
+	deps      Dependencies
+	uiHandler http.Handler
+	handler   http.Handler
 }
 
-// NewServer constructs a hardened Server with security headers, zero wildcard CORS, and RBAC/CSRF gates.
+// NewServer constructs a hardened Server with strict CSP, zero wildcard CORS, and RBAC/CSRF gates.
 func NewServer(deps Dependencies) (*Server, error) {
 	if deps.Store == nil || deps.Audit == nil || deps.Auth == nil || deps.NodeHub == nil {
 		return nil, errors.New("api: Store, Audit, Auth, and NodeHub are required")
@@ -53,7 +62,15 @@ func NewServer(deps Dependencies) (*Server, error) {
 	if deps.StartedAt.IsZero() {
 		deps.StartedAt = time.Now().UTC()
 	}
-	s := &Server{deps: deps}
+	uiH := deps.UI
+	if uiH == nil {
+		var err error
+		uiH, err = ui.NewHandler()
+		if err != nil {
+			return nil, fmt.Errorf("init embedded UI: %w", err)
+		}
+	}
+	s := &Server{deps: deps, uiHandler: uiH}
 	s.handler = s.withSecurityMiddleware(s.buildRouter())
 	return s, nil
 }
@@ -68,6 +85,8 @@ func (s *Server) buildRouter() http.Handler {
 		switch r.URL.Path {
 		case "/healthz":
 			s.handleHealthz(w, r)
+		case "/api/v2/auth/status":
+			s.handleAuthStatus(w, r)
 		case "/api/v2/auth/setup":
 			s.handleAuthSetup(w, r)
 		case "/api/v2/auth/login":
@@ -98,14 +117,24 @@ func (s *Server) buildRouter() http.Handler {
 			s.requireAuthenticated(w, r, auth.RoleAdmin, s.handleAuditListAndVerify)
 		case "/api/v2/nodes":
 			s.requireAuthenticated(w, r, "", s.handleNodesReadOnly)
+		case "/api/v2/modules":
+			s.handleModulesRoute(w, r)
+		case "/api/v2/jobs":
+			s.requireAuthenticated(w, r, auth.RoleAdmin, s.handleJobsReadOnly)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/modules/") {
+				s.handleModulesSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				if _, err := s.authenticateRequest(r); err != nil {
 					writeError(w, http.StatusUnauthorized, "authentication required")
 					return
 				}
+				writeError(w, http.StatusNotFound, "endpoint not found")
+				return
 			}
-			writeError(w, http.StatusNotFound, "endpoint not found")
+			s.uiHandler.ServeHTTP(w, r)
 		}
 	})
 }
@@ -118,9 +147,11 @@ func (s *Server) withSecurityMiddleware(next http.Handler) http.Handler {
 			}
 		}()
 
+		w.Header().Set("Content-Security-Policy", ui.ContentSecurityPolicy)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}

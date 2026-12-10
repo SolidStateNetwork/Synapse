@@ -11,4 +11,4 @@
    - [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md) — Active subsystems, ports, security tiers, rebuild track status, and version (`v2.5.1`).
    - [`memory/BLACKBOX.md`](./memory/BLACKBOX.md) — Chronological engineering log (`[BB-XXX]`, newest first) and foundational ADRs (`ADR-001`–`ADR-006`).
    - [`memory/MILESTONES.md`](./memory/MILESTONES.md) — Completed `v2.5.1` phases and planned rebuild phases (`P0`–`P10`).
-   - [`docs/README.md`](./docs/README.md) & [`architecture/`](./architecture/) — Target rebuild documentation (`ADR-007`–`ADR-022`) and running `v2.5.1` specifications (`00`–`04`).
+   - [`docs/README.md`](./docs/README.md) & [`architecture/`](./architecture/) — Target rebuild documentation (`ADR-007`–`ADR-023`) and running `v2.5.1` specifications (`00`–`04`).

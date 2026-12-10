@@ -20,12 +20,20 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/api"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
+	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
+	"github.com/SolidStateNetwork/Synapse/internal/jobs"
+	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
+	"github.com/SolidStateNetwork/Synapse/internal/modules"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
+	"github.com/SolidStateNetwork/Synapse/modules/echo"
 )
 
-const ListenAddrEnvVar = "SYNAPSE_CORE_HTTP_ADDR"
+const (
+	ListenAddrEnvVar     = "SYNAPSE_CORE_HTTP_ADDR"
+	EnabledModulesEnvVar = "SYNAPSE_ENABLED_MODULES"
+)
 
 var (
 	version = api.CoreVersion
@@ -48,6 +56,10 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "module" {
+		return runModuleSubcommand(ctx, args[1:], stdout, stderr)
+	}
+
 	fs := flag.NewFlagSet("synapse", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -55,8 +67,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if defaultAddr == "" {
 		defaultAddr = api.DefaultListenAddr
 	}
+	defaultMods := strings.TrimSpace(os.Getenv(EnabledModulesEnvVar))
+	if defaultMods == "" {
+		defaultMods = echo.ModuleName
+	}
+
 	listenAddr := fs.String("listen", defaultAddr, "HTTP listen address (default loopback 127.0.0.1:8090)")
 	dataDirFlag := fs.String("data-dir", "", "Override SYNAPSE_DATA_DIR path")
+	enabledModulesFlag := fs.String("modules", defaultMods, "Comma-separated enabled module.v1 names (or 'none')")
 	verifyAuditOnly := fs.Bool("verify-audit", false, "Verify SQLite SHA-256 audit log integrity and exit")
 	showVersion := fs.Bool("version", false, "Print version information and exit")
 
@@ -68,15 +86,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 
-	dataDir := strings.TrimSpace(*dataDirFlag)
-	if dataDir == "" {
-		var err error
-		dataDir, err = store.ResolveDataDir()
-		if err != nil {
-			return err
-		}
-	} else if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return fmt.Errorf("create data-dir %s: %w", dataDir, err)
+	dataDir, err := resolveOrCreateDataDir(*dataDirFlag)
+	if err != nil {
+		return err
 	}
 
 	st, err := store.OpenDataDir(ctx, dataDir)
@@ -125,12 +137,35 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		_, _ = fmt.Fprintf(stderr, "[synapse] initial admin setup required; read one-time 0600 token at %s\n", authSvc.SetupTokenPath())
 	}
 
+	outbox, err := events.New(st, events.Config{})
+	if err != nil {
+		return fmt.Errorf("init outbox: %w", err)
+	}
+	jobQueue, err := jobs.New(st, jobs.Config{})
+	if err != nil {
+		return fmt.Errorf("init job queue: %w", err)
+	}
+	sup, err := initSupervisorAndModules(ctx, dataDir, *enabledModulesFlag, st, v, aud, outbox)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		outbox.Stop()
+		shutModCtx, cancelMod := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancelMod()
+		_ = sup.Shutdown(shutModCtx)
+	}()
+	outbox.Start(ctx)
+
 	nodeHub := hub.NewHub(filepath.Join(dataDir, "projects"))
 	srvAPI, err := api.NewServer(api.Dependencies{
 		Store:     st,
 		Audit:     aud,
 		Auth:      authSvc,
 		NodeHub:   nodeHub,
+		Modules:   sup,
+		Events:    outbox,
+		Jobs:      jobQueue,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
 	})
@@ -171,4 +206,76 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case serveErr := <-errCh:
 		return serveErr
 	}
+}
+
+func resolveOrCreateDataDir(flagVal string) (string, error) {
+	trimmed := strings.TrimSpace(flagVal)
+	if trimmed == "" {
+		return store.ResolveDataDir()
+	}
+	if err := os.MkdirAll(trimmed, 0o700); err != nil {
+		return "", fmt.Errorf("create data-dir %s: %w", trimmed, err)
+	}
+	return trimmed, nil
+}
+
+func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+		return errors.New("usage: synapse module <name> [--socket <path> | --listen <127.0.0.1:port>]")
+	}
+	name := strings.TrimSpace(args[0])
+	switch name {
+	case echo.ModuleName:
+		return echo.RunProcess(ctx, args[1:], version, stdout, stderr)
+	default:
+		return fmt.Errorf("unknown built-in module.v1 target %q", name)
+	}
+}
+
+func initSupervisorAndModules(
+	ctx context.Context,
+	dataDir, rawEnabled string,
+	st *store.Store,
+	v *vault.Vault,
+	aud *audit.Logger,
+	outbox *events.Outbox,
+) (*modules.Supervisor, error) {
+	sup, err := modules.NewSupervisor(modules.Config{
+		DataDir:        dataDir,
+		HealthInterval: 10 * time.Second,
+	}, st, v, aud)
+	if err != nil {
+		return nil, fmt.Errorf("init module supervisor: %w", err)
+	}
+
+	exePath, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("resolve executable path: %w", err)
+	}
+
+	enabledSet := make(map[string]bool)
+	for _, part := range strings.Split(rawEnabled, ",") {
+		p := strings.ToLower(strings.TrimSpace(part))
+		if p != "" && p != "none" {
+			enabledSet[p] = true
+		}
+	}
+
+	if err := sup.Register(ctx, modules.ModuleSpec{
+		Name:          echo.ModuleName,
+		Command:       exePath,
+		Args:          []string{"module", echo.ModuleName},
+		AllowedRights: echo.DefaultRights(),
+		AutoStart:     enabledSet[echo.ModuleName],
+	}); err != nil {
+		return nil, err
+	}
+
+	_ = outbox.RegisterConsumer(ctx, "module:"+echo.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
+		_, dErr := sup.DeliverEvent(c, echo.ModuleName, env)
+		return dErr
+	})
+
+	_ = sup.StartAll(ctx)
+	return sup, nil
 }
