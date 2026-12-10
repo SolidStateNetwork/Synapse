@@ -1,0 +1,33 @@
+# Architecture Decisions Index
+
+> **Status:** Active decision log as of `2026-12-10` (`P0`).
+
+## 1. Foundational `v1.0`–`v2.5` ADRs (`ADR-001`–`ADR-006`)
+
+`ADR-001` through `ADR-006` remain documented in the ADR table of [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md) (not duplicated here) and continue to apply unless explicitly refined below:
+
+- **`ADR-001`–`ADR-006`:** See [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md) (Core/Muscle outbound mTLS 1.3 + Yamux separation, deterministic Self-Lockout Guard & 3 autonomy tiers, 100% WebUI/AI/MCP parity, automatic Pre-Flight Checkpoints, `< 500` Go / `< 600` TS / `>= 90%` Go coverage gates, and Public Clean-Room single-repo isolation).
+
+## 2. Rebuild ADRs (`ADR-007`–`ADR-018`)
+
+| ADR | Plan ID | Title | Status | Date |
+| :--- | :--- | :--- | :--- | :--- |
+| [`ADR-007`](./adr/ADR-007-re-establish-synapse-as-main-cockpit.md) | — | Re-Establish Synapse as the Main Operations Cockpit | Accepted | 2026-12-10 |
+| [`ADR-008`](./adr/ADR-008-single-tenant-per-customer-instance.md) | `D1` | Single-Tenant Instance per Customer (`tenant_id` retained) | Accepted | 2026-12-10 |
+| [`ADR-009`](./adr/ADR-009-built-in-chat-and-permissive-ui-sources.md) | `D2` | Built-In Embedded Chat UI and Thin Go AI Provider Layer (`MIT`/`Apache-2.0` UI only) | Accepted | 2026-12-10 |
+| [`ADR-010`](./adr/ADR-010-standalone-single-binary-by-default.md) | `D3` | Standalone All-in-One Binary by Default; Nodes and HA Optional | Accepted | 2026-12-10 |
+| [`ADR-011`](./adr/ADR-011-sqlite-default-postgres-optional-and-outbox-bus.md) | `D4` | Embedded SQLite Default, Optional PostgreSQL, and Outbox Event Bus *(revised for `Z8`)* | Accepted | 2026-12-10 |
+| [`ADR-012`](./adr/ADR-012-widgets-module-for-external-tools.md) | `D5` | Dedicated `widgets` Module for External Tool Links and Health Tiles | Accepted | 2026-12-10 |
+| [`ADR-013`](./adr/ADR-013-build-over-buy-principle.md) | `D6` | "Build Over Buy" Guiding Principle with Explicit Security Exceptions | Accepted | 2026-12-10 |
+| [`ADR-014`](./adr/ADR-014-five-minute-zero-dependency-base-install.md) | `D7` | Base Installation in Under 5 Minutes, One File, Zero Extra Dependencies | Accepted | 2026-12-10 |
+| [`ADR-015`](./adr/ADR-015-static-embedded-frontend.md) | `D8` | Static Frontend Build Embedded via `go:embed` | Accepted | 2026-12-10 |
+| [`ADR-016`](./adr/ADR-016-stepwise-ts-to-go-migration-with-transitional-server.md) | `D9` | Stepwise TypeScript-to-Go Backend Migration with Transitional Server | Accepted | 2026-12-10 |
+| [`ADR-017`](./adr/ADR-017-built-in-https-acme-with-optional-reverse-proxy.md) | `D10` | Built-In HTTPS/ACME Allowed; Reverse Proxy Retained in Fleet | Accepted | 2026-12-10 |
+| [`ADR-018`](./adr/ADR-018-do-not-build-security-and-storage-cores.md) | `D11` | Confirm Class `(c)` `[DO NOT BUILD]` Infrastructure & Security Cores | Accepted | 2026-12-10 |
+
+## 3. How New ADRs Are Created
+
+1. Pick the next sequential number (`ADR-019`, `ADR-020`, …).
+2. Create `docs/adr/ADR-0NN-kebab-title.md` (20–50 lines: Title, Status, Date, Deciders, Context, Decision, Consequences, Alternatives Considered) — mandatory for every new built-in tool replacement (`R12`).
+3. Append a row to the table in `docs/DECISIONS.md`.
+4. Record a short reference in the corresponding `[BB-XXX]` entry in [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md).

@@ -1,0 +1,103 @@
+# Rebuild Roadmap (`P0`–`P10`)
+
+> **Status:** Accepted (`2026-12-10`). No calendar dates are assigned until effort measurements from `P2` exist.
+
+## 1. Ordering Principle
+
+Delivery proceeds from high-utility, low-risk **read-only modules** in shadow mode toward mutating operational modules, keeping security-critical break-glass capabilities (`panic`) last with the longest parallel validation window. No running tool or script is retired before passing the **Replacement Gate** (Section 4).
+
+## 2. Phases (`P0`–`P10`)
+
+### `P0` — Decisions, ADRs, Plan Documentation & Module Skeleton *(done in this PR)*
+- Supersede the earlier internal retirement decision via [`ADR-007`](./adr/ADR-007-re-establish-synapse-as-main-cockpit.md) and record core architectural decisions [`ADR-008`–`ADR-018`](./DECISIONS.md) (`D1`–`D11`, including `Z0` build-over-buy, `Z8` `< 5 min` single-binary install, `D4` SQLite default + outbox bus, `D8`/`D9` embedded UI + stepwise TS-to-Go Strangler migration).
+- Publish sanitized English plan documentation under `docs/` and directory stubs for all 15 planned modules under `modules/`.
+
+### `P1` — Repository Hygiene & Security Pre-Work
+
+#### `P1a` — Single Rule Source, Skills Pinning & Drift Guards *(done in this PR)*
+- Single governance source in `.agents/rules/` with deterministic generator `.agents/scripts/render-agent-files.py` (`--check` in CI).
+- Replace the legacy direct-to-`main` push rule everywhere with **branch + pull request + green CI + merge commit**.
+- Pin audited third-party skills and local skill skeletons in `.agents/skills/` backed by `skills-lock.json` and `.agents/scripts/verify-skills-lock.py`.
+- Align documented Go coverage numbers in `README.md` and `CONTRIBUTING.md` with the enforced `>= 90%` gate and guard the duplicated MCP entrypoint (`cmp apps/core-web/mcp-stdio.mjs packages/mcp-server/index.mjs`) in CI until `P5`.
+
+#### `P1b` — Runtime Pre-Hardening, Toolchain & Licensing *(open — next slice)*
+- Remove the hardcoded fallback master key in `docker-compose.yml`; generate a random `0600` master key on first boot with a clean upgrade path for existing setups.
+- Replace plain-HTTP / unverified `curl | bash` installer flows (`http://<core>:8081/install.sh`) with HTTPS + one-time enrollment token + checksum/signature verification.
+- Decide [`E14`](./OPEN-QUESTIONS.md) and unify the Go toolchain version across `go.work`, `go.mod`, Dockerfiles, and GitHub Actions workflows.
+- Evaluate `trailofbits/skills` `insecure-defaults` plugin references as a static security review checklist.
+- Resolve the metadata mismatch between `"license": "MIT"` in `apps/core-web/package.json` / `packages/mcp-server/package.json` and the root `Synapse Source-Available Non-Commercial License` (`LICENSE`).
+- Review and configure GitHub branch protection on `main` (project owner action). *(Note: deduplicating the two identical MCP `.mjs` files belongs to `P5`.)*
+
+### `P2` — Single-Binary Foundation (`Z8`) & Migration Stage 1
+- Go `Store` interface with pure-Go SQLite (`modernc.org/sqlite`, WAL, single-writer pool) and PostgreSQL implementations; CI matrix running all SQL migrations on both engines.
+- In-process event bus + durable `events` outbox table, `jobs` queue table, `module.v1` supervisor, Go ports of authentication/RBAC/sessions, hash-chained audit log, and `AES-256-GCM` Vault (after external KDF review, `R9`).
+- Built-in HTTPS (+ ACME `autocert`, `D10`), embedded `core-gateway` mTLS 1.3 PKI/Yamux hub, and embedded static SPA (after spike `E2`: Next.js static export vs Vite + React).
+- Signed releases (`E17`), `.deb`/`.rpm` via `nfpm`, `synapse install`, and A/B-slot `synapse update` with automatic rollback.
+- **Acceptance:** Automated `< 5 min` fresh-VM install/login test in CI + multi-node SQLite write-contention load test.
+- **TS-to-Go Stage 1:** Go Core proxies unported `/api/*` routes to the optional transitional Next.js server, shares session/auth validation and `Store`-backed data, and natively serves `auth`, `projects`, and `tokens`.
+
+### `P3` — First Read-Only Modules in Shadow Mode & Migration Stage 2
+- Deliver `widgets`, `status`, and `health` (including `axon` v3 rollout across edge host, fleet host A, and fleet host B with safe A/B rollback).
+- Run Replacement Gate for Uptime Kuma, Beszel, and the legacy public-status exporter.
+- **TS-to-Go Stage 2:** Port `metrics` and the read-only endpoints of `alerts` to Go.
+
+### `P4` — Live Logs, Alerting Engine & Migration Stage 3
+- Deliver `logs` (read-only `journald`/Docker log streaming via `axon`) and `alerts` (alert rules, escalation, quiet hours, built-in SMTP client, `ntfy`/webhook dispatch, morning briefing; resolve whether `notify` merges permanently into `alerts`).
+- Run Replacement Gate for Dozzle, the legacy alert script, and the legacy morning-briefing script (`ntfy` and host Postfix relay stay).
+- **TS-to-Go Stage 3:** Port mutating `alerts` endpoints, `debug` diagnostics, and `service-ops`.
+
+### `P5` — Built-In AI Provider Layer, Embedded Chat, Go MCP Server & Migration Stage 4
+- Deliver `ai`: Go provider layer (OpenAI-compatible, native Anthropic, Ollama, Gemini, xAI `[UNVERIFIED]`), embedded SPA chat (`MIT`/`Apache-2.0` UI sources only + `THIRD_PARTY_NOTICES`), Go MCP server (all 42 tools), and port of the legacy sentinel agent (read-only default).
+- **TS-to-Go Stage 4:** Port `orchestrator` and `mcp` (`42` tools: read-only inspection/search/log/status tools first, then mutating tools aligned with module phases, keeping autonomy tiers, approvals, pre-flight checkpoints, and audit chain). Resolves the duplicated `apps/core-web/mcp-stdio.mjs` / `packages/mcp-server/index.mjs` files into one Go implementation (with a thin stdio shim only if needed). Run Replacement Gate for the legacy sentinel; re-evaluate standard metric charts vs Grafana and small-scale log search vs Loki.
+
+### `P6` — Backup Orchestration, Break-Glass Panic & Migration Stage 5
+- Deliver `backup` orchestration (schedules, PBS status/verify, restore drills, encrypted offsite sync — PBS engine stays) and `panic` (TOTP-protected lockdown/DEFCON operating without Core UI or AI, plus local no-core node command).
+- `panic` runs last among core ops modules with the longest parallel run and mandatory no-core fallback drill. Run Replacement Gate for legacy backup-drill, PBS-verify, offsite-backup, restore, and panic scripts/endpoints.
+- **TS-to-Go Stage 5:** Port `backups`, `checkpoints`, and `firewall`.
+
+### `P7` — Stacks, Application Deploy, Edge Adapters & Migration Stage 6
+- Deliver `stacks` (gated Docker Compose management when Docker is present), `deploy` (canary + rollback application deployments), and `edge` / hypervisor / IPS / DNS control adapters (manage routes and policies without replacing underlying engines).
+- Run Replacement Gate for Dockge and the legacy deploy CLIs.
+- **TS-to-Go Stage 6 (Completion):** Port `blueprints`, `playbooks` (`webhook`), and `system-update`. Once all 15 `/api/*` routes and the MCP server pass parallel verification in Go and the project owner approves, **retire and remove the transitional Next.js server add-on**.
+
+### `P8` — Optional Enterprise & Scale Add-Ons
+- PostgreSQL + active/passive HA across fleet host A and fleet host B (verify `synapse db migrate-to-postgres`, failover drill, restore drill), optional NATS JetStream if node scale requires it, optional `LiteLLM`/`Bifrost` integration tests, and low-priority host web-console replacement (`Linux Cockpit` capabilities via `axon`).
+
+### `P9` — Primary Cockpit Cut-Over
+- Switch primary fleet routing to Synapse; keep the current operations cockpit running read-only for 30 days, then decommission after explicit approval by the project owner. Re-evaluate class `(c)` boundaries only on concrete need.
+
+### `P10` — Customer Rollout
+- Single-tenant hosted server + single-binary Synapse instance per customer (`D1`), release update channels (`stable`/`beta`/`canary`), customer EULA (`E7`), pilot customer onboarding, usage export to the project owner's ERP (`N2`), and optional cross-customer read-only status panel (`E9`).
+
+## 3. Summary of TypeScript-to-Go Backend Migration Stages (`D9`)
+
+| Stage | Phase | `/api/*` Routes & Subsystems Ported to Go | Transitional Next.js Add-On State |
+| :--- | :--- | :--- | :--- |
+| **Stage 1** | `P2` | Shared session/auth middleware, `Store` bridge, `auth`, `projects`, `tokens` | Optional add-on serves remaining 12 routes behind Go Core proxy |
+| **Stage 2** | `P3` | `metrics`, `alerts` (read-only queries) | Serves remaining mutating & AI routes |
+| **Stage 3** | `P4` | `alerts` (mutating), `debug`, `service-ops` | Serves remaining AI, backup, firewall & blueprint routes |
+| **Stage 4** | `P5` | `orchestrator`, `mcp` (42 tools: read-only first, then mutating; eliminates duplicated `.mjs` MCP files) | Serves remaining 6 routes |
+| **Stage 5** | `P6` | `backups`, `checkpoints`, `firewall` | Serves remaining 3 routes |
+| **Stage 6** | `P7` | `blueprints`, `playbooks` (`webhook`), `system-update` | **Switched off and removed** after parallel proof + owner approval |
+
+## 4. Mandatory Replacement Gate
+
+Every replacement of a legacy script, third-party tool, or the current operations cockpit requires all six steps:
+
+1. **Parallel Shadow Run:** At least **14 days** (`[Estimate, OPEN E16]`; longer for `panic`) of parallel operation delivering matching metrics, health states, and alerts.
+2. **Live Alert / Failure Drill:** At least one injected fault or alert drill detected and handled accurately by both the legacy system and the new Synapse module.
+3. **Documented Rollback Plan:** Verified procedure to revert operators/routing back to the previous tool within minutes.
+4. **Explicit Project Owner Sign-Off:** No cut-over happens automatically.
+5. **30-Day Warm Standby:** Keep the retired service stopped-but-ready (with a clean snapshot) for **30 days** (`[OPEN E16]`) before final removal.
+6. **Blackbox Audit Record:** Prepend a `[BB-XXX]` entry in [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md).
+
+## 5. Never Touched Early (Class `(c)` — Adapters Only)
+
+The following foundational systems are **not** replaced by custom engines and only receive read/control adapters in later phases (`D11`, [`TOOL-REPLACEMENT.md`](./TOOL-REPLACEMENT.md)):
+
+- Reverse proxy & edge TLS router (`Traefik`)
+- Overlay mesh VPN & identity (`NetBird`) and kernel break-glass VPN (`WireGuard`)
+- Intrusion prevention & community threat engine (`CrowdSec`)
+- DNS filter & DoH/DoT/DNSSEC server (`AdGuard Home`)
+- Hypervisor & storage (`Proxmox VE + ZFS`) and deduplicating backup store (`Proxmox Backup Server`)
+- Human password manager (`Vaultwarden`)
