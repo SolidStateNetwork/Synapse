@@ -14,7 +14,7 @@
 | **Current Version** | **`v2.5.1`** |
 | **License** | Source-Available (Non-Commercial) — see [`LICENSE`](../LICENSE) |
 | **Architectural Paradigm** | **Core ("The Brain")** & **Muscle ("The Hands")** over Outbound-Only **mTLS 1.3 + Yamux Multiplexing** |
-| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 23 packages) · TypeScript/React `< 600` lines/file (`80/80` `core-web` incl. `G1` architecture ratchets + `4/4` `ui` tests) |
+| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 23 packages) · TypeScript/React `< 600` lines/file (`84/84` `core-web` incl. `G1` architecture ratchets & `src/ui` tests + `4/4` `ui` tests) |
 
 ---
 
@@ -50,8 +50,9 @@
 
 - **Go Unit & Race Tests (`23` Packages):** All **23 packages** across all 4 Go workspace modules (`.`, `proto`, `apps/core-gateway`, `agents/axon`) achieve **`>= 90.0%`** statement coverage (`cmd/synapse` `90.2%`, `internal/api` `92.1%`, `internal/audit` `91.2%`, `internal/auth` `90.3%`, `internal/events` `92.2%`, `internal/gateway/hub` `91.7%`, `internal/gateway/pki` `92.2%`, `internal/gateway/proxy` `95.9%`, `internal/jobs` `93.7%`, `internal/modulecontract` `93.2%`, `internal/modules` `90.4%`, `internal/store` `91.1%`, `internal/ui` `95.0%`, `internal/vault` `90.4%`, `modules/echo` `96.3%`, `proto` `100.0%`, `apps/core-gateway` `90.9%`, `agents/axon/cmd/axon` `90.6%`, `internal/fs` `91.2%`, `internal/guard` `94.9%`, `internal/health` `90.8%`, `internal/pty` `91.5%`, `internal/tunnel` `90.2%`).
 - **GitHub Actions:** `ci.yml` (Go 1.27.5, Node.js 22, `>= 90%` Go coverage, ShellCheck on `scripts/`, deterministic `ui/` -> `internal/ui/static` drift check, `core-web` ESLint `next/core-web-vitals` `--max-warnings 7`) runs on pushes to `main`, tags, and pull requests. `release.yml` uses a `docker-container` Buildx builder for both images, with provenance and SBOM on every run. Pull requests export OCI archives and check the attestations; `v*.*.*` tags and `workflow_dispatch` of an existing tag also push to GHCR and publish the GitHub Release with `GITHUB_TOKEN` (no extra repository secrets).
-- **TypeScript / Next.js 15 Test Suite (`10` Test Suites, `80/80` Tests Passing):**
+- **TypeScript / Next.js 15 Test Suite (`11` Test Suites, `84/84` Tests Passing):**
   - `tests/architecture.test.ts` (`G1` Architecture Ratchets: `--syn-*` hex-color isolation `45` baseline, `window.confirm` `0` baseline, `< 600` line ceiling, `9` main nav / `8` max tabs UI budgets, and `src/ui` component import boundary)
+  - `tests/confirm-dialog.test.ts` (`G1` Base UI Kit: `Button` variants/sizes and accessible `ConfirmDialog` `aria-modal`, `Escape`, and `Tab`/`Shift+Tab` focus trap)
   - `src/__tests__/synapse.test.ts` (Vault, Orchestrator, Cartridges, 4-Doc Lexicon, Clean-Room Guard)
   - `src/__tests__/fault-injection.test.ts` (Corrupted JSON self-healing, rate limiting, guardrail faults)
   - `src/__tests__/api-routes.test.ts` (All REST & MCP endpoints incl. `v2.5.1` single-source version synchronization & hardened installer guardrails)

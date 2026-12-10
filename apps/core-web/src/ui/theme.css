@@ -46,3 +46,122 @@
   --syn-focus-ring: #38bdf8;
   --syn-backdrop: #0d0f12cc;
 }
+
+.syn-ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.syn-ui-btn:focus-visible {
+  outline: 2px solid var(--syn-focus-ring);
+  outline-offset: 2px;
+}
+
+.syn-ui-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.syn-ui-btn--sm {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.75rem;
+}
+
+.syn-ui-btn--md {
+  padding: 0.5rem 1rem;
+  font-size: 0.8125rem;
+}
+
+.syn-ui-btn--primary {
+  background-color: var(--syn-accent);
+  color: var(--syn-text-white);
+}
+
+.syn-ui-btn--primary:hover:not(:disabled) {
+  background-color: var(--syn-accent-hover);
+}
+
+.syn-ui-btn--secondary {
+  background-color: var(--syn-bg-elevated);
+  border-color: var(--syn-border-default);
+  color: var(--syn-text-primary);
+}
+
+.syn-ui-btn--secondary:hover:not(:disabled) {
+  background-color: var(--syn-bg-hover);
+  border-color: var(--syn-border-strong);
+}
+
+.syn-ui-btn--danger {
+  background-color: var(--syn-danger-hover);
+  border-color: var(--syn-danger);
+  color: var(--syn-text-white);
+}
+
+.syn-ui-btn--danger:hover:not(:disabled) {
+  background-color: var(--syn-danger);
+}
+
+.syn-ui-btn--ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--syn-text-secondary);
+}
+
+.syn-ui-btn--ghost:hover:not(:disabled) {
+  background-color: var(--syn-bg-hover);
+  color: var(--syn-text-white);
+}
+
+.syn-ui-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background-color: var(--syn-backdrop);
+}
+
+.syn-ui-dialog-panel {
+  width: 100%;
+  max-width: 28rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--syn-border-default);
+  background-color: var(--syn-bg-card);
+  color: var(--syn-text-primary);
+  padding: 1.25rem;
+}
+
+.syn-ui-dialog-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--syn-text-white);
+}
+
+.syn-ui-dialog-description {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--syn-text-secondary);
+}
+
+.syn-ui-dialog-actions {
+  margin-top: 1.25rem;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
