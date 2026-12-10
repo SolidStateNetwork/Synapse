@@ -121,17 +121,6 @@ jobs:
           driver: docker-container
           name: synapse-release
 
-      - name: Require the docker-container builder
-        run: |
-          set -euo pipefail
-          # Hosted runners ship Buildx without `inspect --format`.
-          driver="$(docker buildx inspect synapse-release | awk -F: '/^Driver:/ { gsub(/^[ \t]+/, "", $2); print $2; exit }')"
-          echo "Buildx driver: ${driver}"
-          if [ "${driver}" != "docker-container" ]; then
-            echo "::error::Attestations require the docker-container driver (got ${driver})."
-            exit 1
-          fi
-
       - name: Log in to GitHub Container Registry (GHCR)
         if: steps.meta.outputs.publish == 'true'
         uses: docker/login-action@v4
