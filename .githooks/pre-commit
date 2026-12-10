@@ -31,7 +31,7 @@ if echo "$STAGED_DIFF" | grep -E "^\+.*(10\.[2]0\.20\.[0-9]+|10\.1[0]\.[12]\.[0-
 fi
 
 # 4. Enforce < 500 lines for Go files and < 600 lines for TS/TSX files
-OVERSIZE_GO=$(find proto apps/core-gateway agents/axon -type f -name "*.go" -exec awk 'FNR == 500 { print FILENAME }' {} +)
+OVERSIZE_GO=$(find cmd internal proto apps/core-gateway agents/axon -type f -name "*.go" -exec awk 'FNR == 500 { print FILENAME }' {} +)
 if [ -n "$OVERSIZE_GO" ]; then
   echo "❌ [PRE-COMMIT BLOCKED] Go files exceeding 500 lines detected:" >&2
   echo "$OVERSIZE_GO" >&2

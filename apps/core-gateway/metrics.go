@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/hub"
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/pki"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/pki"
 )
 
 func newMetricsHandler(authority *pki.Authority, nodeHub *hub.Hub, startedAt time.Time) http.HandlerFunc {

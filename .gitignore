@@ -7,6 +7,7 @@ dist/
 *.dylib
 /axon
 /core-gateway
+/synapse
 agents/axon/axon
 apps/core-gateway/core-gateway
 
@@ -40,6 +41,9 @@ next-env.d.ts
 *.log
 *.bak
 *.pid
+*.db
+*.db-wal
+*.db-shm
 .synapse-data/
 **/.synapse-data/
 /var/lib/synapse/

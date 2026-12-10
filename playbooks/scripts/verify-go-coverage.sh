@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Enforce a passing `go test -race` and >= 90% statement coverage
-# for every package in the proto, core-gateway, and axon modules.
+# for every package in the root (cmd/synapse + internal/*), proto, core-gateway, and axon modules.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 FAILED=0
-for mod in proto apps/core-gateway agents/axon; do
+for mod in . proto apps/core-gateway agents/axon; do
   echo "=== Module: ${mod} ==="
   if ! pkgs="$(go list -C "$mod" ./...)"; then
     echo "::error::go list failed for ${mod}"

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/hub"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 )
 
 func computeFileSHA256(path string) (string, error) {
