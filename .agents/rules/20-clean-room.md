@@ -1,7 +1,3 @@
-## 3. Public Clean-Room Policy
-
-- **Zero Private Infrastructure or Secrets:** Never commit API tokens, private keys (`*.key`), `Secrets.enc`, `ca.key`, `.env` files, local workstation user paths (`/home/<username>/...`), real server IP addresses or private subnets, internal fleet hostnames or domains, legacy private script filenames, or personal names and email addresses (refer only to `"the project owner"`).
-- **Multi-Layer Enforcement:** Every change must pass all clean-room checks before push:
-  1. `python playbooks/scripts/verify-lexicon-completeness.py` (scans all tracked text files, including `.agents/skills/**`, for forbidden patterns and bloat paths).
-  2. `.githooks/pre-commit` (blocks staged keys, bearer tokens, `/home/$USER`, internal IPs/domains/hostnames, and oversized `.go`/`.ts`/`.tsx` files; enable locally via `git config core.hooksPath .githooks`).
-  3. The repository `git grep` clean-room test in `apps/core-web/src/__tests__/synapse.test.ts` and the CI secret/leak scan in `.github/workflows/ci.yml`.
+## 3. Public Clean-Room & Protected Taboo Boundaries
+- **Clean-Room:** Never commit secrets, `*.key`, `Secrets.enc`, `.env`, real IPs/subnets, internal domains/hostnames, `/home/<user>/` paths, sibling-repo names, or personal names (write `"the project owner"`). Enforced by `verify-lexicon-completeness.py`, `.githooks/pre-commit` (`core.hooksPath .githooks`), `synapse.test.ts`, and `ci.yml`.
+- **Taboo Paths:** Never touch Vault, Auth/Middleware, PKI/Hub/Enrollment/Installer, Audit, `release.yml`, `verify-oci-attestations.py`, `LICENSE` copies, Branch Protection, `ADR-020`–`ADR-023`, or third-party skill files without explicit order (see [`governance-details.md`](./.agents/rules/reference/governance-details.md)).

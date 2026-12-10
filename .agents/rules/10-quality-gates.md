@@ -1,11 +1,4 @@
-## 2. Code, Modularization & Coverage Quality Gates
-
-- **File Size Limits:** Every Go file (`*.go`) must remain **`< 500` lines**; every TypeScript/React file (`*.ts`, `*.tsx`) must remain **`< 600` lines**; repository Python helper scripts (`*.py`) must remain **`< 300` lines**; documentation files should stay **`< 400` lines**.
-- **Strict Typing:** **`0` `any` types** in TypeScript (`npx tsc --noEmit` must pass with `0` errors).
-- **Test Coverage & Supply-Chain Gates:**
-  - **Go:** At least **`90.0%` statement coverage** in every Go package with `-race` enabled (`go test -race -cover`, enforced by `bash playbooks/scripts/verify-go-coverage.sh`).
-  - **TypeScript:** At least **`90.0%` line coverage** (`npm test -- --experimental-test-coverage`) and **`npm audit --audit-level=high`** exiting with `0`.
-  - **Shell Scripts:** All scripts in `scripts/*.sh` and `scripts/dev/*.sh` must pass `bash -n`, `sh -n` (POSIX scripts), and `shellcheck -S warning`.
-  - **Browser E2E & Accessibility (`docs/ENVIRONMENTS.md`):** Follow [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md) for Playwright + WCAG 2.1 AA `axe` execution (never install Playwright/Chromium directly in Termux; use `~/bin/synapse-browser` -> `proot-distro` Ubuntu on Termux, or direct `playwright test` on desktop/CI).
-- **Responsive UI Discipline:** Use generic viewport breakpoints only; never hardcode device or brand names in UI rules or code.
-- **Product Data vs. Developer Governance:** Files in `cartridges/*.md` are runtime product data loaded by the Synapse AI Orchestrator (`SYNAPSE_CARTRIDGES_DIR`), **not** developer rules. Developer governance lives exclusively in `.agents/rules/`.
+## 2. Quality, UI, Environment & Coverage Gates
+- **Limits & Typing:** Go `< 500` lines (`>= 90%` coverage/pkg, `-race` in CI via `verify-go-coverage.sh`); TS/TSX `< 600` lines (`0` `any`, `npx tsc --noEmit`, `>= 90%` line coverage, `npm run lint`, `npm audit --audit-level=high`); Python `< 300` lines; docs `< 400` lines; `AGENTS.md` `<= 70` lines; `scripts/{,dev/}*.sh` pass `shellcheck -S warning` + `bash -n`/`sh -n`.
+- **UI & Drift (`synapse-ui`):** Only `--syn-*` tokens in `apps/core-web/src/ui/theme.css` (ratchets in `tests/architecture.test.ts`, `ConfirmDialog` over `window.confirm`). After every `ui/` edit, run `cd ui && npm ci && npm test && npm run build && git diff --exit-code ../internal/ui/static` and co-commit `internal/ui/static/`.
+- **Environments ([`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md)):** Never install Playwright in Termux; run E2E/WCAG 2.1 AA `axe` via `~/bin/synapse-browser` (`proot-distro` Ubuntu) on Termux or directly on PC/CI, sequentially (never parallel). `cartridges/*.md` is runtime product data, not governance.

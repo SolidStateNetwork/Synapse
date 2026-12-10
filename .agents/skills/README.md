@@ -3,7 +3,7 @@
 This directory contains all coding-agent skills used in `SolidStateNetwork/Synapse`:
 
 - **25 audited third-party skills** copied unmodified from pinned upstream Git commits (attributed in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)).
-- **5 repository-local Synapse skills** (`blackbox-entry`, `synapse-module-contract`, `synapse-release`, `axon-safe-update`, `panic-runbook`).
+- **7 repository-local Synapse skills** (`blackbox-entry`, `synapse-module-contract`, `synapse-release`, `axon-safe-update`, `panic-runbook`, `synapse-ui`, `synapse-text`).
 
 > **Rule Precedence:** Repository rules in [`.agents/rules/`](../rules/) (rendered to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`) **always override** conflicting instructions in any skill. No skill may commit or push directly to `main`, merge locally into `main`, or bypass `.githooks/pre-commit` (`--no-verify`).
 

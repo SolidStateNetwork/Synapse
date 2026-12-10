@@ -214,6 +214,22 @@
       "computedHash": "sha256:72a105b09497aae27302bead585cb690d087f589d7953e8e6b30b693b8e223e4"
     },
     {
+      "name": "synapse-text",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/synapse-text",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:28a8410b1430743bd997a5e64f35d65dfda93f4887eb61bf83a382574df994e1"
+    },
+    {
+      "name": "synapse-ui",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/synapse-ui",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:71e1ec5ac654424cbe6bdb5f34bb6c6b64bd21d8d77cc696b474652cebc09555"
+    },
+    {
       "name": "systematic-debugging",
       "source": "obra/superpowers",
       "sourceType": "github",
