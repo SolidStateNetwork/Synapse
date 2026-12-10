@@ -5,6 +5,9 @@ All notable changes to **Synapse** are documented in this file.
 ## [Unreleased]
 
 ### Added & Governance (`G1` — Repo Governance, Quality Ratchets, E2E & Agent Discipline)
+- **Architecture Quality Ratchet Suite & Design Token Theme (`apps/core-web/tests/architecture.test.ts`, `apps/core-web/tests/architecture-baseline.json`, `apps/core-web/src/ui/theme.css`)**:
+  - Created `apps/core-web/src/ui/theme.css` centralizing the active Synapse color system into semantic `--syn-*` CSS custom properties without altering existing runtime views.
+  - Added `apps/core-web/tests/architecture.test.ts` + `apps/core-web/tests/architecture-baseline.json` (wired into `npm test`) enforcing non-increasing baselines for per-file hex color literals (`45` total across `8` legacy files; allowed unconditionally only in `src/ui/theme.css`), `window.confirm` / `confirm(` calls (`0`), `< 600`-line TypeScript/TSX file sizes, UI complexity budgets (`9` main navigation items, `8` max tabs per view), and `src/ui` primitive imports for newly added UI components.
 - **ESLint (`next/core-web-vitals`), Prettier Config & Embedded UI-Drift CI Gate (`apps/core-web/eslint.config.mjs`, `apps/core-web/eslint-baseline.json`, `.prettierrc`, `.prettierignore`, `.github/workflows/ci.yml`)**:
   - Added flat-config `eslint.config.mjs` (`next/core-web-vitals`, `0` errors, ratcheted `--max-warnings 7` recorded in `eslint-baseline.json`) and `.prettierrc` + `.prettierignore` excluding `ui/`, `internal/ui/static/`, and protected security/crypto/auth/PKI taboo paths, plus `lint` and `format:check` scripts in `apps/core-web/package.json`.
   - Extended the existing `verify` job in `.github/workflows/ci.yml` (preserving job and status-check names) with `npm run lint` and the deterministic `P2b` `UI-Drift-Check` (`cd ui && npm ci && npm test && npm run build && git diff --exit-code ../internal/ui/static`).

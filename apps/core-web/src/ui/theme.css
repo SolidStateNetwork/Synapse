@@ -1,0 +1,48 @@
+/* Synapse Design Tokens (--syn-*) — Single allowed location for hex color literals */
+:root {
+  /* Surfaces & backgrounds */
+  --syn-bg-void: #0d0f12;
+  --syn-bg-deep: #121417;
+  --syn-bg-canvas: #14161a;
+  --syn-bg-sidebar: #16181b;
+  --syn-bg-panel: #16191e;
+  --syn-bg-surface: #181a1d;
+  --syn-bg-card: #1b1d21;
+  --syn-bg-elevated: #202328;
+  --syn-bg-hover: #262a33;
+
+  /* Borders & grid lines */
+  --syn-border-grid: #2c3037;
+  --syn-border-subtle: #2e3238;
+  --syn-border-default: #363b42;
+  --syn-border-strong: #474e57;
+
+  /* Typography */
+  --syn-text-white: #ffffff;
+  --syn-text-bright: #f3f4f6;
+  --syn-text-primary: #e2e4e8;
+  --syn-text-secondary: #a3adb5;
+  --syn-text-muted: #7c8994;
+
+  /* Brand accent */
+  --syn-accent: #f68330;
+  --syn-accent-hover: #f46d1b;
+  --syn-accent-active: #e55311;
+  --syn-accent-surface: #421308;
+
+  /* Status & semantic telemetry */
+  --syn-success: #34d399;
+  --syn-success-soft: #6ee7b7;
+  --syn-success-surface: #064e3b;
+  --syn-info: #38bdf8;
+  --syn-info-soft: #bae6fd;
+  --syn-info-tint: #e0f2fe;
+  --syn-cyan: #31e4f5;
+  --syn-danger: #f87171;
+  --syn-danger-hover: #ef4444;
+  --syn-danger-surface: #450a0a;
+
+  /* Focus & overlays */
+  --syn-focus-ring: #38bdf8;
+  --syn-backdrop: #0d0f12cc;
+}
