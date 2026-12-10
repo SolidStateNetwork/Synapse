@@ -486,6 +486,7 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
     const changelogMd = fs.readFileSync(path.join(repoRoot, "CHANGELOG.md"), "utf8");
     const installAxonSh = fs.readFileSync(path.join(repoRoot, "scripts/install-axon.sh"), "utf8");
     const deployCoreSh = fs.readFileSync(path.join(repoRoot, "scripts/deploy-core.sh"), "utf8");
+    const releaseYml = fs.readFileSync(path.join(repoRoot, ".github/workflows/release.yml"), "utf8");
     const versionTs = fs.readFileSync(
       path.join(repoRoot, "apps/core-web/src/lib/version.ts"),
       "utf8"
@@ -524,6 +525,14 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
     assert.ok(installAxonSh.includes("download_url()"), "install-axon.sh must include curl/wget fallback");
     assert.ok(installAxonSh.includes("verify_sha256()"), "install-axon.sh must include SHA-256 verification");
     assert.ok(installAxonSh.includes("#!/sbin/openrc-run"), "install-axon.sh must support OpenRC (Alpine)");
+    assert.ok(installAxonSh.includes("SYNAPSE_ALLOW_INSECURE_HTTP"), "install-axon.sh must gate non-loopback HTTP behind SYNAPSE_ALLOW_INSECURE_HTTP");
+    assert.ok(installAxonSh.includes("SHA256SUMS.txt"), "install-axon.sh GitHub fallback must verify SHA256SUMS.txt");
+    assert.ok(installAxonSh.includes("TODO(P2)"), "install-axon.sh must retain TODO(P2) signature verification hook");
     assert.ok(deployCoreSh.includes("http_get()"), "deploy-core.sh must include curl/wget fallback");
+    const legacyDockerPipeDomain = ["get", "docker", "com"].join(".");
+    assert.equal(deployCoreSh.includes(legacyDockerPipeDomain), false, "deploy-core.sh must not pipe external Docker installer into sh");
+    assert.equal(readmeEn.includes("http://<YOUR_CORE_IP>:8081/install.sh"), false, "README.md must not instruct plain-HTTP /install.sh");
+    assert.equal(readmeEn.includes("| bash"), false, "README.md must not instruct unverified curl | bash");
+    assert.equal(releaseYml.includes("http://<CORE_HOST>:8081/install.sh"), false, "release.yml must not instruct plain-HTTP /install.sh");
   });
 });

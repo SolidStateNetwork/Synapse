@@ -40,13 +40,6 @@
 - **Target Phase:** `P5`
 - **Status:** `[OPEN]`
 
-### `E14` — Go Toolchain Unification Version (`[OPEN]`)
-- **Context:** Today `go.work`, `go.mod`, and Dockerfiles specify Go `1.23.0` (`golang:1.23-alpine`), while GitHub Actions (`ci.yml`, `release.yml`) run Go `1.24`. Meanwhile, an evaluated optional library (`github.com/maximhq/bifrost/core`) declares `go 1.27.4` (`R13`).
-- **Options:** (1) Unify modules, Dockerfiles, and CI on Go `1.24` (or current stable Go toolchain) and keep `Bifrost` strictly as an external out-of-process add-on; (2) jump to a much newer Go toolchain (`>= 1.27.4`) only if embedding `bifrost/core` is ever required.
-- **Recommendation (from plan):** Unify the repo's Go version in `P1b` and raise further only on proven need (`R13`).
-- **Target Phase:** `P1b`
-- **Status:** `[OPEN]`
-
 ### `E16` — Replacement Gate Durations (`[OPEN]`)
 - **Context:** The Replacement Gate ([`ROADMAP.md`](./ROADMAP.md)) estimates at least 14 days of parallel shadow operation followed by 30 days of keeping the retired service stopped-but-ready with a snapshot.
 - **Options:** Confirm `14` days parallel + `30` days warm standby as standard defaults, and define a longer mandatory parallel window for security-critical `panic` (`P6`).
@@ -61,6 +54,13 @@
 - **Target Phase:** `P2`
 - **Status:** `[OPEN]`
 
+### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[OPEN]`)
+- **Context:** The `P1b` `insecure-defaults` security review (`R15`, `R16`, `R17`, `R19`) confirmed that `core-gateway` `:8081` control/RPC endpoints lack authentication, `core-web` defaults `auth.enabled` to `false` without session-enforcement middleware across `/api/*`, `POST /api/auth` (`configure`) does not require an authenticated admin session, and `POST /api/mcp` skips API-key validation when `body.internal_ui_test` is set.
+- **Options:** (1) Mandatory first-boot admin bootstrap (`Argon2id`/`bcrypt` + optional RFC 6238 TOTP) in the Go Core with `HttpOnly; Secure; SameSite=Strict` session cookies for browser UI routes, scoped `Bearer syn_mcp_...` API keys for MCP/automation routes, and strict separation between public node-enrollment endpoints (`/install.sh`, `/dl/*`, `/api/v1/bootstrap/csr`) and authenticated control planes; (2) during `P2`–`P7` Strangler coexistence with the transitional Next.js server (`ADR-016`), bind Next.js strictly to `127.0.0.1` behind Go Core's auth middleware and authenticate proxied loopback requests with a per-boot ephemeral shared secret.
+- **Recommendation:** Decide before `P2` starts (adopting Option 1 as the unified auth boundary together with Option 2 for the transitional loopback proxy during `P2`–`P7`).
+- **Target Phase:** `P2` *(decide before `P2` starts)*
+- **Status:** `[OPEN]`
+
 *(Note: Whether the planned `notify` directory stub is permanently folded into `alerts` is also tracked as `[OPEN]` for `P4`; see [`../modules/notify/README.md`](../modules/notify/README.md).)*
 
 ## 2. Resolved Questions
@@ -71,5 +71,6 @@
 - **`E6`** (external tool tiles) — resolved → [`ADR-012`](./adr/ADR-012-widgets-module-for-external-tools.md), [`ADR-013`](./adr/ADR-013-build-over-buy-principle.md)
 - **`E8`** (SQLite vs. PostgreSQL in customer deployments) — resolved → [`ADR-011`](./adr/ADR-011-sqlite-default-postgres-optional-and-outbox-bus.md)
 - **`E10`** (Dockge / Dozzle replacement) — resolved → [`TOOL-REPLACEMENT.md`](./TOOL-REPLACEMENT.md) (class `(a)`, replaced after Replacement Gate in `P4` / `P7`)
+- **`E14`** (Go toolchain unification version) — resolved → [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md)
 - **`E15`** (confirm class `(c)` boundaries) — resolved → [`ADR-018`](./adr/ADR-018-do-not-build-security-and-storage-cores.md)
 - **`E18`** (built-in HTTPS/ACME vs. reverse proxy) — resolved → [`ADR-017`](./adr/ADR-017-built-in-https-acme-with-optional-reverse-proxy.md)

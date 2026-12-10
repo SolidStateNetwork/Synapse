@@ -1,4 +1,4 @@
-FROM golang:1.23-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 WORKDIR /src
 COPY go.work ./go.work
 COPY proto ./proto

@@ -4,7 +4,7 @@ import os
 import subprocess
 
 
-def read_snippet(filepath: str, max_lines: int = 35) -> str:
+def read_snippet(filepath: str, max_lines: int = 55) -> str:
     try:
         with open(filepath, "r", encoding="utf-8") as f:
             lines = [next(f) for _ in range(max_lines)]
@@ -21,8 +21,8 @@ def main() -> None:
     state_path = os.path.join(repo_root, "memory", "PROJECT_STATE.md")
     blackbox_path = os.path.join(repo_root, "memory", "BLACKBOX.md")
 
-    state_excerpt = read_snippet(state_path, 35)
-    blackbox_excerpt = read_snippet(blackbox_path, 35)
+    state_excerpt = read_snippet(state_path, 55)
+    blackbox_excerpt = read_snippet(blackbox_path, 55)
 
     try:
         git_status = subprocess.check_output(

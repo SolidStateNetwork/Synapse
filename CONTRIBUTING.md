@@ -18,7 +18,7 @@ Synapse/
 ## Local Development Setup
 
 ### Prerequisites
-- **Go 1.23+**
+- **Go 1.27.5+**
 - **Node.js 22+ / 24 LTS** & `npm`
 
 ### Running Tests & Building

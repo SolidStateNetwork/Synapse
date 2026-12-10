@@ -77,10 +77,10 @@ jobs:
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
 
-      - name: Set up Go 1.24
+      - name: Set up Go 1.27.5
         uses: actions/setup-go@v7
         with:
-          go-version: "1.24"
+          go-version: "1.27.5"
           cache-dependency-path: |
             agents/axon/go.sum
             apps/core-gateway/go.sum
@@ -151,23 +151,28 @@ jobs:
           cat <<EOF > release-notes.md
           ## Synapse ${REL_TAG} — Docker Core Deployment & One-Command Connector Enrollment
 
-          ### 1. Deploy the Core ("The Brain") via Docker
+          ### 1. Deploy the Core ("The Brain") via Docker (Download, Verify & Run)
           Run on your control-plane server:
           \`\`\`bash
-          curl -fsSL https://raw.githubusercontent.com/SolidStateNetwork/Synapse/main/scripts/deploy-core.sh | bash
+          curl -fsSLO https://github.com/SolidStateNetwork/Synapse/releases/download/${REL_TAG}/deploy-core.sh
+          curl -fsSLO https://github.com/SolidStateNetwork/Synapse/releases/download/${REL_TAG}/SHA256SUMS.txt
+          sha256sum --ignore-missing -c SHA256SUMS.txt
+          # Expected output: deploy-core.sh: OK
+          bash deploy-core.sh
           \`\`\`
-          Or via \`docker-compose.yml\` using prebuilt GHCR images (\`ghcr.io/solidstatenetwork/synapse-core-gateway:latest\` & \`ghcr.io/solidstatenetwork/synapse-core-web:latest\`):
+          Or via \`docker-compose.yml\` using prebuilt GHCR images (\`ghcr.io/solidstatenetwork/synapse-core-gateway:${REL_TAG}\` & \`ghcr.io/solidstatenetwork/synapse-core-web:${REL_TAG}\`):
           \`\`\`bash
-          curl -fsSL https://raw.githubusercontent.com/SolidStateNetwork/Synapse/main/docker-compose.yml -o docker-compose.yml
+          curl -fsSL https://raw.githubusercontent.com/SolidStateNetwork/Synapse/${REL_TAG}/docker-compose.yml -o docker-compose.yml
           docker compose pull && docker compose up -d
           \`\`\`
 
-          ### 2. Connect any Remote Muscle Node (\`axon\`) with One Command + Token Login
-          Generate a one-time join token in the Studio WebUI (\`Servers & Mesh -> Connect Server\`), then run on the target Linux server:
+          ### 2. Connect any Remote Muscle Node (\`axon\`) over HTTPS + One-Time Token
+          Place a TLS-terminating reverse proxy in front of Core Gateway (\`:8081\`) and Core Web (\`:3000\`), generate a one-time join token in the Studio WebUI (\`Servers & Mesh -> Connect Server\`), and run on the target Linux server:
           \`\`\`bash
-          curl -fsSL http://<CORE_HOST>:8081/install.sh | sudo sh -s -- <ONE_TIME_JOIN_TOKEN> TIER_2_WORKSPACE_JAIL
+          curl -fsSL https://<CORE_DOMAIN>/install.sh -o install-axon.sh
+          sudo SYNAPSE_JOIN_TOKEN=<ONE_TIME_JOIN_TOKEN> sh install-axon.sh --core https://<CORE_DOMAIN> --tier TIER_2_WORKSPACE_JAIL
           \`\`\`
-          The installer automatically detects \`amd64\`/\`arm64\`, downloads the static \`axon\` binary, logs in to the Core using your one-time token (exchanging an ECDSA P-256 CSR for a signed mTLS 1.3 client certificate), starts \`axon.service\` via \`systemd\`, and auto-binds the node to your project!
+          The installer enforces \`https://\` (unless \`SYNAPSE_ALLOW_INSECURE_HTTP=1\` is set for isolated LAN/lab testing), verifies the \`axon\` binary SHA-256 checksum fail-closed, exchanges an ECDSA P-256 CSR for a signed mTLS 1.3 client certificate using your single-use token, and starts \`axon.service\`!
           EOF
 
           if gh release view "${REL_TAG}" >/dev/null 2>&1; then

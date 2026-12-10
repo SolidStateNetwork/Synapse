@@ -26,7 +26,8 @@ import { safeFetchJson } from "@/lib/safeFetch";
 export type { OrchestratorStreamEvent };
 
 export async function POST(req: NextRequest) {
-  const body = await safeParseRequestJson(req);
+  try {
+    const body = await safeParseRequestJson(req);
   const projectId = resolveActiveProjectId(
     String(body.project_id || body.projectId || "")
   );
@@ -310,4 +311,8 @@ export async function POST(req: NextRequest) {
     tool_results: finalOut.toolResults,
     system_prompt_preview: promptParts.fullPrompt.slice(0, 600) + "...",
   });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Orchestrator API error";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  }
 }

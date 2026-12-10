@@ -12,7 +12,7 @@
 [![M8ven Verified](https://m8ven.ai/badge/mcp/solidstatenetwork-synapse-rv3on4?variant=verified)](https://m8ven.ai/mcp/solidstatenetwork-synapse-rv3on4?s=readme)
 [![npm package](https://img.shields.io/npm/v/@solidstatenetwork/synapse?label=npm&color=f68330&labelColor=181a1d)](https://www.npmjs.com/package/@solidstatenetwork/synapse)
 [![MCP Server: 42 Tools](https://img.shields.io/badge/MCP_Server-42_Built--In_Tools-31c48d?labelColor=181a1d)](#)
-[![Stack: Go 1.23 + Next.js 15](https://img.shields.io/badge/Stack-Go_1.23_%2B_Next.js_15-3b82f6?labelColor=181a1d)](#)
+[![Stack: Go 1.27.5 + Next.js 15](https://img.shields.io/badge/Stack-Go_1.27.5_%2B_Next.js_15-3b82f6?labelColor=181a1d)](#)
 [![License: Source-Available (Non-Commercial)](https://img.shields.io/badge/License-Source--Available_(Non--Commercial)-f68330?labelColor=181a1d)](./LICENSE)
 
 ### **Synapse — Your AI-Managed Linux Server & DevOps Control Center**
@@ -112,21 +112,30 @@ Built-in safety mechanisms protect your infrastructure at all times:
 
 ## 🚀 Quick Start in 2 Steps
 
-### Step 1 — Start the Control Center (`Core`) with Docker
-Run this command on the machine that will host your WebUI:
+> **Release Asset Note:** The hardened `deploy-core.sh` and `install-axon.sh` installers take effect in GitHub Release assets starting with the next tagged release (the latest published GitHub Release today is `v2.3.0`). Until a new release tag is published, deploy directly from a verified repository checkout (`git clone https://github.com/SolidStateNetwork/Synapse.git && cd Synapse && bash scripts/deploy-core.sh`).
+
+### Step 1 — Download, Verify & Start the Control Center (`Core`) with Docker
+Download the deployment script and `SHA256SUMS.txt` from GitHub Releases, verify the SHA-256 checksum, and run it on your control-plane host:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SolidStateNetwork/Synapse/main/scripts/deploy-core.sh | bash
+curl -fsSLO https://github.com/SolidStateNetwork/Synapse/releases/latest/download/deploy-core.sh
+curl -fsSLO https://github.com/SolidStateNetwork/Synapse/releases/latest/download/SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
+# Expected output: deploy-core.sh: OK
+bash deploy-core.sh
 ```
 
-Once started, open the **Synapse Control Center** in your browser at `http://<YOUR_CORE_IP>:3000`.
+Once started, open the **Synapse Control Center** behind your TLS reverse proxy at `https://<YOUR_CORE_DOMAIN>` (or locally via SSH port-forwarding at `http://127.0.0.1:3000`).
 
-### Step 2 — Connect a Linux Server (`Muscle`)
-Click **`+ Server`** in the top-right corner of the WebUI, click **"Generate Setup Key"**, and run the generated one-line command on your Linux server:
+### Step 2 — Connect a Linux Server (`Muscle`) over HTTPS
+Click **`+ Server`** in the top-right corner of the WebUI, click **"Generate Setup Key"**, and download + run the installer on your Linux server (passing `SYNAPSE_JOIN_TOKEN` via the environment keeps the one-time token out of the process list):
 
 ```bash
-curl -fsSL http://<YOUR_CORE_IP>:8081/install.sh | sudo sh -s -- <ONE_TIME_TOKEN> TIER_2_WORKSPACE_JAIL
+curl -fsSL https://<YOUR_CORE_DOMAIN>/install.sh -o install-axon.sh
+sudo SYNAPSE_JOIN_TOKEN=<ONE_TIME_TOKEN> sh install-axon.sh --core https://<YOUR_CORE_DOMAIN> --tier TIER_2_WORKSPACE_JAIL
 ```
+
+**HTTPS required:** Until built-in HTTPS/ACME arrives in `P2`, place a TLS-terminating reverse proxy in front of Core Web (`:3000`) and Core Gateway (`:8081`) while keeping `:8443/tcp` open for outbound mTLS 1.3 `axon` tunnels. The installer enforces `https://` and fail-closed SHA-256 binary verification (plain `http://` is permitted only on loopback or when `SYNAPSE_ALLOW_INSECURE_HTTP=1` is explicitly set for isolated LAN/lab testing).
 
 Your server connects automatically in the background (without opening any inbound firewall ports) and appears live on your topology canvas.
 
@@ -153,7 +162,7 @@ npm --prefix apps/core-web run build
 
 - **Architecture & Engineering Specifications:** [`architecture/`](./architecture/)
   - [`00-product-vision.md`](./architecture/00-product-vision.md) – Core ("The Brain") & Muscle ("The Hands") separation & 3 Autonomy Tiers
-  - [`01-tech-stack-and-monorepo.md`](./architecture/01-tech-stack-and-monorepo.md) – Go 1.23 workspace, Next.js 15 Studio & `< 500` Go / `< 600` TS modularization gates
+  - [`01-tech-stack-and-monorepo.md`](./architecture/01-tech-stack-and-monorepo.md) – Go 1.27.5 workspace, Next.js 15 Studio & `< 500` Go / `< 600` TS modularization gates
   - [`02-mtls-tunnel-and-axon-agent.md`](./architecture/02-mtls-tunnel-and-axon-agent.md) – ECDSA P-256 PKI, Yamux multiplexing, Ephemeral PTY GC & Self-Lockout Guard
   - [`03-ai-orchestrator-and-mcp-server.md`](./architecture/03-ai-orchestrator-and-mcp-server.md) – 42 AI/MCP tools, Prompt Caching & Streamable HTTP JSON-RPC 2.0 MCP Server
   - [`04-resilience-security-and-ota.md`](./architecture/04-resilience-security-and-ota.md) – `AES-256-GCM` Secret Vault, Pre-Flight Time-Machine Checkpoints, Self-Healing & OTA

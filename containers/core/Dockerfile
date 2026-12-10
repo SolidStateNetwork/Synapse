@@ -1,5 +1,5 @@
 # Stage 1: Build Go Core-Gateway & Axon Binaries
-FROM golang:1.23-alpine AS go-builder
+FROM golang:1.27.5-alpine AS go-builder
 WORKDIR /src
 COPY go.work ./go.work
 COPY proto ./proto

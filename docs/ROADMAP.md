@@ -20,13 +20,13 @@ Delivery proceeds from high-utility, low-risk **read-only modules** in shadow mo
 - Pin audited third-party skills and local skill skeletons in `.agents/skills/` backed by `skills-lock.json` and `.agents/scripts/verify-skills-lock.py`.
 - Align documented Go coverage numbers in `README.md` and `CONTRIBUTING.md` with the enforced `>= 90%` gate and guard the duplicated MCP entrypoint (`cmp apps/core-web/mcp-stdio.mjs packages/mcp-server/index.mjs`) in CI until `P5`.
 
-#### `P1b` — Runtime Pre-Hardening, Toolchain & Licensing *(open — next slice)*
-- Remove the hardcoded fallback master key in `docker-compose.yml`; generate a random `0600` master key on first boot with a clean upgrade path for existing setups.
-- Replace plain-HTTP / unverified `curl | bash` installer flows (`http://<core>:8081/install.sh`) with HTTPS + one-time enrollment token + checksum/signature verification.
-- Decide [`E14`](./OPEN-QUESTIONS.md) and unify the Go toolchain version across `go.work`, `go.mod`, Dockerfiles, and GitHub Actions workflows.
-- Evaluate `trailofbits/skills` `insecure-defaults` plugin references as a static security review checklist.
-- Resolve the metadata mismatch between `"license": "MIT"` in `apps/core-web/package.json` / `packages/mcp-server/package.json` and the root `Synapse Source-Available Non-Commercial License` (`LICENSE`).
-- Review and configure GitHub branch protection on `main` (project owner action). *(Note: deduplicating the two identical MCP `.mjs` files belongs to `P5`.)*
+#### `P1b` — Runtime Pre-Hardening, Toolchain & Licensing *(done in this PR)*
+- Removed hardcoded fallback and placeholder master keys across `vault.ts`, `docker-compose.yml`, `containers/docker-compose.yml`, and `.env.example`; lazily generates a random `0600` `.synapse-master.key` on first vault access with strict `VaultKeyMismatchError` decryption and lossless re-key migration (`Secrets.enc.pre-rekey-<UTC>.bak`).
+- Hardened `scripts/install-axon.sh`, `/install.sh` (`apps/core-gateway/install_script.go`), and `scripts/deploy-core.sh` to require `https://` (`SYNAPSE_ALLOW_INSECURE_HTTP=1` for isolated LAN/lab only), enforce fail-closed `SHA-256` checksum verification (`?sha256=1` or GitHub Release `SHA256SUMS.txt`), retain one-time CSR join tokens, reserve detached signature verification via `TODO(P2)` ([`OPEN E17`](./OPEN-QUESTIONS.md)), and drop third-party `curl | sh` Docker installation.
+- Decided [`E14`](./OPEN-QUESTIONS.md) via [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md) and unified the Go toolchain version (`1.27.5`) across `go.work`, `go.mod`, Dockerfiles, and GitHub Actions workflows.
+- Evaluated the `insecure-defaults` security review checklist across Go, TypeScript, shell scripts, and Compose/Dockerfiles: fixed small safe findings (empty MCP HMAC fallback rejection and CSPRNG blueprint secrets) and recorded larger architectural findings `R15`–`R25` in [`RISKS.md`](./RISKS.md) plus [`OPEN E19`](./OPEN-QUESTIONS.md).
+- Aligned `"license": "SEE LICENSE IN LICENSE"` in `apps/core-web/package.json` (`package-lock.json` root entry) and `packages/mcp-server/package.json` with byte-identical `LICENSE` copies guarded by `cmp` in CI matching the root `Synapse Source-Available Non-Commercial License`.
+- Audited GitHub branch protection and merge settings on `main` read-only; configuring GitHub branch protection rules remains an explicit project owner action. *(Note: deduplicating the two identical MCP `.mjs` files belongs to `P5`.)*
 
 ### `P2` — Single-Binary Foundation (`Z8`) & Migration Stage 1
 - Go `Store` interface with pure-Go SQLite (`modernc.org/sqlite`, WAL, single-writer pool) and PostgreSQL implementations; CI matrix running all SQL migrations on both engines.

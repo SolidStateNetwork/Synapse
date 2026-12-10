@@ -1,7 +1,7 @@
 # 🎯 MILESTONES — Synapse Engineering Roadmap
 
 > **Purpose:** Tracks the completion of all development phases of **Synapse (`SolidStateNetwork/Synapse`)**.  
-> **Current Status:** **Phases 1 through 8 (`v2.5.0`) are 100% completed and verified in production (`59/59` TypeScript tests & `11/11 >= 90.0%` Go statement coverage).**
+> **Current Status:** **Phases 1 through 8 (`v2.5.0`) and Rebuild Slices `P0`–`P1b` are completed and verified (`68/68` TypeScript tests & `11/11 >= 90.0%` Go statement coverage).**
 
 ---
 
@@ -111,11 +111,11 @@
 
 ## 🚧 Phase 9 (planned): Synapse Rebuild (`P0`–`P10`)
 
-> **Full Specification:** See [`docs/ROADMAP.md`](../docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), and [`docs/DECISIONS.md`](../docs/DECISIONS.md) (`ADR-007`–`ADR-018`).
+> **Full Specification:** See [`docs/ROADMAP.md`](../docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), and [`docs/DECISIONS.md`](../docs/DECISIONS.md) (`ADR-007`–`ADR-019`).
 
 - [x] **P0:** Decisions, `ADR-007`–`ADR-018`, sanitized English plan documentation (`docs/`), draft `module.v1` contract, and 15-module skeleton (`modules/`) *(completed in the `P0` foundation PR)*.
 - [x] **P1a:** Single-source agent rules (`.agents/rules/`) + deterministic generator (`render-agent-files.py`), branch + PR + green CI workflow, pinned skills (`skills-lock.json` + `verify-skills-lock.py`), 90% coverage doc alignment, and CI drift guards *(completed in the `P0` foundation PR)*.
-- [ ] **P1b:** Remove default master key fallback, replace plain-HTTP installer with HTTPS + one-time token + signature/checksum verification, unify Go toolchain (`E14`), evaluate `insecure-defaults` checklist, clarify npm vs. repository license metadata, and review branch protection.
+- [x] **P1b:** Removed hardcoded default master keys (random `0600` `.synapse-master.key` on first start, strict `VaultKeyMismatchError` decryption, and lossless legacy/default re-key migration with `.pre-rekey-*.bak` backup), hardened node/core installers (`HTTPS` required, fail-closed `SHA-256` verification, `TODO(P2)` signature hook, no third-party `curl | sh`), unified Go toolchain on `1.27.5` (`E14`, `ADR-019`), fixed `.agents/hooks.json` paths (`max_lines=55`), aligned npm package license metadata (`"SEE LICENSE IN LICENSE"` + `LICENSE` copies), completed the `insecure-defaults` review (`R15`–`R25`, `E19`), and audited `main` branch protection read-only *(completed in the `P1b` hardening PR; setting GitHub branch protection remains a project owner action)*.
 - [ ] **P2:** Single-binary foundation (`Z8` `< 5 min` fresh-VM install, `Store` with SQLite/PostgreSQL + dual migrations, event bus + outbox, job queue, `module.v1` supervisor, Go auth/audit/Vault, built-in HTTPS/ACME, embedded SPA spike `E2`, signed `.deb`/`.rpm`, A/B self-update) & TS-to-Go Stage 1.
 - [ ] **P3:** First read-only modules in shadow mode (`widgets`, `status`, `health` + `axon` v3 safe update) + Replacement Gate & TS-to-Go Stage 2.
 - [ ] **P4:** Live `logs` and `alerts` engine (rules, built-in SMTP, `ntfy`/webhook, morning briefing) + Replacement Gate & TS-to-Go Stage 3.

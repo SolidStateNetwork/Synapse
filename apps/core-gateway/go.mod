@@ -1,6 +1,6 @@
 module github.com/SolidStateNetwork/Synapse/apps/core-gateway
 
-go 1.23.0
+go 1.27.5
 
 require (
 	github.com/SolidStateNetwork/Synapse/agents/axon v0.0.0

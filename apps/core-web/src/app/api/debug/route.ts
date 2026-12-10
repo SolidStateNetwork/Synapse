@@ -28,7 +28,8 @@ import { SYNAPSE_VERSION } from "@/lib/version";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const projectId = resolveActiveProjectId(
+  try {
+    const projectId = resolveActiveProjectId(
     req.nextUrl.searchParams.get("project_id")
   );
   const state = ensureProjectVault(projectId);
@@ -86,10 +87,15 @@ export async function GET(req: NextRequest) {
     gateway: gatewayDebug,
     recent_audit: auditLogs.slice(0, 15),
   });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Debug API error";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {
-  const body = await safeParseRequestJson(req);
+  try {
+    const body = await safeParseRequestJson(req);
   const projectId = resolveActiveProjectId(
     String(body.project_id || body.projectId || "")
   );
@@ -301,4 +307,8 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ error: "Unknown debug action" }, { status: 400 });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Debug API error";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+  }
 }

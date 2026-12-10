@@ -46,7 +46,7 @@ services:
       - NEXT_PUBLIC_GATEWAY_URL=${NEXT_PUBLIC_GATEWAY_URL:-}
       - SYNAPSE_VAULT_DIR=/var/lib/synapse/projects
       - SYNAPSE_CARTRIDGES_DIR=/app/cartridges
-      - SYNAPSE_MASTER_KEY=${SYNAPSE_MASTER_KEY:-synapse-production-aes-256-gcm-master-key}
+      - SYNAPSE_MASTER_KEY=${SYNAPSE_MASTER_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}

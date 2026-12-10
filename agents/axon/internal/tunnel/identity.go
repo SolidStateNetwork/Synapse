@@ -240,16 +240,16 @@ func BootstrapCSRWithOptions(targetDir, coreHTTPURL, joinToken, nodeID string, t
 		tunnelPort = 8443
 	}
 
-	resolvedGateway := fmt.Sprintf("%s:%d", hostOnly, tunnelPort)
+	resolvedGateway := net.JoinHostPort(hostOnly, strconv.Itoa(tunnelPort))
 	if strings.TrimSpace(gatewayOverride) != "" {
 		resolvedGateway = strings.TrimSpace(gatewayOverride)
 		if !strings.Contains(resolvedGateway, ":") {
-			resolvedGateway = fmt.Sprintf("%s:%s", hostOnly, resolvedGateway)
+			resolvedGateway = net.JoinHostPort(hostOnly, resolvedGateway)
 		}
 	} else if httpPort != 8081 && tunnelPort == 8443 {
 		candidatePort := httpPort + (8443 - 8081)
 		if candidatePort > 0 && candidatePort <= 65535 {
-			candidateAddr := fmt.Sprintf("%s:%d", hostOnly, candidatePort)
+			candidateAddr := net.JoinHostPort(hostOnly, strconv.Itoa(candidatePort))
 			if c, dialErr := net.DialTimeout("tcp", candidateAddr, 500*time.Millisecond); dialErr == nil {
 				_ = c.Close()
 				resolvedGateway = candidateAddr

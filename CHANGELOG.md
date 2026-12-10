@@ -2,6 +2,27 @@
 
 All notable changes to **Synapse** are documented in this file.
 
+## [Unreleased]
+
+### Security & Hardening (`P1b`)
+- **Vault Master Key Hardening & Lossless Auto-Migration (`apps/core-web/src/lib/vault/masterKey.ts`, `secretsCrypto.ts`, `secretsMigration.ts`, `vault.ts`, `docker-compose.yml`, `containers/docker-compose.yml`, `.env.example`)**:
+  - Removed all hardcoded fallback and placeholder `SYNAPSE_MASTER_KEY` defaults; known defaults and keys shorter than `32` characters are now rejected fail-closed.
+  - When `SYNAPSE_MASTER_KEY` is unset, Synapse lazily generates a random `0600` `.synapse-master.key` file inside the persistent data directory on first vault access.
+  - Made `Secrets.enc` decryption strict (`VaultKeyMismatchError`) so key mismatches can never silently overwrite existing secrets with `{}`.
+  - Added idempotent lossless re-keying (`migrateProjectSecretsIfNeeded`) from `SYNAPSE_OLD_MASTER_KEY` and legacy defaults (including legacy `SHA-256` envelopes) with exclusive `0600` `Secrets.enc.pre-rekey-<UTC>.bak` backups, round-trip verification, and hash-chained audit logging.
+- **Hardened Node & Core Installers (`scripts/install-axon.sh`, `apps/core-gateway/install_script.go`, `scripts/deploy-core.sh`, `README.md`, `.github/workflows/release.yml`)**:
+  - Enforced `https://` for non-loopback Core URLs (`SYNAPSE_ALLOW_INSECURE_HTTP=1` required for isolated LAN/lab plain HTTP), fail-closed 64-hex SHA-256 verification (`sha256sum` / `shasum` / `openssl` against `?sha256=1` or GitHub Release `SHA256SUMS.txt`), explicit rejection of unsupported CPU architectures, and a `TODO(P2)` `verify_signature()` hook (`E17`).
+  - Extracted `/install.sh` template into `apps/core-gateway/install_script.go` using `strings.Replace` (`@@CORE_URL@@`) instead of `fmt.Sprintf`.
+  - Removed unverified third-party Docker `curl | sh` installation and timestamp-based master-key fallback from `scripts/deploy-core.sh`, enforced `umask 077` / `0600` on `.env`, and switched `SYNAPSE_DEBUG` default to `0`.
+- **Unified Go `1.27.5` Toolchain (`ADR-019`)**:
+  - Unified `go.work`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod`, container builder Dockerfiles (`golang:1.27.5-alpine`), and GitHub Actions workflows (`ci.yml`, `release.yml`) on Go `1.27.5`.
+- **npm Package License Metadata Alignment (`apps/core-web/package.json`, `packages/mcp-server/package.json`, `.github/workflows/ci.yml`)**:
+  - Replaced `"license": "MIT"` with `"license": "SEE LICENSE IN LICENSE"`, added byte-identical `LICENSE` copies to both package directories guarded by `cmp` in CI, and noted that already published `2.5.0` npm tarballs retain their immutable `"MIT"` metadata until the next publish.
+- **Insecure-Defaults Security Review & Targeted Hardening (`auditChatAndMcp.ts`, `blueprints/route.ts`, `blueprintDomainAndOtaTools.ts`, `docs/RISKS.md`, `docs/OPEN-QUESTIONS.md`)**:
+  - Removed the hardcoded `"synapse-mcp-hmac"` fallback in `verifyMcpRequestSignature` (rejecting empty HMAC secrets fail-closed), switched blueprint secret generation from `Math.random()` to `crypto.randomBytes(16)`, and recorded `R15`–`R25` plus decision item `E19` for `P2`.
+
+---
+
 ## [v2.5.0] — 2026-11-02 (X.509 CRL & Instant Session Eviction, Signed Topology Bundles & Drift Simulator, Multi-Stage DAG Playbooks, Procfs Anomaly Guard, Policy-as-Code & OpenMetrics)
 
 ### Added & Improved
