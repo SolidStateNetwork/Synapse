@@ -18,6 +18,8 @@ All notable changes to **Synapse** are documented in this file.
   - Unified `go.work`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod`, container builder Dockerfiles (`golang:1.27.5-alpine`), and GitHub Actions workflows (`ci.yml`, `release.yml`) on Go `1.27.5`.
 - **npm Package License Metadata Alignment (`apps/core-web/package.json`, `packages/mcp-server/package.json`, `.github/workflows/ci.yml`)**:
   - Replaced `"license": "MIT"` with `"license": "SEE LICENSE IN LICENSE"`, added byte-identical `LICENSE` copies to both package directories guarded by `cmp` in CI, and noted that already published `2.5.0` npm tarballs retain their immutable `"MIT"` metadata until the next publish.
+- **Insecure-Defaults Security Review & Targeted Hardening (`auditChatAndMcp.ts`, `blueprints/route.ts`, `blueprintDomainAndOtaTools.ts`, `docs/RISKS.md`, `docs/OPEN-QUESTIONS.md`)**:
+  - Removed the hardcoded `"synapse-mcp-hmac"` fallback in `verifyMcpRequestSignature` (rejecting empty HMAC secrets fail-closed), switched blueprint secret generation from `Math.random()` to `crypto.randomBytes(16)`, and recorded `R15`–`R25` plus decision item `E19` for `P2`.
 
 ---
 

@@ -54,6 +54,13 @@
 - **Target Phase:** `P2`
 - **Status:** `[OPEN]`
 
+### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[OPEN]`)
+- **Context:** The `P1b` `insecure-defaults` security review (`R15`, `R16`, `R17`, `R19`) confirmed that `core-gateway` `:8081` control/RPC endpoints lack authentication, `core-web` defaults `auth.enabled` to `false` without session-enforcement middleware across `/api/*`, `POST /api/auth` (`configure`) does not require an authenticated admin session, and `POST /api/mcp` skips API-key validation when `body.internal_ui_test` is set.
+- **Options:** (1) Mandatory first-boot admin bootstrap (`Argon2id`/`bcrypt` + optional RFC 6238 TOTP) in the Go Core with `HttpOnly; Secure; SameSite=Strict` session cookies for browser UI routes, scoped `Bearer syn_mcp_...` API keys for MCP/automation routes, and strict separation between public node-enrollment endpoints (`/install.sh`, `/dl/*`, `/api/v1/bootstrap/csr`) and authenticated control planes; (2) during `P2`–`P7` Strangler coexistence with the transitional Next.js server (`ADR-016`), bind Next.js strictly to `127.0.0.1` behind Go Core's auth middleware and authenticate proxied loopback requests with a per-boot ephemeral shared secret.
+- **Recommendation:** Decide before `P2` starts (adopting Option 1 as the unified auth boundary together with Option 2 for the transitional loopback proxy during `P2`–`P7`).
+- **Target Phase:** `P2` *(decide before `P2` starts)*
+- **Status:** `[OPEN]`
+
 *(Note: Whether the planned `notify` directory stub is permanently folded into `alerts` is also tracked as `[OPEN]` for `P4`; see [`../modules/notify/README.md`](../modules/notify/README.md).)*
 
 ## 2. Resolved Questions
