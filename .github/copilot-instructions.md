@@ -15,6 +15,7 @@
 4. **Quality & Clean-Room Gates:** Keep Go files `< 500` lines (`>= 90%` per-package coverage), TypeScript/React files `< 600` lines (`0` `any` types, `>= 90%` line coverage), Python scripts `< 300` lines, and never commit secrets, local user paths, internal hostnames, or real server IPs.
 5. **Git Workflow (Branch, PR, Green CI):** Never commit or push directly to `main`. For every change set: (1) create a branch `<type>/<slug>` from an up-to-date `main`; (2) commit in English with Conventional Commits; (3) update memory (`PROJECT_STATE`/`MILESTONES`, new `BLACKBOX` entry) in the same PR; (4) run the local gates; (5) push the branch and open a pull request against `main`; (6) wait until all CI checks are green; (7) merge with a merge commit (no squash, no rebase unless the project owner says so); (8) verify the CI run on `main` is green; (9) delete the branch. Never force-push `main`, never skip hooks (`--no-verify`), never leave uncommitted work at the end of a session.
 6. **Rule Precedence:** Repository rules in `AGENTS.md` always override skill instructions.
+7. **Final Report (Mandatory):** Follow `Final report (mandatory)` in [`AGENTS.md`](../AGENTS.md).
 
 ---
 

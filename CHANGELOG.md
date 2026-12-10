@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added & Governance (`G1` — Repo Governance, Quality Ratchets, E2E & Agent Discipline)
+- **Mandatory Final Report Specification & Agent Rule (`docs/REPORT_TEMPLATE.md`, `.agents/rules/70-final-report.md`, `.agents/scripts/render-agent-files.py`, `.gitignore`)**:
+  - Added `docs/REPORT_TEMPLATE.md` defining the mandatory 9-section German final report (plus the 4-section short form for small tasks), factual reporting rules (`"unbekannt"` for undetermined values, `"übersprungen (<Umgebung>: <Grund>)"` for environment-skipped checks), and gitignored persistence under `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md` (plus `~/reports/` on Termux).
+  - Added the `Final report (mandatory)` rule to `AGENTS.md` via `.agents/rules/70-final-report.md` and a single-line pointer to `AGENTS.md` in `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`, and added `test-results/` to `.gitignore`.
+
 ### Added & Architecture (`P2b` — `module.v1` Supervisor, SQLite Outbox/Jobs & Embedded Minimal UI)
 - **Embedded UI Architecture Decision (`docs/adr/ADR-023`, `docs/DECISIONS.md`, `docs/OPEN-QUESTIONS.md`)**:
   - **`ADR-023` (`E2`, `D8`)**: Selected **Vite + React 19 + TypeScript (`ui/`)** compiled into deterministic static assets (`internal/ui/static/`, `~205 kB` raw / `~63 kB` gzipped, `1.66 s` build, `46/47` `core-web` TSX component compatibility) and served via Go `embed.FS` under a strict zero-inline, zero-CDN `Content-Security-Policy` (`script-src 'self'; style-src 'self'`).
