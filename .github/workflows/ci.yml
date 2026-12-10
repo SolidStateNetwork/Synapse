@@ -43,6 +43,15 @@ jobs:
             exit 1
           fi
 
+      - name: Verify generated agent files are up to date
+        run: python3 .agents/scripts/render-agent-files.py --check
+
+      - name: Verify pinned skills lock
+        run: python3 .agents/scripts/verify-skills-lock.py
+
+      - name: Verify duplicated MCP entry file stays identical
+        run: cmp apps/core-web/mcp-stdio.mjs packages/mcp-server/index.mjs
+
       - name: Enforce File Size Guardrails (Go < 500 lines, TS/TSX < 600 lines)
         run: |
           GO_OVER=$(find proto apps/core-gateway agents/axon -name '*.go' -exec awk 'FNR == 500 { print FILENAME }' {} +)
