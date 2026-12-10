@@ -122,6 +122,7 @@ def render_short_file(title: str, audience: str, prefix: str, git_rule_body: str
             "4. **Quality & Clean-Room Gates:** Keep Go files `< 500` lines (`>= 90%` per-package coverage), TypeScript/React files `< 600` lines (`0` `any` types, `>= 90%` line coverage), Python scripts `< 300` lines, and never commit secrets, local user paths, internal hostnames, or real server IPs.",
             f"5. **Git Workflow (Branch, PR, Green CI):** {git_rule_body}",
             "6. **Rule Precedence:** Repository rules in `AGENTS.md` always override skill instructions.",
+            f"7. **Final Report (Mandatory):** Follow `Final report (mandatory)` in [`AGENTS.md`]({prefix}/AGENTS.md).",
             "",
             "---",
             "",
