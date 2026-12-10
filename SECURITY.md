@@ -60,3 +60,14 @@ Starting with slice `P1b`, Synapse removes all hardcoded fallback and placeholde
 4. **Backup Guidance:**
    - Always back up `.synapse-master.key` (or your external `SYNAPSE_MASTER_KEY`) together with your `/var/lib/synapse` project directories; without the master key, `Secrets.enc` and encrypted offsite backups cannot be recovered.
    - Remove `Secrets.enc.pre-rekey-*.bak` files manually once you have verified the migrated vault, as those backups remain encrypted under the previous key.
+
+## Installer & Node Enrollment Security
+
+1. **HTTPS Requirement & Fail-Closed SHA-256 Verification (`scripts/install-axon.sh` & `/install.sh`):**
+   - `require_secure_url` enforces `https://` for all remote Core URLs (allowing plain `http://` only for loopback `127.0.0.1` / `localhost` / `[::1]` or when `SYNAPSE_ALLOW_INSECURE_HTTP=1` is explicitly set with a warning on isolated LAN/lab networks). Until built-in HTTPS/ACME ships in `P2`, deploy a TLS-terminating reverse proxy in front of Core Gateway (`:8081`) and Core Web (`:3000`).
+   - `verify_sha256` is strictly fail-closed: it requires an exact 64-character hexadecimal SHA-256 digest (from `?sha256=1` over TLS or from `SHA256SUMS.txt` on the matching GitHub Release fallback) and one of `sha256sum`, `shasum -a 256`, or `openssl dgst -sha256`; any missing tool or mismatch deletes the temporary binary and aborts installation.
+   - Unknown CPU architectures abort immediately instead of falling back to `amd64`. Detached cryptographic signature verification (`cosign` / `minisign`, decision `E17`) is reserved via `verify_signature()` (`TODO(P2)`).
+2. **One-Time CSR Join Tokens (`apps/core-gateway/internal/pki/pki.go`):**
+   - Join tokens (`syn_join_...`) are single-use (consumed immediately upon the first `SignNodeCSR` exchange; replay attempts are rejected), carry a `30`-minute default TTL, and live exclusively in `core-gateway` process memory (never persisted to disk). Prefer passing `SYNAPSE_JOIN_TOKEN` as an environment variable rather than a CLI argument so it does not appear in process listings.
+3. **Hardened Core Bootstrap (`scripts/deploy-core.sh`):**
+   - Does not execute third-party `curl | sh` Docker installers, generates `SYNAPSE_MASTER_KEY` solely from `openssl rand` or `/dev/urandom`, writes `.env` under `umask 077` (`chmod 600`), and defaults `SYNAPSE_DEBUG` to `0`.
