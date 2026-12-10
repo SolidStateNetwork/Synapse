@@ -23,9 +23,19 @@ import (
 const defaultConfigDir = "/etc/axon"
 
 var (
-	version = "v2.5.0"
+	version = "v2.5.1"
 	commit  = "HEAD"
 )
+
+func resolveJoinToken(flagVal string, positional []string) string {
+	if tok := strings.TrimSpace(flagVal); tok != "" {
+		return tok
+	}
+	if len(positional) >= 1 && strings.TrimSpace(positional[0]) != "" {
+		return strings.TrimSpace(positional[0])
+	}
+	return strings.TrimSpace(os.Getenv("SYNAPSE_JOIN_TOKEN"))
+}
 
 var agentLoopTestCtx context.Context
 
@@ -227,13 +237,9 @@ func runJoin(args []string) {
 	_ = fsFlags.Parse(args)
 	enableDebugLogging(*debugFlag)
 
-	token := strings.TrimSpace(*tokenFlag)
-	remaining := fsFlags.Args()
-	if token == "" && len(remaining) >= 1 {
-		token = remaining[0]
-	}
+	token := resolveJoinToken(*tokenFlag, fsFlags.Args())
 	if token == "" {
-		log.Fatalf("Usage: axon join --core <http://core-ip:8081> [--token <token>] [--add] [--gateway <host:port>] [<one-time-token>]")
+		log.Fatalf("Usage: SYNAPSE_JOIN_TOKEN=<token> axon join --core <https://core-domain> [--add] [--gateway <host:port>]")
 	}
 
 	if *addMulti {
@@ -319,12 +325,16 @@ func runDaemon(args []string) {
 	_ = fsFlags.Parse(args)
 	enableDebugLogging(*debugFlag)
 
-	if strings.TrimSpace(*tokenOverride) != "" {
+	inlineToken := strings.TrimSpace(*tokenOverride)
+	if inlineToken == "" && strings.TrimSpace(*coreOverride) != "" {
+		inlineToken = strings.TrimSpace(os.Getenv("SYNAPSE_JOIN_TOKEN"))
+	}
+	if inlineToken != "" {
 		targetCore := strings.TrimSpace(*coreOverride)
 		if targetCore == "" {
 			targetCore = "http://127.0.0.1:8081"
 		}
-		cfg, err := tunnel.BootstrapCSRWithOptions(*configDir, targetCore, strings.TrimSpace(*tokenOverride), *nodeIDOverride, tunnelv1.AutonomyTier(*tierOverride), *workspaceRoot, *gatewayOverride, true)
+		cfg, err := tunnel.BootstrapCSRWithOptions(*configDir, targetCore, inlineToken, *nodeIDOverride, tunnelv1.AutonomyTier(*tierOverride), *workspaceRoot, *gatewayOverride, true)
 		if err != nil {
 			log.Fatalf("[axon run] inline bootstrap with %s failed: %v", targetCore, err)
 		}

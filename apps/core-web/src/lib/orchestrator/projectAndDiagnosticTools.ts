@@ -1,7 +1,7 @@
 import { listCartridges, OFFICIAL_STACK_BLUEPRINTS } from "../cartridges";
 import { loadCheckpoints } from "../checkpoints";
 import { loadGitStacks } from "../projects/gitopsDeployer";
-import { safeFetchJson } from "../safeFetch";
+import { gatewayFetchJson } from "../gatewayClient";
 import { loadSelfHealingStore } from "../self-healing";
 import { loadCronJobs } from "../v070-studio";
 import {
@@ -119,7 +119,7 @@ export async function dispatchProjectAndDiagnosticTool(
           args.enabled !== undefined ? Boolean(args.enabled) : !raw.debug_mode;
         raw.debug_mode = nextDebug;
       });
-      await safeFetchJson(`${coreGatewayUrl}/api/v1/debug`, {
+      await gatewayFetchJson(`${coreGatewayUrl}/api/v1/debug`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "set_debug", enabled: nextDebug }),
@@ -178,7 +178,7 @@ export async function dispatchProjectAndDiagnosticTool(
       detail: `${SYNAPSE_TOOL_SCHEMAS.length} AI/MCP tools, Self-Healing=${shStore.policy.enabled ? "ON" : "OFF"}, ${checkpoints.length} checkpoint(s), ${backups.length} backup(s)`,
     });
 
-    const gwRes = await safeFetchJson(`${coreGatewayUrl}/api/v1/debug`, {
+    const gwRes = await gatewayFetchJson(`${coreGatewayUrl}/api/v1/debug`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "ping_nodes" }),

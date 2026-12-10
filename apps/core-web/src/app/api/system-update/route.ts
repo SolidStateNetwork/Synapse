@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import { CORE_GATEWAY_URL, fetchGatewayNodes } from "@/lib/orchestrator";
+import { gatewayFetchJson } from "@/lib/gatewayClient";
+import { fetchGatewayNodes } from "@/lib/orchestrator";
 import { recordCheckpoint } from "@/lib/checkpoints";
 import { appendAuditLog, ensureProjectVault } from "@/lib/vault";
 import {
   resolveActiveProjectId,
   safeParseRequestJson,
 } from "@/lib/runtimeResolver";
-import { safeFetchJson } from "@/lib/safeFetch";
 import {
   type UpdateStepLog,
   resolveRepoRoot,
@@ -195,7 +195,7 @@ async function performCoreUpdate(repoRoot: string): Promise<UpdateStepLog[]> {
     });
   } else {
     const gwMeta = getFileSummary(gwPrimaryOut);
-    const hRes = await safeFetchJson(`${CORE_GATEWAY_URL}/healthz`, {
+    const hRes = await gatewayFetchJson("/healthz", {
       cache: "no-store",
       timeoutMs: 4000,
     });
@@ -292,7 +292,7 @@ async function performMuscleOTAUpdate(
     const tBuild = Date.now();
 
     try {
-      await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/fs`, {
+      await gatewayFetchJson("/api/v1/rpc/fs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -308,7 +308,7 @@ async function performMuscleOTAUpdate(
         timeoutMs: 8000,
       });
 
-      const ptyRes = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

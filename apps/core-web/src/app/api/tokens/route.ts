@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CORE_GATEWAY_URL } from "@/lib/orchestrator";
+import { gatewayFetchJson } from "@/lib/gatewayClient";
 import { safeParseRequestJson } from "@/lib/runtimeResolver";
-import { safeFetchJson } from "@/lib/safeFetch";
 
 export async function POST(req: NextRequest) {
   const body = await safeParseRequestJson(req);
-  const res = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/tokens`, {
+  const res = await gatewayFetchJson("/api/v1/tokens", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

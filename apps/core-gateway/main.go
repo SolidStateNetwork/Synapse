@@ -20,7 +20,20 @@ import (
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 )
 
-func initGatewayRuntime(debugFlag bool) (*pki.Authority, *hub.Hub, string, string, string, int, error) {
+const gatewayVersion = "v2.5.1"
+
+type gatewayRuntimeConfig struct {
+	authority     *pki.Authority
+	nodeHub       *hub.Hub
+	dataDir       string
+	vaultRoot     string
+	controlAddr   string
+	enrollAddr    string
+	internalToken string
+	tunnelPort    int
+}
+
+func initGatewayRuntimeConfig(debugFlag bool) (*gatewayRuntimeConfig, error) {
 	debugEnv := os.Getenv("SYNAPSE_DEBUG") == "1" || strings.EqualFold(os.Getenv("SYNAPSE_DEBUG"), "true")
 	debugMode := debugFlag || debugEnv
 	if debugMode {
@@ -29,23 +42,29 @@ func initGatewayRuntime(debugFlag bool) (*pki.Authority, *hub.Hub, string, strin
 	}
 
 	dataDir := getEnv("SYNAPSE_DATA_DIR", "/var/lib/synapse")
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		dataDir = filepath.Join(os.TempDir(), "synapse-data")
-		_ = os.MkdirAll(dataDir, 0o755)
+		_ = os.MkdirAll(dataDir, 0o700)
 	}
 	vaultRoot := filepath.Join(dataDir, "projects")
-	_ = os.MkdirAll(vaultRoot, 0o755)
+	_ = os.MkdirAll(vaultRoot, 0o700)
 
 	tunnelPortStr := getEnv("SYNAPSE_TUNNEL_PORT", "8443")
 	tunnelPort, err := strconv.Atoi(tunnelPortStr)
 	if err != nil || tunnelPort == 0 {
 		tunnelPort = 8443
 	}
-	httpAddr := getEnv("SYNAPSE_GATEWAY_HTTP_ADDR", ":8081")
+	controlAddr := getEnv("SYNAPSE_GATEWAY_HTTP_ADDR", "127.0.0.1:8082")
+	enrollAddr := getEnv("SYNAPSE_ENROLL_HTTP_ADDR", ":8081")
+
+	internalToken, err := resolveInternalToken(dataDir)
+	if err != nil {
+		return nil, err
+	}
 
 	authority, err := pki.NewAuthority(dataDir)
 	if err != nil {
-		return nil, nil, "", "", "", 0, err
+		return nil, err
 	}
 
 	nodeHub := hub.NewHub(vaultRoot)
@@ -53,73 +72,101 @@ func initGatewayRuntime(debugFlag bool) (*pki.Authority, *hub.Hub, string, strin
 	if debugMode {
 		nodeHub.SetDebugEnabled(true)
 	}
-	return authority, nodeHub, dataDir, vaultRoot, httpAddr, tunnelPort, nil
+	return &gatewayRuntimeConfig{
+		authority:     authority,
+		nodeHub:       nodeHub,
+		dataDir:       dataDir,
+		vaultRoot:     vaultRoot,
+		controlAddr:   controlAddr,
+		enrollAddr:    enrollAddr,
+		internalToken: internalToken,
+		tunnelPort:    tunnelPort,
+	}, nil
+}
+
+func initGatewayRuntime(debugFlag bool) (*pki.Authority, *hub.Hub, string, string, string, int, error) {
+	rt, err := initGatewayRuntimeConfig(debugFlag)
+	if err != nil {
+		return nil, nil, "", "", "", 0, err
+	}
+	return rt.authority, rt.nodeHub, rt.dataDir, rt.vaultRoot, rt.controlAddr, rt.tunnelPort, nil
+}
+
+func newGatewayHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
+func buildGatewayHTTPServers(rt *gatewayRuntimeConfig, startedAt time.Time) (controlSrv *http.Server, enrollSrv *http.Server) {
+	if rt.enrollAddr != "" && rt.enrollAddr != rt.controlAddr {
+		enrollSrv = newGatewayHTTPServer(rt.enrollAddr, buildEnrollmentMux(rt.authority, rt.nodeHub, rt.tunnelPort, startedAt))
+	}
+	controlHandler := buildGatewayMux(rt.authority, rt.nodeHub, rt.dataDir, rt.vaultRoot, rt.controlAddr, rt.tunnelPort, rt.internalToken)
+	controlSrv = newGatewayHTTPServer(rt.controlAddr, controlHandler)
+	return controlSrv, enrollSrv
 }
 
 func main() {
 	debugFlag := flag.Bool("debug", false, "Enable verbose debug trace logging and HTTP request inspection")
 	flag.Parse()
 
-	authority, nodeHub, dataDir, vaultRoot, httpAddr, tunnelPort, err := initGatewayRuntime(*debugFlag)
+	rt, err := initGatewayRuntimeConfig(*debugFlag)
 	if err != nil {
-		log.Fatalf("[core-gateway] failed to initialize mTLS PKI authority: %v", err)
+		log.Fatalf("[core-gateway] failed to initialize runtime: %v", err)
 	}
 
-	// Start mTLS + Yamux Listener for Axon Muscle Nodes
 	go func() {
-		listenAddr := fmt.Sprintf(":%d", tunnelPort)
-		tlsListener, err := tls.Listen("tcp", listenAddr, authority.ServerTLSConfig())
+		listenAddr := fmt.Sprintf(":%d", rt.tunnelPort)
+		tlsListener, err := tls.Listen("tcp", listenAddr, rt.authority.ServerTLSConfig())
 		if err != nil {
 			log.Fatalf("[core-gateway] failed to listen on mTLS port %s: %v", listenAddr, err)
 		}
-		log.Printf("[core-gateway] mTLS + Yamux Reverse Tunnel Server listening on %s (debug=%v)", listenAddr, nodeHub.IsDebugEnabled())
-		if err := nodeHub.ServeMTLS(tlsListener); err != nil {
+		log.Printf("[core-gateway] mTLS + Yamux Reverse Tunnel Server listening on %s (debug=%v)", listenAddr, rt.nodeHub.IsDebugEnabled())
+		if err := rt.nodeHub.ServeMTLS(tlsListener); err != nil {
 			log.Fatalf("[core-gateway] mTLS server error: %v", err)
 		}
 	}()
 
-	// Optional Self-Healing Reverse Tunnel Supervisor (only active if SYNAPSE_SSH_REVERSE_HOST is set)
-	go startSelfHealingMuscleTunnel(nodeHub, tunnelPort)
+	go startSelfHealingMuscleTunnel(rt.nodeHub, rt.tunnelPort)
 
-	handler := buildGatewayMux(authority, nodeHub, dataDir, vaultRoot, httpAddr, tunnelPort)
-
-	log.Printf("[core-gateway] HTTP Control & Live-Preview Reverse Proxy listening on %s (VaultRoot=%s, Debug=%v)", httpAddr, vaultRoot, nodeHub.IsDebugEnabled())
-	httpServer := &http.Server{
-		Addr:              httpAddr,
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
+	controlSrv, enrollSrv := buildGatewayHTTPServers(rt, time.Now())
+	if enrollSrv != nil {
+		go func() {
+			log.Printf("[core-gateway] Public Node-Enrollment HTTP Server listening on %s", rt.enrollAddr)
+			if err := enrollSrv.ListenAndServe(); err != nil {
+				log.Fatalf("[core-gateway] enrollment HTTP server error: %v", err)
+			}
+		}()
 	}
-	if err := httpServer.ListenAndServe(); err != nil {
-		log.Fatalf("[core-gateway] HTTP server error: %v", err)
+
+	log.Printf("[core-gateway] Authenticated Control & RPC API listening on %s (VaultRoot=%s, Debug=%v)", rt.controlAddr, rt.vaultRoot, rt.nodeHub.IsDebugEnabled())
+	if err := controlSrv.ListenAndServe(); err != nil {
+		log.Fatalf("[core-gateway] control HTTP server error: %v", err)
 	}
 }
 
-func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultRoot, httpAddr string, tunnelPort int) http.Handler {
+func buildGatewayMux(
+	authority *pki.Authority,
+	nodeHub *hub.Hub,
+	dataDir, vaultRoot, httpAddr string,
+	tunnelPort int,
+	internalToken string,
+) http.Handler {
 	mux := http.NewServeMux()
 	if authority != nil && nodeHub != nil {
 		nodeHub.SetCertRenewer(authority.CACertPEM, authority.RenewClientCert)
 	}
 	startedAt := time.Now()
+	registerEnrollmentRoutes(mux, authority, nodeHub, tunnelPort, startedAt)
 
-	// Health check
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"status":          "ok",
-			"service":         "synapse-core-gateway",
-			"version":         "v2.5.0",
-			"uptime_sec":      int64(time.Since(startedAt).Seconds()),
-			"tunnel_port":     tunnelPort,
-			"debug_enabled":   nodeHub.IsDebugEnabled(),
-			"connected_nodes": len(nodeHub.ListNodes()),
-		})
-	})
-
-	// Debug & Self-Test Endpoint (/api/v1/debug)
-	mux.HandleFunc("/api/v1/debug", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/debug", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			var body struct {
-				Action  string `json:"action"` // set_debug | clear_events | ping_nodes
+				Action  string `json:"action"`
 				Enabled *bool  `json:"enabled"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -183,10 +230,9 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			"connected_nodes": nodeHub.ListNodes(),
 			"events":          nodeHub.GetDebugEvents(),
 		})
-	})
+	}))
 
-	// 1. Issue One-Time CSR Join Token
-	mux.HandleFunc("/api/v1/tokens", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/tokens", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			writeJSON(w, http.StatusOK, map[string]any{"tokens": authority.ListTokens()})
 			return
@@ -205,55 +251,15 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 		tok := authority.CreateJoinToken(body.ProjectID, body.Tier, ttl)
 		nodeHub.RecordEvent("bootstrap", "", fmt.Sprintf("Issued join token for project=%s tier=%s", body.ProjectID, tok.Tier), 0, nil)
 		writeJSON(w, http.StatusCreated, tok)
-	})
+	}))
 
-	// 2. CSR Bootstrap Endpoint called by `axon join <token>` or `axon switch`
-	mux.HandleFunc("/api/v1/bootstrap/csr", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		start := time.Now()
-		var req tunnelv1.CSRBootstrapRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeJSON(w, http.StatusBadRequest, tunnelv1.CSRBootstrapResponse{
-				Success: false,
-				Error:   fmt.Sprintf("invalid JSON: %v", err),
-			})
-			return
-		}
-		certPEM, tier, projectID, err := authority.SignNodeCSR(req)
-		if err != nil {
-			nodeHub.RecordEvent("bootstrap", req.NodeID, fmt.Sprintf("CSR bootstrap rejected: %v", err), time.Since(start).Milliseconds(), nil)
-			writeJSON(w, http.StatusUnauthorized, tunnelv1.CSRBootstrapResponse{
-				Success: false,
-				Error:   err.Error(),
-			})
-			return
-		}
-		if projectID != "" {
-			nodeHub.EnsureNodeAssignedToProject(projectID, req.NodeID, tier)
-		}
-		log.Printf("[core-gateway] signed X.509 mTLS certificate for node %q (tier=%s, project=%s)", req.NodeID, tier, projectID)
-		nodeHub.RecordEvent("bootstrap", req.NodeID, fmt.Sprintf("Signed X.509 mTLS cert (tier=%s, project=%s)", tier, projectID), time.Since(start).Milliseconds(), nil)
-		writeJSON(w, http.StatusOK, tunnelv1.CSRBootstrapResponse{
-			Success:    true,
-			NodeID:     req.NodeID,
-			CertPEM:    certPEM,
-			CACertPEM:  authority.CACertPEM,
-			TunnelPort: tunnelPort,
-		})
-	})
-
-	// 3. List Connected Nodes & Hardware Telemetry
-	mux.HandleFunc("/api/v1/nodes", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/nodes", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"nodes": nodeHub.ListNodes(),
 		})
-	})
+	}))
 
-	// 4. Dispatch Atomic Filesystem Operation (`node_fs_operation`) over Yamux StreamTypeRpcFs
-	mux.HandleFunc("/api/v1/rpc/fs", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/rpc/fs", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -274,15 +280,13 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
 			return
 		}
-
 		var contentBytes []byte
 		if payload.IsBase64 {
 			contentBytes, _ = base64.StdEncoding.DecodeString(payload.Content)
 		} else {
 			contentBytes = []byte(payload.Content)
 		}
-
-		fsReq := tunnelv1.FsRequest{
+		resp, err := nodeHub.ExecFs(payload.NodeID, tunnelv1.FsRequest{
 			RequestID: payload.RequestID,
 			ProjectID: payload.ProjectID,
 			Tier:      payload.Tier,
@@ -291,9 +295,7 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			Content:   contentBytes,
 			Diff:      payload.Diff,
 			FileMode:  payload.FileMode,
-		}
-
-		resp, err := nodeHub.ExecFs(payload.NodeID, fsReq)
+		})
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]any{
 				"request_id": payload.RequestID,
@@ -302,7 +304,6 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			})
 			return
 		}
-
 		writeJSON(w, http.StatusOK, map[string]any{
 			"request_id": resp.RequestID,
 			"success":    resp.Success,
@@ -310,10 +311,9 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			"content":    string(resp.Content),
 			"entries":    resp.Entries,
 		})
-	})
+	}))
 
-	// 5. Dispatch Persistent Stateful PTY Command (`node_pty_exec`) over Yamux StreamTypePty
-	mux.HandleFunc("/api/v1/rpc/pty", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/rpc/pty", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -337,7 +337,6 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
-
 		resp, err := nodeHub.ExecPty(payload.NodeID, tunnelv1.PtyExecRequest{
 			CmdID:         payload.CmdID,
 			SessionID:     payload.SessionID,
@@ -361,17 +360,15 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			return
 		}
 		writeJSON(w, http.StatusOK, resp)
-	})
+	}))
 
-	// 6. Live PTY Byte-Stream SSE & Interactive Input for xterm.js in Core WebUI
-	mux.HandleFunc("/api/v1/pty/stream", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/pty/stream", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
 		nodeID := r.URL.Query().Get("node_id")
 		projectID := r.URL.Query().Get("project_id")
 		sessionID := r.URL.Query().Get("session_id")
 		if sessionID == "" {
 			sessionID = "default-" + projectID
 		}
-
 		if r.Method == http.MethodPost {
 			var frame tunnelv1.PtyLiveFrame
 			if err := json.NewDecoder(r.Body).Decode(&frame); err != nil {
@@ -440,10 +437,9 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			_, _ = fmt.Fprintf(w, "data: %s\n\n", string(encoded))
 			flusher.Flush()
 		}
-	})
+	}))
 
-	// 7. Push Registered Service Health Targets to Axon Node
-	mux.HandleFunc("/api/v1/nodes/health-targets", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/nodes/health-targets", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -461,20 +457,11 @@ func buildGatewayMux(authority *pki.Authority, nodeHub *hub.Hub, dataDir, vaultR
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true})
-	})
+	}))
 
-	// 8. Authenticated TCP/HTTP Live-Preview Reverse Proxy: /preview/<project_id>/<node_id>/<port>
-	mux.HandleFunc("/preview/", proxy.NewLivePreviewHandler(nodeHub))
+	mux.HandleFunc("/preview/", requireInternalAuth(internalToken, proxy.NewLivePreviewHandler(nodeHub)))
 
-	// 9. Zero-Dependency Axon Static Binary Download (/dl/axon-linux-amd64 & /dl/axon-linux-arm64)
-	mux.HandleFunc("/dl/axon-linux-amd64", serveAxonBinary("amd64"))
-	mux.HandleFunc("/dl/axon-linux-arm64", serveAxonBinary("arm64"))
+	registerEnterpriseRoutes(mux, authority, nodeHub, internalToken, startedAt)
 
-	// 10. One-Liner Axon Node Enrollment & Systemd Installer Script (/install.sh)
-	mux.HandleFunc("/install.sh", handleInstallScript)
-
-	// 11. Enterprise v2.5.0 CRL Revocation & Prometheus/OpenMetrics Endpoints
-	registerEnterpriseRoutes(mux, authority, nodeHub, startedAt)
-
-	return corsMiddleware(mux)
+	return securityHeadersMiddleware(mux)
 }

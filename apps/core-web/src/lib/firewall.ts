@@ -9,8 +9,7 @@ import {
   type ProjectState,
 } from "./vault";
 import { resolveActiveProjectId, resolveTargetNodeId } from "./runtimeResolver";
-import { CORE_GATEWAY_URL } from "./gatewayClient";
-import { safeFetchJson } from "./safeFetch";
+import { gatewayFetchJson } from "./gatewayClient";
 
 export function getOrCreateNodeFirewallPolicy(
   state: ProjectState,
@@ -133,7 +132,7 @@ print("SYNAPSE_FW_JSON:" + json.dumps({
 
   if (targetNodeId !== "unassigned-node") {
     try {
-      await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/fs`, {
+      await gatewayFetchJson("/api/v1/rpc/fs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -149,7 +148,7 @@ print("SYNAPSE_FW_JSON:" + json.dumps({
         timeoutMs: 4000,
       });
 
-      const ptyRes = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -355,7 +354,7 @@ print("SYNAPSE_FW_APPLIED_OK")
 
   if (nodeId && nodeId !== "unassigned-node") {
     try {
-      await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/fs`, {
+      await gatewayFetchJson("/api/v1/rpc/fs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -371,7 +370,7 @@ print("SYNAPSE_FW_APPLIED_OK")
         timeoutMs: 4000,
       });
 
-      const ptyRes = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

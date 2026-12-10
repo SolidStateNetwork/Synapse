@@ -9,11 +9,17 @@ services:
     environment:
       - SYNAPSE_DATA_DIR=/var/lib/synapse
       - SYNAPSE_TUNNEL_PORT=8443
-      - SYNAPSE_GATEWAY_HTTP_ADDR=:8081
+      - SYNAPSE_ENROLL_HTTP_ADDR=:8081
+      - SYNAPSE_GATEWAY_HTTP_ADDR=0.0.0.0:8082
+      - SYNAPSE_INTERNAL_TOKEN=${SYNAPSE_INTERNAL_TOKEN:-}
+      - SYNAPSE_METRICS_TOKEN=${SYNAPSE_METRICS_TOKEN:-}
       - SYNAPSE_DEBUG=${SYNAPSE_DEBUG:-0}
     ports:
       - "8081:8081"
       - "8443:8443"
+    networks:
+      - synapse_edge
+      - synapse_internal
     volumes:
       - synapse_vault:/var/lib/synapse
     logging:
@@ -42,16 +48,23 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
-      - CORE_GATEWAY_URL=http://core-gateway:8081
+      - CORE_GATEWAY_URL=http://core-gateway:8082
       - NEXT_PUBLIC_GATEWAY_URL=${NEXT_PUBLIC_GATEWAY_URL:-}
+      - SYNAPSE_DATA_DIR=/var/lib/synapse
       - SYNAPSE_VAULT_DIR=/var/lib/synapse/projects
       - SYNAPSE_CARTRIDGES_DIR=/app/cartridges
       - SYNAPSE_MASTER_KEY=${SYNAPSE_MASTER_KEY:-}
+      - SYNAPSE_INTERNAL_TOKEN=${SYNAPSE_INTERNAL_TOKEN:-}
+      - SYNAPSE_METRICS_TOKEN=${SYNAPSE_METRICS_TOKEN:-}
+      - SYNAPSE_DEBUG=${SYNAPSE_DEBUG:-0}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     ports:
       - "3000:3000"
+    networks:
+      - synapse_edge
+      - synapse_internal
     volumes:
       - synapse_vault:/var/lib/synapse
     logging:
@@ -60,11 +73,16 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/projects"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
+
+networks:
+  synapse_edge:
+  synapse_internal:
+    internal: true
 
 volumes:
   synapse_vault:

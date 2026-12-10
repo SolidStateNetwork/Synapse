@@ -3,7 +3,7 @@ services:
     build:
       context: ..
       dockerfile: containers/core/Dockerfile
-    image: synapse-local/core:v2.5.0
+    image: synapse-local/core:v2.5.1
     container_name: synapse-core
     hostname: synapse-core
     restart: unless-stopped
@@ -15,10 +15,14 @@ services:
       - SYNAPSE_VAULT_DIR=/var/lib/synapse/projects
       - SYNAPSE_CARTRIDGES_DIR=/app/cartridges
       - SYNAPSE_TUNNEL_PORT=8443
-      - SYNAPSE_GATEWAY_HTTP_ADDR=:8081
-      - CORE_GATEWAY_URL=http://127.0.0.1:8081
-      - CORE_GATEWAY_INTERNAL_URL=http://127.0.0.1:8081
+      - SYNAPSE_ENROLL_HTTP_ADDR=:8081
+      - SYNAPSE_GATEWAY_HTTP_ADDR=127.0.0.1:8082
+      - CORE_GATEWAY_URL=http://127.0.0.1:8082
+      - CORE_GATEWAY_INTERNAL_URL=http://127.0.0.1:8082
       - SYNAPSE_MASTER_KEY=${SYNAPSE_MASTER_KEY:-}
+      - SYNAPSE_INTERNAL_TOKEN=${SYNAPSE_INTERNAL_TOKEN:-}
+      - SYNAPSE_METRICS_TOKEN=${SYNAPSE_METRICS_TOKEN:-}
+      - SYNAPSE_DEBUG=${SYNAPSE_DEBUG:-0}
     ports:
       - "3000:3000"
       - "8081:8081"
@@ -36,7 +40,7 @@ services:
     build:
       context: ..
       dockerfile: containers/muscle/Dockerfile
-    image: synapse-local/muscle:v2.5.0
+    image: synapse-local/muscle:v2.5.1
     container_name: synapse-muscle
     hostname: synapse-muscle
     restart: unless-stopped
@@ -46,6 +50,7 @@ services:
     environment:
       - SYNAPSE_CORE_HTTP_URL=http://synapse-core:8081
       - SYNAPSE_CORE_TUNNEL_ADDR=synapse-core:8443
+      - SYNAPSE_JOIN_TOKEN=${SYNAPSE_JOIN_TOKEN:-}
       - AXON_NODE_ID=local-muscle
       - AXON_TIER=TIER_1_UNLEASHED
       - AXON_CONFIG_DIR=/etc/axon

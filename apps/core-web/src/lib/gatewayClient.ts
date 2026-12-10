@@ -6,14 +6,38 @@ import type {
   NodeHeartbeat,
   PtyExecResponse,
 } from "@proto/tunnel";
+import { buildGatewayInternalHeaders } from "./internalToken";
 import { resolveActiveProjectId } from "./runtimeResolver";
-import { safeFetchJson } from "./safeFetch";
+import {
+  safeFetchJson,
+  type SafeFetchOptions,
+  type SafeFetchResult,
+} from "./safeFetch";
 
 export const CORE_GATEWAY_URL =
-  process.env.CORE_GATEWAY_URL || "http://127.0.0.1:8081";
+  process.env.CORE_GATEWAY_URL || "http://127.0.0.1:8082";
 
 export function getCoreGatewayUrl(): string {
   return process.env.CORE_GATEWAY_URL || CORE_GATEWAY_URL;
+}
+
+export function resolveGatewayEndpointUrl(pathOrUrl: string): string {
+  if (/^https?:\/\//i.test(pathOrUrl)) {
+    return pathOrUrl;
+  }
+  const base = getCoreGatewayUrl().replace(/\/+$/, "");
+  const suffix = pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`;
+  return `${base}${suffix}`;
+}
+
+export async function gatewayFetchJson<T = Record<string, unknown>>(
+  pathOrUrl: string,
+  options: SafeFetchOptions = {}
+): Promise<SafeFetchResult<T>> {
+  return safeFetchJson<T>(resolveGatewayEndpointUrl(pathOrUrl), {
+    ...options,
+    headers: buildGatewayInternalHeaders(options.headers),
+  });
 }
 
 export interface GatewayLiveNode {
@@ -52,10 +76,13 @@ export function normalizeApiParams(
 export async function gatewayFetchLiveNodes(
   timeoutMs = 4000
 ): Promise<GatewayLiveNode[]> {
-  const res = await safeFetchJson(`${getCoreGatewayUrl()}/api/v1/nodes`, {
-    cache: "no-store",
-    timeoutMs,
-  });
+  const res = await gatewayFetchJson<{ nodes?: GatewayLiveNode[] }>(
+    "/api/v1/nodes",
+    {
+      cache: "no-store",
+      timeoutMs,
+    }
+  );
   if (!res.ok) return [];
   const data = await res.json();
   return Array.isArray(data?.nodes) ? data.nodes : [];
@@ -74,7 +101,7 @@ export async function gatewayExecPty(params: {
     params.cmd_id || `pty-${crypto.randomBytes(4).toString("hex")}`;
   const waitMs = params.wait_timeout_ms ?? 10000;
   const projectId = resolveActiveProjectId(params.project_id);
-  const res = await safeFetchJson(`${getCoreGatewayUrl()}/api/v1/rpc/pty`, {
+  const res = await gatewayFetchJson<PtyExecResponse>("/api/v1/rpc/pty", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -89,7 +116,7 @@ export async function gatewayExecPty(params: {
     timeoutMs: waitMs + 4000,
   });
   if (res.ok) {
-    return (await res.json()) as PtyExecResponse;
+    return await res.json();
   }
   return {
     cmd_id: cmdId,
@@ -115,7 +142,7 @@ export async function gatewayFsOperation(params: {
   const reqId =
     params.request_id || `fs-${crypto.randomBytes(4).toString("hex")}`;
   const projectId = resolveActiveProjectId(params.project_id);
-  const res = await safeFetchJson(`${getCoreGatewayUrl()}/api/v1/rpc/fs`, {
+  const res = await gatewayFetchJson<FsResponse>("/api/v1/rpc/fs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -130,7 +157,7 @@ export async function gatewayFsOperation(params: {
     timeoutMs: 12000,
   });
   if (res.ok) {
-    return (await res.json()) as FsResponse;
+    return await res.json();
   }
   return {
     request_id: reqId,
@@ -152,14 +179,11 @@ export async function gatewayPushHealthTargets(
   }>
 ): Promise<boolean> {
   if (!nodeId) return false;
-  const res = await safeFetchJson(
-    `${getCoreGatewayUrl()}/api/v1/nodes/health-targets`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ node_id: nodeId, targets }),
-      timeoutMs: 4000,
-    }
-  );
+  const res = await gatewayFetchJson("/api/v1/nodes/health-targets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ node_id: nodeId, targets }),
+    timeoutMs: 4000,
+  });
   return res.ok;
 }

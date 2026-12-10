@@ -83,7 +83,7 @@ func NewLivePreviewHandler(h *hub.Hub) http.HandlerFunc {
 			ModifyResponse: func(resp *http.Response) error {
 				// Allow embedding inside the authenticated Core WebUI Live-Preview iframe
 				resp.Header.Del("X-Frame-Options")
-				// Remove upstream CORS header so corsMiddleware in main.go emits a single clean header
+				// Strip upstream wildcard or cross-origin CORS headers from proxied node responses
 				resp.Header.Del("Access-Control-Allow-Origin")
 				return nil
 			},

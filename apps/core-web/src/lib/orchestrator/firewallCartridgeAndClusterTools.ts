@@ -7,7 +7,7 @@ import {
   type FirewallActionInput,
 } from "../firewall";
 import { resolveTargetNodeId } from "../runtimeResolver";
-import { safeFetchJson } from "../safeFetch";
+import { gatewayFetchJson } from "../gatewayClient";
 import { appendAuditLog, withProjectStateTransaction, type ProjectState } from "../vault";
 import { fetchGatewayNodes, type ToolDispatchResult } from "../orchestrator";
 
@@ -153,7 +153,7 @@ export async function dispatchFirewallCartridgeAndClusterTool(
     if (action === "create_join_token") {
       const tier = String(args.tier || "TIER_2_WORKSPACE_JAIL");
       const ttl = Number(args.ttl_minutes || 30);
-      const res = await safeFetchJson(`${coreGatewayUrl}/api/v1/tokens`, {
+      const res = await gatewayFetchJson(`${coreGatewayUrl}/api/v1/tokens`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tier, ttl_minutes: ttl }),
@@ -182,7 +182,7 @@ export async function dispatchFirewallCartridgeAndClusterTool(
     if (action === "revoke_node" || action === "remove_node" || action === "unassign_node") {
       const reason = String(args.reason || "revoked_via_cluster_tool");
       const serialHex = typeof args.serial_hex === "string" ? args.serial_hex : "";
-      const revokeRes = await safeFetchJson(`${coreGatewayUrl}/api/v1/nodes/revoke`, {
+      const revokeRes = await gatewayFetchJson(`${coreGatewayUrl}/api/v1/nodes/revoke`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ node_id: targetNode, serial_hex: serialHex, reason }),

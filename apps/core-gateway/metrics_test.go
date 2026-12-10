@@ -87,46 +87,50 @@ func TestGatewayEnterpriseCRLAndPrometheusMetrics(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	// 1. Test /metrics (unauthenticated when no token set, JSON format, and Bearer token enforcement)
+	// 1. R24: /metrics is disabled (404) when SYNAPSE_METRICS_TOKEN is unset
+	t.Setenv("SYNAPSE_METRICS_TOKEN", "")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "synapse_connected_nodes_total 1") {
-		t.Fatalf("unexpected /metrics output: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on /metrics when SYNAPSE_METRICS_TOKEN is unset, got %d", rec.Code)
 	}
 
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/metrics?format=json", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":"v2.5.0"`) {
-		t.Fatalf("unexpected JSON /api/v1/metrics output: %d %s", rec.Code, rec.Body.String())
-	}
-
+	// When SYNAPSE_METRICS_TOKEN is set: missing/wrong token -> 401, valid token -> 200 (text & JSON)
 	t.Setenv("SYNAPSE_METRICS_TOKEN", "gw-secret-tok")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 on /metrics without token, got %d", rec.Code)
 	}
+
 	reqAuth := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 	reqAuth.Header.Set("Authorization", "Bearer gw-secret-tok")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, reqAuth)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 on /metrics with Bearer token, got %d", rec.Code)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "synapse_connected_nodes_total 1") {
+		t.Fatalf("expected 200 and Prometheus gauges on /metrics with Bearer token, got %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 2. Test /api/v1/nodes/revoke & /api/v1/crl (error paths + live session eviction)
+	reqJSON := httptest.NewRequest(http.MethodGet, "/api/v1/metrics?format=json&token=gw-secret-tok", nil)
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/nodes/revoke", nil))
+	handler.ServeHTTP(rec, reqJSON)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":"`+gatewayVersion+`"`) {
+		t.Fatalf("unexpected JSON /api/v1/metrics output: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Test /api/v1/nodes/revoke & /api/v1/crl (authenticated error paths + live session eviction)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, authReq(http.MethodDelete, "/api/v1/nodes/revoke", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 405 on DELETE /api/v1/nodes/revoke, got %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/nodes/revoke", strings.NewReader("{bad")))
+	handler.ServeHTTP(rec, authReq(http.MethodPost, "/api/v1/nodes/revoke", strings.NewReader("{bad")))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on bad JSON /api/v1/nodes/revoke, got %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/nodes/revoke", strings.NewReader(`{}`)))
+	handler.ServeHTTP(rec, authReq(http.MethodPost, "/api/v1/nodes/revoke", strings.NewReader(`{}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on empty /api/v1/nodes/revoke, got %d", rec.Code)
 	}
@@ -136,20 +140,20 @@ func TestGatewayEnterpriseCRLAndPrometheusMetrics(t *testing.T) {
 		"reason":  "security_compromise_drill",
 	})
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/nodes/revoke", bytes.NewReader(revBody)))
+	handler.ServeHTTP(rec, authReq(http.MethodPost, "/api/v1/nodes/revoke", bytes.NewReader(revBody)))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"session_evicted":true`) {
 		t.Fatalf("expected 200 and session_evicted:true on /api/v1/nodes/revoke, got %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/nodes/revoke", nil))
+	handler.ServeHTTP(rec, authReq(http.MethodGet, "/api/v1/nodes/revoke", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "evict-node-01") {
 		t.Fatalf("expected revoked node in GET /api/v1/nodes/revoke: %s", rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/crl", nil))
+	handler.ServeHTTP(rec, authReq(http.MethodGet, "/api/v1/crl", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "evict-node-01") {
-		t.Fatalf("expected revoked node in GET /api/v1/crl: %s", rec.Body.String())
+		t.Fatalf("expected revoked node in GET /api/v1/crl: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 3. Reconnecting with the revoked client certificate must fail mTLS handshake
@@ -160,7 +164,6 @@ func TestGatewayEnterpriseCRLAndPrometheusMetrics(t *testing.T) {
 		ServerName:   "synapse-core-gateway",
 	})
 	if err == nil {
-		// In TLS 1.3 client handshake completes before reading server post-handshake alert; reading triggers the error
 		_ = reConn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		var buf [1]byte
 		_, readErr := reConn.Read(buf[:])

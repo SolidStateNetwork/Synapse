@@ -3,7 +3,7 @@ set -euo pipefail
 
 mkdir -p "${SYNAPSE_DATA_DIR:-/var/lib/synapse}/projects"
 
-echo "[synapse-core] Starting Core Gateway on :8081 (HTTP) and :8443 (mTLS Tunnel)..."
+echo "[synapse-core] Starting Core Gateway (Enrollment :8081, Control 127.0.0.1:8082, mTLS :8443)..."
 /usr/local/bin/core-gateway &
 GW_PID=$!
 

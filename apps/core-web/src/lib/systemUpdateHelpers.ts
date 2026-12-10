@@ -3,9 +3,9 @@ import { promisify } from "util";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { CORE_GATEWAY_URL, fetchGatewayNodes } from "@/lib/orchestrator";
+import { gatewayFetchJson } from "./gatewayClient";
+import { fetchGatewayNodes } from "@/lib/orchestrator";
 import { resolveActiveProjectId } from "@/lib/runtimeResolver";
-import { safeFetchJson } from "./safeFetch";
 import { SYNAPSE_VERSION } from "./version";
 
 const execAsync = promisify(exec);
@@ -210,7 +210,7 @@ export async function gatherSystemStatus(fetchRemoteGit = false, inspectNodes = 
 
     if (inspectNodes && n.online) {
       try {
-        const ptyRes = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/pty`, {
+        const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

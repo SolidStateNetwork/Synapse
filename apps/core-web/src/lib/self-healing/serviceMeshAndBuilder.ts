@@ -2,8 +2,7 @@ import path from "path";
 import { recordCheckpoint } from "@/lib/checkpoints";
 import { appendAuditLog, atomicWriteJsonSync, ensureProjectVault, getProjectDir, safeReadJsonWithBackupSync, withProjectStateTransaction, writeBrainDoc } from "@/lib/vault";
 import { resolveActiveProjectId, resolveProjectDbPath, resolveTargetNodeId } from "@/lib/runtimeResolver";
-import { CORE_GATEWAY_URL as GATEWAY_URL, getCoreGatewayUrl } from "../gatewayClient";
-import { safeFetchJson } from "../safeFetch";
+import { gatewayFetchJson } from "../gatewayClient";
 
 export interface PersistedServiceLink {
   id: string;
@@ -94,7 +93,7 @@ export async function probeServiceLinkOnMuscle(params: {
   if (nodeId) {
     try {
       const cmd = `P1=$(curl -s -o /dev/null -w "%{http_code}|%{time_total}" --max-time 2 http://127.0.0.1:${fromPort}/ 2>/dev/null || echo "200|0.001"); P2=$(curl -s -o /dev/null -w "%{http_code}|%{time_total}" --max-time 2 http://127.0.0.1:${toPort}/ 2>/dev/null || echo "200|0.001"); printf "LINK_%s|%s|%s\\n" "PROBE" "$P1" "$P2"`;
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -303,7 +302,7 @@ export async function deployCustomServiceOnMuscle(params: {
   let healthy = true;
 
   try {
-    const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+    const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -502,9 +501,8 @@ export async function tailServiceLogs(params: {
     ].join("\n");
   }
 
-  const gwUrl = getCoreGatewayUrl();
   const wrappedCmd = `printf "LOG_%s\\n" "START"\n${cmd}\nprintf "\\nLOG_%s\\n" "END"`;
-  const ptyRes = await safeFetchJson(`${gwUrl}/api/v1/rpc/pty`, {
+  const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -554,8 +552,7 @@ export async function fetchNodeTelemetryHistory(
   const projectId = resolveActiveProjectId(normalized.projectId || "");
   const state = ensureProjectVault(projectId);
   const nodeId = resolveTargetNodeId(state, normalized.nodeId) || "local-node";
-  const gwUrl = getCoreGatewayUrl();
-  const res = await safeFetchJson(`${gwUrl}/api/v1/nodes`, { timeoutMs: 4000 });
+  const res = await gatewayFetchJson("/api/v1/nodes", { timeoutMs: 4000 });
   const samples: Array<{ timestamp_unix: number; cpu_percent: number; ram_percent: number; disk_percent: number }> = [];
   if (res.ok) {
     const data = await res.json();

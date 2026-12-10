@@ -19,8 +19,7 @@ import {
   resolveTargetNodeId,
   safeParseRequestJson,
 } from "@/lib/runtimeResolver";
-import { CORE_GATEWAY_URL as GATEWAY_URL } from "@/lib/gatewayClient";
-import { safeFetchJson } from "@/lib/safeFetch";
+import { gatewayFetchJson } from "@/lib/gatewayClient";
 
 export interface OffsiteBackupItem {
   id: string;
@@ -78,7 +77,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "create") {
       let rawB64 = "EMPTY_DB";
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -194,7 +193,7 @@ export async function POST(req: NextRequest) {
 
       let restoreOutput = "RESTORE_SKIPPED";
       if (dbB64 && dbB64 !== "EMPTY_DB") {
-        const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+        const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

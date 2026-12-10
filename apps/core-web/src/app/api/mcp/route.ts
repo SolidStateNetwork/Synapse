@@ -1,263 +1,62 @@
 import { NextRequest, NextResponse } from "next/server";
+import { OFFICIAL_STACK_BLUEPRINTS } from "@/lib/cartridges";
 import {
-  appendAuditLog,
-  createMcpApiKey,
-  ensureProjectVault,
-  getRollbackSnapshot,
-  isAdminOnlyMcpToolCall,
-  isReadOnlyMcpToolCall,
-  listSecretKeys,
-  readAuditLogs,
-  readBrainDoc,
-  revokeMcpApiKey,
-  verifyAuditChain,
-  verifyMcpApiKey,
-  verifyMcpRequestSignature,
-} from "@/lib/vault";
-import { listCartridges, OFFICIAL_STACK_BLUEPRINTS } from "@/lib/cartridges";
-import {
-  CORE_GATEWAY_URL,
-  fetchGatewayNodes,
-  interceptAndExecuteTool,
-} from "@/lib/orchestrator";
+  authenticateMcpCaller,
+  checkMcpRateLimit,
+  executeMcpTool,
+  type McpScope,
+} from "@/lib/mcp/mcpAuthAndExecution";
 import { getRegisteredMcpToolDefinitions } from "@/lib/mcp/registeredTools";
 import {
   resolveActiveProjectId,
   safeParseRequestJson,
 } from "@/lib/runtimeResolver";
-import { safeFetchJson } from "@/lib/safeFetch";
+import {
+  createMcpApiKey,
+  ensureProjectVault,
+  readAuditLogs,
+  readBrainDoc,
+  revokeMcpApiKey,
+  verifyAuditChain,
+} from "@/lib/vault";
 import { SYNAPSE_SEMVER } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
-const MCP_RATE_LIMIT_WINDOW_MS = 60_000;
-const MCP_RATE_LIMIT_MAX = 120;
-const MCP_RATE_LIMIT_MAX_BUCKETS = 512;
-const mcpRateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
-
-function checkMcpRateLimit(
-  req: NextRequest,
-  keyLimitPerMin?: number
-): { allowed: boolean; limit: number; remaining: number; retryAfterSec: number } {
-  const now = Date.now();
-  const parsedMax = Math.floor(
-    Number(req.headers.get("x-synapse-rate-limit-max") || keyLimitPerMin || 0)
-  );
-  const limit =
-    parsedMax > 0 && parsedMax <= 1200 ? parsedMax : MCP_RATE_LIMIT_MAX;
-  const forwardedIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const keyPrefix = extractApiKey(req).slice(0, 20) || "anon";
-  const clientId = `${forwardedIp}:${keyPrefix}`;
-  if (mcpRateLimitBuckets.size >= MCP_RATE_LIMIT_MAX_BUCKETS) {
-    for (const [k, v] of mcpRateLimitBuckets) {
-      if (now >= v.resetAt) mcpRateLimitBuckets.delete(k);
-    }
-    if (mcpRateLimitBuckets.size >= MCP_RATE_LIMIT_MAX_BUCKETS) {
-      const oldestKey = mcpRateLimitBuckets.keys().next().value;
-      if (oldestKey) mcpRateLimitBuckets.delete(oldestKey);
-    }
-  }
-  const entry = mcpRateLimitBuckets.get(clientId);
-  if (!entry || now >= entry.resetAt) {
-    mcpRateLimitBuckets.set(clientId, { count: 1, resetAt: now + MCP_RATE_LIMIT_WINDOW_MS });
-    return { allowed: true, limit, remaining: Math.max(0, limit - 1), retryAfterSec: 60 };
-  }
-  entry.count += 1;
-  const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
-  return { allowed: entry.count <= limit, limit, remaining: Math.max(0, limit - entry.count), retryAfterSec };
-}
-
-function extractApiKey(req: NextRequest): string {
-  const authHeader = req.headers.get("authorization") || "";
-  if (authHeader.toLowerCase().startsWith("bearer ")) {
-    return authHeader.slice(7).trim();
-  }
-  const customHeader =
-    req.headers.get("x-synapse-api-key") || req.headers.get("x-api-key") || "";
-  if (customHeader) {
-    return customHeader.trim();
-  }
-  return req.nextUrl.searchParams.get("api_key") || "";
-}
-
-function getMcpToolDefinitions() {
-  return getRegisteredMcpToolDefinitions();
-}
-
-async function executeMcpTool(
-  projectId: string,
-  toolName: string,
-  args: Record<string, unknown>,
-  scopes: Array<"read" | "execute" | "admin">
-): Promise<{ isError: boolean; result: unknown }> {
-  const canExecute = scopes.includes("execute") || scopes.includes("admin");
-  const isAdmin = scopes.includes("admin");
-  const isReadOnlyTool = isReadOnlyMcpToolCall(toolName, args);
-  const isAdminTool = isAdminOnlyMcpToolCall(toolName, args);
-
-  if (isAdminTool && !isAdmin) {
-    return {
-      isError: true,
-      result: {
-        error: `MCP API Key lacks 'admin' scope required for tool '${toolName}'.`,
-      },
-    };
-  }
-
-  if (!isReadOnlyTool && !canExecute) {
-    return {
-      isError: true,
-      result: {
-        error: `MCP API Key lacks 'execute' scope required for tool '${toolName}'.`,
-      },
-    };
-  }
-
-  if (toolName === "synapse_list_peers") {
-    const state = ensureProjectVault(projectId);
-    const liveNodes = await fetchGatewayNodes();
-    return {
-      isError: false,
-      result: {
-        project_id: projectId,
-        gateway_nodes: liveNodes,
-        live_gateway_nodes: liveNodes,
-        assigned_nodes: state.assigned_nodes,
-        telemetry: state.telemetry,
-      },
-    };
-  }
-
-  if (toolName === "synapse_get_project_state") {
-    const state = ensureProjectVault(projectId);
-    return {
-      isError: false,
-      result: {
-        state,
-        visibility: state.visibility || "private",
-        architecture_md: readBrainDoc(projectId, "Architecture.md"),
-        memory_md: readBrainDoc(projectId, "Memory.md"),
-        milestones_md: readBrainDoc(projectId, "Milestones.md"),
-        agents_md: readBrainDoc(projectId, "AGENTS.md"),
-        secret_keys: listSecretKeys(projectId),
-        audit_chain: verifyAuditChain(projectId),
-        available_cartridges: listCartridges().map((c) => ({
-          id: c.id,
-          name: c.name,
-          category: c.category,
-        })),
-      },
-    };
-  }
-
-  if (toolName === "synapse_create_join_token") {
-    const tier = String(args.tier || "TIER_2_WORKSPACE_JAIL");
-    const ttl = Number(args.ttl_minutes || 30);
-    let token = `syn_join_${Date.now().toString(36)}`;
-    try {
-      const gwRes = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/tokens`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          project_id: projectId,
-          tier,
-          ttl_minutes: ttl,
-        }),
-        timeoutMs: 3000,
-      });
-      if (gwRes.ok) {
-        const gwTok = await gwRes.json();
-        if (gwTok.token) token = gwTok.token;
-      }
-    } catch {
-      // fallback local token preview if gateway offline
-    }
-    appendAuditLog(projectId, { timestamp: new Date().toISOString(), actor: "ai_orchestrator", tool_name: `mcp:${toolName}`, status: "executed", summary: `External MCP AI invoked ${toolName} (${tier})` });
-    return {
-      isError: false,
-      result: {
-        token,
-        tier,
-        install_command: `curl -fsSL ${CORE_GATEWAY_URL}/install.sh | sudo sh -s -- ${token} ${tier}`,
-        switch_cli_command: `sudo axon switch --core ${CORE_GATEWAY_URL} --token ${token} --tier ${tier} --restart`,
-      },
-    };
-  }
-
-  if (toolName === "synapse_rollback_snapshot") {
-    const snapId = String(args.snapshot_id || "");
-    const snap = getRollbackSnapshot(projectId, snapId);
-    if (!snap) {
-      return { isError: true, result: { error: `Snapshot '${snapId}' not found` } };
-    }
-    const execRes = await interceptAndExecuteTool(
-      projectId,
-      "node_fs_operation",
-      {
-        node_id: snap.node_id,
-        operation: snap.existed ? "write_file" : "delete",
-        path: snap.path,
-        content_or_patch: snap.previous_content,
-        file_mode: snap.file_mode || "0644",
-      },
-      true
-    );
-    appendAuditLog(projectId, { timestamp: new Date().toISOString(), actor: "ai_orchestrator", tool_name: `mcp:${toolName}`, node_id: snap.node_id, status: execRes.status === "executed" ? "executed" : "error", summary: `External MCP AI invoked ${toolName} (${snapId}) -> ${execRes.status}` });
-    return {
-      isError: execRes.status === "error",
-      result: { ...execRes, success: execRes.status === "executed", snapshot: snap },
-    };
-  }
-
-  const toolRes = await interceptAndExecuteTool(projectId, toolName, args);
-
-  appendAuditLog(projectId, {
-    timestamp: new Date().toISOString(),
-    actor: "ai_orchestrator",
-    tool_name: `mcp:${toolName}`,
-    node_id: typeof args.node_id === "string" ? args.node_id : undefined,
-    status: toolRes.status === "executed" ? "executed" : "error",
-    summary: `External MCP AI invoked ${toolName} -> ${toolRes.status}`,
-  });
-
-  return {
-    isError:
-      toolRes.status === "error" ||
-      toolRes.status === "blocked_planning_mode",
-    result: toolRes,
-  };
-}
-
 export async function GET(req: NextRequest) {
   try {
     const projectId = resolveActiveProjectId(
-    req.nextUrl.searchParams.get("project_id")
-  );
-  const state = ensureProjectVault(projectId);
-  const tools = getMcpToolDefinitions();
+      req.nextUrl.searchParams.get("project_id")
+    );
+    const state = ensureProjectVault(projectId);
+    const authCheck = authenticateMcpCaller(req, projectId, "");
+    if (!authCheck.ok) {
+      return authCheck.response;
+    }
+    const tools = getRegisteredMcpToolDefinitions();
 
-  return NextResponse.json({
-    protocol: "Model Context Protocol (MCP) Streamable HTTP + REST Tool API",
-    protocolVersion: "2024-11-05",
-    serverInfo: {
-      name: "synapse-core-mcp",
-      version: SYNAPSE_SEMVER,
-    },
-    endpoint: "/api/mcp",
-    project_id: projectId,
-    audit_chain: verifyAuditChain(projectId),
-    active_keys_count: (state.mcp_api_keys || []).length,
-    keys: (state.mcp_api_keys || []).map((k) => ({
-      key_id: k.key_id,
-      name: k.name,
-      token_prefix: k.token_prefix,
-      scopes: k.scopes,
-      rate_limit_per_min: k.rate_limit_per_min || 120,
-      created_at: k.created_at,
-      last_used_at: k.last_used_at,
-    })),
-    tools,
-  });
+    return NextResponse.json({
+      protocol: "Model Context Protocol (MCP) Streamable HTTP + REST Tool API",
+      protocolVersion: "2024-11-05",
+      serverInfo: {
+        name: "synapse-core-mcp",
+        version: SYNAPSE_SEMVER,
+      },
+      endpoint: "/api/mcp",
+      project_id: projectId,
+      audit_chain: verifyAuditChain(projectId),
+      active_keys_count: (state.mcp_api_keys || []).length,
+      keys: (state.mcp_api_keys || []).map((k) => ({
+        key_id: k.key_id,
+        name: k.name,
+        token_prefix: k.token_prefix,
+        scopes: k.scopes,
+        rate_limit_per_min: k.rate_limit_per_min || 120,
+        created_at: k.created_at,
+        last_used_at: k.last_used_at,
+      })),
+      tools,
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "MCP API error";
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
@@ -267,264 +66,236 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const rawBodyText = await req.clone().text().catch(() => "");
-  const body = await safeParseRequestJson(req);
-  const projectId = resolveActiveProjectId(
-    String(
-      body.project_id ||
-        body.projectId ||
-        req.nextUrl.searchParams.get("project_id") ||
-        ""
-    )
-  );
-  ensureProjectVault(projectId);
+    const body = await safeParseRequestJson(req);
+    const projectId = resolveActiveProjectId(
+      String(
+        body.project_id ||
+          body.projectId ||
+          req.nextUrl.searchParams.get("project_id") ||
+          ""
+      )
+    );
+    ensureProjectVault(projectId);
 
-  if (body.action === "verify_audit_chain") {
-    return NextResponse.json(verifyAuditChain(projectId));
-  }
-
-  if (body.action === "create_key") {
-    const scopes = Array.isArray(body.scopes)
-      ? (body.scopes as Array<"read" | "execute" | "admin">)
-      : (["read", "execute"] as Array<"read" | "execute" | "admin">);
-    const created = createMcpApiKey(
+    const authCheck = authenticateMcpCaller(
+      req,
       projectId,
-      String(body.name || "External AI / MCP Client"),
-      scopes,
-      Number(body.rate_limit_per_min || 120)
-    );
-    return NextResponse.json({ ...created.key, ...created }, { status: 201 });
-  }
-
-  if (body.action === "revoke_key") {
-    const remaining = revokeMcpApiKey(projectId, String(body.key_id || ""));
-    return NextResponse.json({ keys: remaining });
-  }
-
-  const rawToken = extractApiKey(req);
-  let activeScopes: Array<"read" | "execute" | "admin"> = ["read", "execute"];
-  let keyLimitPerMin: number | undefined;
-
-  if (!body.internal_ui_test) {
-    const verified = verifyMcpApiKey(projectId, rawToken);
-    if (!verified) {
-      return NextResponse.json(
-        {
-          jsonrpc: "2.0",
-          id: body.id ?? null,
-          error: {
-            code: -32001,
-            message:
-              "Unauthorized: Missing or invalid Synapse MCP API Key. Pass 'Authorization: Bearer syn_mcp_...' or 'X-Synapse-Api-Key'.",
-          },
-        },
-        { status: 401 }
-      );
-    }
-    const sigCheck = verifyMcpRequestSignature(
-      rawToken,
       rawBodyText || JSON.stringify(body),
-      req.headers.get("x-synapse-signature"),
-      req.headers.get("x-synapse-timestamp")
+      body.id ?? null
     );
-    if (!sigCheck.valid) {
+    if (!authCheck.ok) {
+      return authCheck.response;
+    }
+    const activeScopes = authCheck.scopes;
+
+    if (body.action === "verify_audit_chain") {
+      return NextResponse.json(verifyAuditChain(projectId));
+    }
+
+    if (body.action === "create_key") {
+      if (!activeScopes.includes("admin")) {
+        return NextResponse.json(
+          { ok: false, error: "Forbidden: admin scope or session required." },
+          { status: 403 }
+        );
+      }
+      const scopes = Array.isArray(body.scopes)
+        ? (body.scopes as McpScope[])
+        : (["read", "execute"] as McpScope[]);
+      const created = createMcpApiKey(
+        projectId,
+        String(body.name || "External AI / MCP Client"),
+        scopes,
+        Number(body.rate_limit_per_min || 120)
+      );
+      return NextResponse.json({ ...created.key, ...created }, { status: 201 });
+    }
+
+    if (body.action === "revoke_key") {
+      if (!activeScopes.includes("admin")) {
+        return NextResponse.json(
+          { ok: false, error: "Forbidden: admin scope or session required." },
+          { status: 403 }
+        );
+      }
+      const remaining = revokeMcpApiKey(projectId, String(body.key_id || ""));
+      return NextResponse.json({ keys: remaining });
+    }
+
+    const rateLimit = checkMcpRateLimit(req, authCheck.keyLimitPerMin);
+    if (!rateLimit.allowed) {
       return NextResponse.json(
         {
           jsonrpc: "2.0",
-          id: body.id ?? null,
+          id: null,
           error: {
-            code: -32002,
-            message: `Unauthorized: ${sigCheck.reason || "Invalid HMAC signature"}`,
+            code: -32005,
+            message: "Too Many Requests: MCP rate limit exceeded.",
           },
         },
-        { status: 401 }
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rateLimit.retryAfterSec),
+            "X-RateLimit-Limit": String(rateLimit.limit),
+            "X-RateLimit-Remaining": "0",
+          },
+        }
       );
     }
-    activeScopes = verified.scopes;
-    keyLimitPerMin = verified.rate_limit_per_min;
-  }
 
-  const rateLimit = checkMcpRateLimit(req, keyLimitPerMin);
-  if (!rateLimit.allowed) {
-    return NextResponse.json(
-      {
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32005, message: "Too Many Requests: MCP rate limit exceeded." },
-      },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(rateLimit.retryAfterSec),
-          "X-RateLimit-Limit": String(rateLimit.limit),
-          "X-RateLimit-Remaining": "0",
-        },
+    if (body.jsonrpc === "2.0" || typeof body.method === "string") {
+      const rpcId = body.id ?? 1;
+      const method = String(body.method || "");
+      const params = (body.params || {}) as Record<string, unknown>;
+
+      if (method === "initialize") {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: {
+            protocolVersion: "2024-11-05",
+            capabilities: {
+              tools: { listChanged: true },
+              resources: { listChanged: true },
+              prompts: { listChanged: true },
+            },
+            serverInfo: {
+              name: "synapse-core-mcp",
+              version: SYNAPSE_SEMVER,
+            },
+          },
+        });
       }
-    );
-  }
 
-  if (body.jsonrpc === "2.0" || typeof body.method === "string") {
-    const rpcId = body.id ?? 1;
-    const method = String(body.method || "");
-    const params = (body.params || {}) as Record<string, unknown>;
+      if (method === "notifications/initialized" || method === "ping") {
+        return NextResponse.json({ jsonrpc: "2.0", id: rpcId, result: {} });
+      }
 
-    if (method === "initialize") {
-      return NextResponse.json({
-        jsonrpc: "2.0",
-        id: rpcId,
-        result: {
-          protocolVersion: "2024-11-05",
-          capabilities: {
-            tools: { listChanged: true },
-            resources: { listChanged: true },
-            prompts: { listChanged: true },
+      if (method === "tools/list") {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: { tools: getRegisteredMcpToolDefinitions() },
+        });
+      }
+
+      if (method === "tools/call") {
+        const toolName = String(params.name || "");
+        const toolArgs = (params.arguments || {}) as Record<string, unknown>;
+        const execOut = await executeMcpTool(
+          projectId,
+          toolName,
+          toolArgs,
+          activeScopes
+        );
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: {
+            isError: execOut.isError,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(execOut.result, null, 2),
+              },
+            ],
           },
-          serverInfo: {
-            name: "synapse-core-mcp",
-            version: SYNAPSE_SEMVER,
+        });
+      }
+
+      if (method === "resources/list") {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: {
+            resources: [
+              { uri: `synapse://${projectId}/Architecture.md`, name: "Architecture.md (System Blueprint & Mermaid Topology)", mimeType: "text/markdown" },
+              { uri: `synapse://${projectId}/Memory.md`, name: "Memory.md (Blackbox [BB-XXX] Engineering Journal)", mimeType: "text/markdown" },
+              { uri: `synapse://${projectId}/Milestones.md`, name: "Milestones.md (Project Roadmap & Phases)", mimeType: "text/markdown" },
+              { uri: `synapse://${projectId}/AGENTS.md`, name: "AGENTS.md (5-Step SolidState AI Governance)", mimeType: "text/markdown" },
+              { uri: `synapse://${projectId}/State.json`, name: "State.json (Live Peers, Services & Telemetry)", mimeType: "application/json" },
+              { uri: `synapse://${projectId}/Audit.jsonl`, name: "Audit.jsonl (Immutable Security & Tool Trail)", mimeType: "application/json" },
+            ],
           },
-        },
-      });
-    }
+        });
+      }
 
-    if (method === "notifications/initialized" || method === "ping") {
+      if (method === "resources/read") {
+        const uri = String(params.uri || "");
+        let textContent = "";
+        let mimeType = "text/plain";
+        if (uri.endsWith("Architecture.md")) {
+          textContent = readBrainDoc(projectId, "Architecture.md");
+          mimeType = "text/markdown";
+        } else if (uri.endsWith("Memory.md")) {
+          textContent = readBrainDoc(projectId, "Memory.md");
+          mimeType = "text/markdown";
+        } else if (uri.endsWith("Milestones.md")) {
+          textContent = readBrainDoc(projectId, "Milestones.md");
+          mimeType = "text/markdown";
+        } else if (uri.endsWith("AGENTS.md")) {
+          textContent = readBrainDoc(projectId, "AGENTS.md");
+          mimeType = "text/markdown";
+        } else if (uri.endsWith("Audit.jsonl")) {
+          textContent = JSON.stringify(readAuditLogs(projectId, 50), null, 2);
+          mimeType = "application/json";
+        } else {
+          textContent = JSON.stringify(ensureProjectVault(projectId), null, 2);
+          mimeType = "application/json";
+        }
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: { contents: [{ uri, mimeType, text: textContent }] },
+        });
+      }
+
+      if (method === "prompts/list") {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: {
+            prompts: OFFICIAL_STACK_BLUEPRINTS.map((bp) => ({
+              name: bp.id,
+              description: `${bp.name} — ${bp.description}`,
+            })),
+          },
+        });
+      }
+
       return NextResponse.json({
         jsonrpc: "2.0",
         id: rpcId,
-        result: {},
+        error: { code: -32601, message: `Unsupported MCP method: ${method}` },
       });
     }
 
-    if (method === "tools/list") {
-      return NextResponse.json({
-        jsonrpc: "2.0",
-        id: rpcId,
-        result: {
-          tools: getMcpToolDefinitions(),
-        },
-      });
-    }
-
-    if (method === "tools/call") {
-      const toolName = String(params.name || "");
-      const toolArgs = (params.arguments || {}) as Record<string, unknown>;
+    if (typeof body.tool === "string") {
       const execOut = await executeMcpTool(
         projectId,
-        toolName,
-        toolArgs,
+        body.tool,
+        (body.arguments || {}) as Record<string, unknown>,
         activeScopes
       );
-      return NextResponse.json({
-        jsonrpc: "2.0",
-        id: rpcId,
-        result: {
+      return NextResponse.json(
+        {
+          ok: !execOut.isError,
           isError: execOut.isError,
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify(execOut.result, null, 2),
-            },
-          ],
+          tool: body.tool,
+          result: execOut.result,
         },
-      });
+        { status: 200 }
+      );
     }
 
-    if (method === "resources/list") {
-      return NextResponse.json({
-        jsonrpc: "2.0",
-        id: rpcId,
-        result: {
-          resources: [
-            { uri: `synapse://${projectId}/Architecture.md`, name: "Architecture.md (System Blueprint & Mermaid Topology)", mimeType: "text/markdown" },
-            { uri: `synapse://${projectId}/Memory.md`, name: "Memory.md (Blackbox [BB-XXX] Engineering Journal)", mimeType: "text/markdown" },
-            { uri: `synapse://${projectId}/Milestones.md`, name: "Milestones.md (Project Roadmap & Phases)", mimeType: "text/markdown" },
-            { uri: `synapse://${projectId}/AGENTS.md`, name: "AGENTS.md (5-Step SolidState AI Governance)", mimeType: "text/markdown" },
-            { uri: `synapse://${projectId}/State.json`, name: "State.json (Live Peers, Services & Telemetry)", mimeType: "application/json" },
-            { uri: `synapse://${projectId}/Audit.jsonl`, name: "Audit.jsonl (Immutable Security & Tool Trail)", mimeType: "application/json" },
-          ],
-        },
-      });
-    }
-
-    if (method === "resources/read") {
-      const uri = String(params.uri || "");
-      let textContent = "";
-      let mimeType = "text/plain";
-      if (uri.endsWith("Architecture.md")) {
-        textContent = readBrainDoc(projectId, "Architecture.md");
-        mimeType = "text/markdown";
-      } else if (uri.endsWith("Memory.md")) {
-        textContent = readBrainDoc(projectId, "Memory.md");
-        mimeType = "text/markdown";
-      } else if (uri.endsWith("Milestones.md")) {
-        textContent = readBrainDoc(projectId, "Milestones.md");
-        mimeType = "text/markdown";
-      } else if (uri.endsWith("AGENTS.md")) {
-        textContent = readBrainDoc(projectId, "AGENTS.md");
-        mimeType = "text/markdown";
-      } else if (uri.endsWith("Audit.jsonl")) {
-        textContent = JSON.stringify(readAuditLogs(projectId, 50), null, 2);
-        mimeType = "application/json";
-      } else {
-        textContent = JSON.stringify(ensureProjectVault(projectId), null, 2);
-        mimeType = "application/json";
-      }
-      return NextResponse.json({
-        jsonrpc: "2.0",
-        id: rpcId,
-        result: {
-          contents: [{ uri, mimeType, text: textContent }],
-        },
-      });
-    }
-
-    if (method === "prompts/list") {
-      return NextResponse.json({
-        jsonrpc: "2.0",
-        id: rpcId,
-        result: {
-          prompts: OFFICIAL_STACK_BLUEPRINTS.map((bp) => ({
-            name: bp.id,
-            description: `${bp.name} — ${bp.description}`,
-          })),
-        },
-      });
-    }
-
-    return NextResponse.json({
-      jsonrpc: "2.0",
-      id: rpcId,
-      error: {
-        code: -32601,
-        message: `Unsupported MCP method: ${method}`,
-      },
-    });
-  }
-
-  if (typeof body.tool === "string") {
-    const execOut = await executeMcpTool(
-      projectId,
-      body.tool,
-      (body.arguments || {}) as Record<string, unknown>,
-      activeScopes
-    );
     return NextResponse.json(
       {
-        ok: !execOut.isError,
-        isError: execOut.isError,
-        tool: body.tool,
-        result: execOut.result,
+        error:
+          "Invalid request. Send a JSON-RPC 2.0 MCP payload ({ jsonrpc: '2.0', method: 'tools/list' | 'tools/call', ... }) or REST tool payload ({ tool: '<name>', arguments: {...} }).",
       },
-      { status: 200 }
+      { status: 400 }
     );
-  }
-
-  return NextResponse.json(
-    {
-      error:
-        "Invalid request. Send a JSON-RPC 2.0 MCP payload ({ jsonrpc: '2.0', method: 'tools/list' | 'tools/call', ... }) or REST tool payload ({ tool: '<name>', arguments: {...} }).",
-    },
-    { status: 400 }
-  );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "MCP API error";
     return NextResponse.json(

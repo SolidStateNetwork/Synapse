@@ -205,10 +205,10 @@ const ReverseProxyView = React.memo(function ReverseProxyView({
   };
 
   const activeExtUrl = activeSvc
-    ? `${gatewayUrl}/preview/${activeProject?.project_id}/${
+    ? `/api/preview/${activeProject?.project_id}/${
         activeSvc.node_id || primaryNode
       }/${activeSvc.port}/`
-    : `${gatewayUrl}/preview/${activeProject?.project_id}/${
+    : `/api/preview/${activeProject?.project_id}/${
         primaryNode || "node"
       }/${previewPort}/`;
 

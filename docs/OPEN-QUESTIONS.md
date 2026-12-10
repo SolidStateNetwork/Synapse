@@ -54,12 +54,14 @@
 - **Target Phase:** `P2`
 - **Status:** `[OPEN]`
 
-### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[OPEN]`)
-- **Context:** The `P1b` `insecure-defaults` security review (`R15`, `R16`, `R17`, `R19`) confirmed that `core-gateway` `:8081` control/RPC endpoints lack authentication, `core-web` defaults `auth.enabled` to `false` without session-enforcement middleware across `/api/*`, `POST /api/auth` (`configure`) does not require an authenticated admin session, and `POST /api/mcp` skips API-key validation when `body.internal_ui_test` is set.
-- **Options:** (1) Mandatory first-boot admin bootstrap (`Argon2id`/`bcrypt` + optional RFC 6238 TOTP) in the Go Core with `HttpOnly; Secure; SameSite=Strict` session cookies for browser UI routes, scoped `Bearer syn_mcp_...` API keys for MCP/automation routes, and strict separation between public node-enrollment endpoints (`/install.sh`, `/dl/*`, `/api/v1/bootstrap/csr`) and authenticated control planes; (2) during `P2`–`P7` Strangler coexistence with the transitional Next.js server (`ADR-016`), bind Next.js strictly to `127.0.0.1` behind Go Core's auth middleware and authenticate proxied loopback requests with a per-boot ephemeral shared secret.
-- **Recommendation:** Decide before `P2` starts (adopting Option 1 as the unified auth boundary together with Option 2 for the transitional loopback proxy during `P2`–`P7`).
-- **Target Phase:** `P2` *(decide before `P2` starts)*
-- **Status:** `[OPEN]`
+### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[PARTIAL DECISION IN P1c — P2 REMAINDER OPEN]`)
+- **Context:** The `P1b` `insecure-defaults` security review (`R15`, `R16`, `R17`, `R19`, `R24`) identified unauthenticated `core-gateway` control/RPC routes on `:8081`, default-disabled `core-web` authentication without central `/api/*` middleware, unauthenticated `POST /api/auth` (`configure`), and the `body.internal_ui_test` bypass in `POST /api/mcp`.
+- **`P1c` (`v2.5.1`) Partial Decision (Implemented):**
+  1. **Split Enrollment vs. Authenticated Control Plane (`core-gateway`):** Public `:8081` (`SYNAPSE_ENROLL_HTTP_ADDR`) serves exclusively node-enrollment routes (`/healthz`, `/install.sh`, `/dl/*`, `/api/v1/bootstrap/csr`, plus token-gated `/metrics`; all other paths `404`), while all Control/RPC & `/preview/*` routes bind to `127.0.0.1:8082` (`SYNAPSE_GATEWAY_HTTP_ADDR`, or an `internal: true` Docker network) and require `SYNAPSE_INTERNAL_TOKEN` (`0600` `.synapse-internal.token`, constant-time SHA-256 comparison), with wildcard CORS removed.
+  2. **Default-On WebUI Auth & First-Start Setup Token (`core-web`):** Authentication is enabled by default (`enabled: true`). When no admin password exists, `core-web` writes a one-time `0600` `.synapse-setup.token` file and logs it to stdout; `POST /api/auth` (`setup`) consumes the token and creates an `HttpOnly; SameSite=Strict` session (`12 h` default TTL, constant-time comparison). Subsequent `configure` calls require an active `admin` session and cannot set `enabled: false`. Central Next.js `src/middleware.ts` enforces session/API-key auth across `/api/*`, `body.internal_ui_test` is removed, `/api/debug` requires Admin + `SYNAPSE_DEBUG=1` (else `404`), and metrics endpoints return `404` when `SYNAPSE_METRICS_TOKEN` is unset.
+- **Remaining Scope for `P2` (`[OPEN]`):** Port authentication, session persistence (`Store`), `Argon2id`/`bcrypt` password hashing (`R9`, `R17`), and Vault-encrypted RFC 6238 TOTP into the unified Go Core binary, and finalize the Go-to-Next.js Strangler Stage 1 loopback auth proxy (`ADR-016`) for `P2`–`P7`.
+- **Target Phase:** `P2`
+- **Status:** `[OPEN]` *(runtime pre-hardening delivered in `P1c` / `v2.5.1`; Go Core `Store`/KDF/TOTP & Strangler proxy finalized in `P2`)*
 
 *(Note: Whether the planned `notify` directory stub is permanently folded into `alerts` is also tracked as `[OPEN]` for `P4`; see [`../modules/notify/README.md`](../modules/notify/README.md).)*
 

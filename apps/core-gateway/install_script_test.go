@@ -33,11 +33,16 @@ func TestHardenedInstallScriptGuardrails(t *testing.T) {
 		"verify_signature()",
 		"TODO(P2)",
 		"Unsupported CPU architecture",
+		`SYNAPSE_JOIN_TOKEN="$TOKEN" "$INSTALL_DIR/axon" "$@"`,
 	}
 	for _, token := range requiredTokens {
 		if !strings.Contains(script, token) {
 			t.Fatalf("expected hardened /install.sh to contain %q", token)
 		}
+	}
+
+	if strings.Contains(script, `"$INSTALL_DIR/axon" "$@" "$TOKEN"`) {
+		t.Fatalf("expected /install.sh not to pass join token as a positional CLI argument")
 	}
 
 	if strings.Contains(script, `download_url "https://github.com/SolidStateNetwork/Synapse/releases/latest/download/axon-linux-${ARCH}" "$TMP_BIN"`) {

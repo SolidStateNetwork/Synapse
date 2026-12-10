@@ -89,8 +89,8 @@ jobs:
           go vet -C apps/core-gateway ./...
           go vet -C agents/axon ./...
           CGO_ENABLED=0 go build -C apps/core-gateway -ldflags="-s -w" -o ../../bin/core-gateway .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -C agents/axon -ldflags="-s -w -X main.version=v2.5.0" -o ../../bin/axon-linux-amd64 ./cmd/axon
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -C agents/axon -ldflags="-s -w -X main.version=v2.5.0" -o ../../bin/axon-linux-arm64 ./cmd/axon
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -C agents/axon -ldflags="-s -w -X main.version=v2.5.1" -o ../../bin/axon-linux-amd64 ./cmd/axon
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -C agents/axon -ldflags="-s -w -X main.version=v2.5.1" -o ../../bin/axon-linux-arm64 ./cmd/axon
 
       - name: Run Go Unit Tests & Enforce >= 90% Statement Coverage Across All 11 Packages
         run: bash playbooks/scripts/verify-go-coverage.sh

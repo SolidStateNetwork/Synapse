@@ -11,8 +11,7 @@ import {
   resolveTargetNodeId,
   safeParseRequestJson,
 } from "@/lib/runtimeResolver";
-import { CORE_GATEWAY_URL as GATEWAY_URL } from "@/lib/gatewayClient";
-import { safeFetchJson } from "@/lib/safeFetch";
+import { gatewayFetchJson } from "@/lib/gatewayClient";
 
 export async function GET(req: NextRequest) {
   const projectId = resolveActiveProjectId(
@@ -51,7 +50,7 @@ export async function POST(req: NextRequest) {
       let snapSummary =
         String(body.summary || "") ||
         `Captured ${nodeServices.length} active services and atomic state backup on ${nodeId}.`;
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -111,7 +110,7 @@ export async function POST(req: NextRequest) {
 
       let restoreOutput = "Rollback simulated (node offline)";
       let restoreOk = true;
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

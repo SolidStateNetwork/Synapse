@@ -1,7 +1,6 @@
-import {
-  CORE_GATEWAY_URL,
-  interceptAndExecuteTool,
-} from "@/lib/orchestrator";
+import { resolveGatewayEndpointUrl } from "@/lib/gatewayClient";
+import { buildGatewayInternalHeaders } from "@/lib/internalToken";
+import { interceptAndExecuteTool } from "@/lib/orchestrator";
 
 export interface InvokeServiceActionInput {
   projectId: string;
@@ -93,14 +92,16 @@ print(json.dumps({"db_path": db_path, "rows_count": len(rows), "rows": rows}, de
   }
 
   const cleanSubPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
-  const proxyUrl = `${CORE_GATEWAY_URL}/preview/${projectId}/${nodeId}/${port}${cleanSubPath}`;
+  const proxyUrl = resolveGatewayEndpointUrl(
+    `/preview/${projectId}/${nodeId}/${port}${cleanSubPath}`
+  );
   try {
     const fetchInit: RequestInit = {
       method: normalizedMethod,
-      headers: {
+      headers: buildGatewayInternalHeaders({
         "Content-Type": "application/json",
         Accept: "application/json, text/html, */*",
-      },
+      }),
     };
     if (
       normalizedMethod !== "GET" &&

@@ -27,7 +27,7 @@ export default function XTermTerminal({
   });
   const [reconnectNonce, setReconnectNonce] = useState(0);
 
-  const streamUrl = `${gatewayUrl}/api/v1/pty/stream?node_id=${encodeURIComponent(
+  const streamUrl = `/api/pty/stream?node_id=${encodeURIComponent(
     nodeId
   )}&projectId=${encodeURIComponent(
     projectId

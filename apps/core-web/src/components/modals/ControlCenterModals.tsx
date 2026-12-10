@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { AlertTriangle, Copy, MonitorSmartphone, RefreshCw, Search, X } from "lucide-react";
 import { safeFetchJson } from "@/lib/safeFetch";
 import { PROVIDER_PRESETS, type AutonomyTier, type NavSection } from "@/types/synapse";
@@ -15,6 +15,7 @@ export interface ControlCenterModalsProps {
   joinNodeName: string;
   setJoinNodeName: (v: string) => void;
   handleGenerateJoinToken: () => void;
+  issuedToken?: string | null;
   oneLineInstallerCmd: string;
   copiedJoinCmd: boolean;
   setCopiedJoinCmd: (v: boolean) => void;
@@ -68,6 +69,7 @@ export default function ControlCenterModals({
   joinNodeName,
   setJoinNodeName,
   handleGenerateJoinToken,
+  issuedToken,
   oneLineInstallerCmd,
   copiedJoinCmd,
   setCopiedJoinCmd,
@@ -107,6 +109,7 @@ export default function ControlCenterModals({
   sidebarItems,
   setActiveNav,
 }: ControlCenterModalsProps) {
+  const [copiedToken, setCopiedToken] = useState(false);
   return (
     <>
       {/* MODAL 1: NETBIRD "ADD PEER" ONE-COMMAND SETUP MODAL */}
@@ -179,7 +182,8 @@ export default function ControlCenterModals({
             </div>
 
             {(gatewayUrl.includes("localhost") ||
-              gatewayUrl.includes("127.0.0.1")) && (
+              gatewayUrl.includes("127.0.0.1") ||
+              gatewayUrl.includes("<your-core-domain>")) && (
               <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span>
@@ -202,6 +206,19 @@ export default function ControlCenterModals({
                   >
                     Neues Token
                   </button>
+                  {issuedToken && (
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(issuedToken);
+                        setCopiedToken(true);
+                        setTimeout(() => setCopiedToken(false), 2500);
+                      }}
+                      className="flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg border border-emerald-500/50 bg-emerald-950 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-900 transition"
+                    >
+                      <Copy className="h-3 w-3 shrink-0" />
+                      <span>{copiedToken ? "✔ Token!" : "Token kopieren"}</span>
+                    </button>
+                  )}
                   {oneLineInstallerCmd && (
                     <button
                       onClick={() => {

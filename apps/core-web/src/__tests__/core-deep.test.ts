@@ -16,7 +16,7 @@ process.env.SYNAPSE_VAULT_DIR = vaultRoot;
 process.env.SYNAPSE_CARTRIDGES_DIR = cartridgesRoot;
 process.env.SYNAPSE_MASTER_KEY = "synapse-deep-test-master-key-32bytes!";
 
-import { ensureProjectVault, recordRollbackSnapshot, setSecret, withProjectStateTransaction } from "../lib/vault";
+import { createMcpApiKey, ensureProjectVault, recordRollbackSnapshot, setSecret, withProjectStateTransaction } from "../lib/vault";
 import { deleteCustomCartridge, listCartridges, saveCustomCartridge } from "../lib/cartridges";
 import { loadOffsiteBackups } from "../lib/orchestrator/disasterRecoveryTools";
 import { executeCoreVaultSearch, executeNodeDeepSearch } from "../lib/orchestrator/searchEngine";
@@ -315,8 +315,11 @@ describe("Synapse Core-Web Deep Coverage Suite (SearchEngine, ServiceRunner, Car
       created_at: new Date().toISOString(),
     });
 
+    const adminKey = createMcpApiKey(projectId, "Deep Admin Key", ["read", "execute", "admin"]);
+    const adminHeaders = { "x-synapse-api-key": adminKey.plaintext_token };
+
     const roKeyRes = await mcpRoute.POST(
-      makeReq("/api/mcp", "POST", { project_id: projectId, action: "create_key", name: "RO Key", scopes: ["read"] })
+      makeReq("/api/mcp", "POST", { project_id: projectId, action: "create_key", name: "RO Key", scopes: ["read"] }, adminHeaders)
     );
     const roKeyData = (await roKeyRes.json()) as { plaintext_token: string; key: { key_id: string } };
 
@@ -349,12 +352,12 @@ describe("Synapse Core-Web Deep Coverage Suite (SearchEngine, ServiceRunner, Car
       { jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "synapse_rollback_snapshot", arguments: { snapshot_id: snap.snapshot_id } } },
       { tool: "core_vault_search", arguments: { query: "Synapse", scope: "all" } },
     ]) {
-      const r = await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId, internal_ui_test: true, ...rpcBody }));
+      const r = await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId, ...rpcBody }, adminHeaders));
       assert.equal(r.status, 200);
     }
 
-    await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId, action: "revoke_key", key_id: roKeyData.key.key_id }));
-    assert.equal((await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId, internal_ui_test: true }))).status, 400);
+    await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId, action: "revoke_key", key_id: roKeyData.key.key_id }, adminHeaders));
+    assert.equal((await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId }, adminHeaders))).status, 400);
 
     await withProjectStateTransaction(projectId, (draft) => {
       draft.planning_only = false;
@@ -466,6 +469,8 @@ describe("Synapse Core-Web Deep Coverage Suite (SearchEngine, ServiceRunner, Car
         );
       });
 
+      const v060Key = createMcpApiKey(projectId, "v060 Admin Key", ["read", "execute", "admin"]);
+      const v060Headers = { "x-synapse-api-key": v060Key.plaintext_token };
       for (const toolCall of [
         { name: "core_deploy_git_stack", arguments: { name: "MCP Stack", repo_url: "https://github.com/example/mcp.git", port: 4087 } },
         { name: "core_tail_service_logs", arguments: { service_id: "web-app", port: 4012, lines: 50 } },
@@ -562,13 +567,13 @@ describe("Synapse Core-Web Deep Coverage Suite (SearchEngine, ServiceRunner, Car
         { name: "core_cluster_canary_exec", arguments: { action: "canary_rollout", command: "echo CANARY_OK", node_ids: ["local-node", "edge-node-2"] } },
       ]) {
         const r = await mcpRoute.POST(
-          makeReq("/api/mcp", "POST", { project_id: projectId, internal_ui_test: true, jsonrpc: "2.0", id: 99, method: "tools/call", params: toolCall })
+          makeReq("/api/mcp", "POST", { project_id: projectId, jsonrpc: "2.0", id: 99, method: "tools/call", params: toolCall }, v060Headers)
         );
         assert.equal(r.status, 200);
       }
       const realBkpId = loadOffsiteBackups(projectId)[0]?.id;
       for (const act of ["restore", "delete"]) {
-        await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId, internal_ui_test: true, jsonrpc: "2.0", id: 100, method: "tools/call", params: { name: "core_manage_backup", arguments: { action: act, backup_id: realBkpId } } }));
+        await mcpRoute.POST(makeReq("/api/mcp", "POST", { project_id: projectId, jsonrpc: "2.0", id: 100, method: "tools/call", params: { name: "core_manage_backup", arguments: { action: act, backup_id: realBkpId } } }, v060Headers));
       }
 
       const promptParts = { staticPrefix: "System", dynamicSuffix: "Suffix", fullPrompt: "System\nSuffix" };

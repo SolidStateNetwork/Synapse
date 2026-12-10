@@ -23,6 +23,7 @@ import { GET as getDebug, POST as postDebug } from "../app/api/debug/route";
 import { GET as getSystemUpdate, POST as postSystemUpdate } from "../app/api/system-update/route";
 import { GET as getMcp, POST as postMcp } from "../app/api/mcp/route";
 import { POST as postOrchestrator } from "../app/api/orchestrator/route";
+import { ensureFirstStartSetupToken } from "../lib/auth";
 
 function makeGetReq(urlPath: string, headers?: Record<string, string>): NextRequest {
   return new NextRequest(`http://localhost:3000${urlPath}`, {
@@ -49,6 +50,7 @@ function makePostReq(
 
 describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite", () => {
   const projId = "api-test-project";
+  let adminSessionToken = "";
 
   before(() => {
     fs.mkdirSync(tmpTestRoot, { recursive: true });
@@ -81,17 +83,48 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
     );
     assert.equal(pMalformedRes.status, 400);
 
-    // 2. /api/auth
+    // 2. /api/auth (default-on first-start setup + admin-gated configure)
     const authGetRes = await getAuth(makeGetReq("/api/auth"));
     assert.equal(authGetRes.status, 200);
+    const authGetJson = await authGetRes.json();
+    assert.equal(authGetJson.enabled, true);
+    assert.equal(authGetJson.setup_required, true);
 
-    const authCfgRes = await postAuth(
+    const unauthCfgRes = await postAuth(
       makePostReq("/api/auth", {
         action: "configure",
         enabled: true,
         admin_password: "ApiAdminPassword!2026",
+      })
+    );
+    assert.equal(unauthCfgRes.status, 401);
+
+    const setupToken = ensureFirstStartSetupToken();
+    assert.ok(setupToken && setupToken.startsWith("syn_setup_"));
+    const authSetupRes = await postAuth(
+      makePostReq("/api/auth", {
+        action: "setup",
+        setup_token: setupToken,
+        admin_password: "ApiAdminPassword!2026",
         totp_pin: "654321",
       })
+    );
+    assert.equal(authSetupRes.status, 200);
+    const authSetupJson = await authSetupRes.json();
+    assert.equal(authSetupJson.ok, true);
+    adminSessionToken = authSetupJson.session.token;
+
+    const authCfgRes = await postAuth(
+      makePostReq(
+        "/api/auth",
+        {
+          action: "configure",
+          enabled: true,
+          admin_password: "ApiAdminPassword!2026",
+          totp_pin: "654321",
+        },
+        { "x-synapse-session": adminSessionToken }
+      )
     );
     assert.equal(authCfgRes.status, 200);
     const authCfgJson = await authCfgRes.json();
@@ -108,6 +141,7 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
     const authLoginJson = await authLoginRes.json();
     assert.equal(authLoginJson.ok, true);
     assert.equal(authLoginJson.role, "admin");
+    adminSessionToken = authLoginJson.session.token;
 
     const authMalformedRes = await postAuth(
       makePostReq("/api/auth", "{not-valid-json", undefined, true)
@@ -272,53 +306,65 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
     const tokJson = await tokRes.json();
     assert.ok(String(tokJson.token || "").startsWith("syn_join_"));
 
-    // 5. /api/debug
-    const dbgGetRes = await getDebug(makeGetReq(`/api/debug?project_id=${projId}`));
-    assert.equal(dbgGetRes.status, 200);
-    const dbgGetJson = await dbgGetRes.json();
-    assert.equal(typeof dbgGetJson.gateway.reachable, "boolean");
-    assert.equal(dbgGetJson.version, "v2.5.0");
+    // 5. /api/debug (requires admin session AND SYNAPSE_DEBUG=1)
+    const adminHeaders = { "x-synapse-session": adminSessionToken };
+    const prevDebug = process.env.SYNAPSE_DEBUG;
+    process.env.SYNAPSE_DEBUG = "1";
+    try {
+      const dbgGetRes = await getDebug(makeGetReq(`/api/debug?project_id=${projId}`, adminHeaders));
+      assert.equal(dbgGetRes.status, 200);
+      const dbgGetJson = await dbgGetRes.json();
+      assert.equal(typeof dbgGetJson.gateway.reachable, "boolean");
+      assert.equal(dbgGetJson.version, "v2.5.1");
 
-    const dbgSelfTestRes = await postDebug(
-      makePostReq("/api/debug", { action: "run_self_test", project_id: projId })
-    );
-    assert.equal(dbgSelfTestRes.status, 200);
-    const dbgSelfTestJson = await dbgSelfTestRes.json();
-    assert.equal(dbgSelfTestJson.ok, true);
-    assert.equal(dbgSelfTestJson.version, "v2.5.0");
-    assert.ok(dbgSelfTestJson.checks.some((c: { id: string }) => c.id === "resilience_and_mcp"));
-    assert.ok(
-      dbgSelfTestJson.checks.some(
-        (c: { id: string; status: string }) =>
-          c.id === "lexicon_and_governance" && c.status === "PASS"
-      ),
-      "self_test must include passing lexicon_and_governance check"
-    );
+      const dbgSelfTestRes = await postDebug(
+        makePostReq("/api/debug", { action: "run_self_test", project_id: projId }, adminHeaders)
+      );
+      assert.equal(dbgSelfTestRes.status, 200);
+      const dbgSelfTestJson = await dbgSelfTestRes.json();
+      assert.equal(dbgSelfTestJson.ok, true);
+      assert.equal(dbgSelfTestJson.version, "v2.5.1");
+      assert.ok(dbgSelfTestJson.checks.some((c: { id: string }) => c.id === "resilience_and_mcp"));
+      assert.ok(
+        dbgSelfTestJson.checks.some(
+          (c: { id: string; status: string }) =>
+            c.id === "lexicon_and_governance" && c.status === "PASS"
+        ),
+        "self_test must include passing lexicon_and_governance check"
+      );
+    } finally {
+      if (prevDebug === undefined) delete process.env.SYNAPSE_DEBUG;
+      else process.env.SYNAPSE_DEBUG = prevDebug;
+    }
 
     // 6. /api/system-update
-    const sysGetRes = await getSystemUpdate(makeGetReq("/api/system-update"));
+    const sysGetRes = await getSystemUpdate(makeGetReq("/api/system-update", adminHeaders));
     assert.equal(sysGetRes.status, 200);
     const sysGetJson = await sysGetRes.json();
-    assert.equal(sysGetJson.version, "v2.5.0");
+    assert.equal(sysGetJson.version, "v2.5.1");
 
     const sysPostRes = await postSystemUpdate(
-      makePostReq("/api/system-update", { action: "check", project_id: projId })
+      makePostReq("/api/system-update", { action: "check", project_id: projId }, adminHeaders)
     );
     assert.equal(sysPostRes.status, 200);
 
     // 7. /api/mcp
-    const mcpGetRes = await getMcp(makeGetReq(`/api/mcp?project_id=${projId}`));
+    const mcpGetRes = await getMcp(makeGetReq(`/api/mcp?project_id=${projId}`, adminHeaders));
     assert.equal(mcpGetRes.status, 200);
     const mcpGetJson = await mcpGetRes.json();
-    assert.equal(mcpGetJson.serverInfo.version, "2.5.0");
+    assert.equal(mcpGetJson.serverInfo.version, "2.5.1");
 
     const mcpKeyRes = await postMcp(
-      makePostReq("/api/mcp", {
-        action: "create_key",
-        project_id: projId,
-        name: "Integration Test Key",
-        scopes: ["read", "execute", "admin"],
-      })
+      makePostReq(
+        "/api/mcp",
+        {
+          action: "create_key",
+          project_id: projId,
+          name: "Integration Test Key",
+          scopes: ["read", "execute", "admin"],
+        },
+        adminHeaders
+      )
     );
     assert.equal(mcpKeyRes.status, 201);
     const mcpKeyJson = await mcpKeyRes.json();
@@ -492,9 +538,9 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
       "utf8"
     );
 
-    assert.ok(gwMain.includes('"version":         "v2.5.0"'), "core-gateway /healthz must report v2.5.0");
-    assert.ok(axonMain.includes('version = "v2.5.0"'), "axon main.go must default to v2.5.0");
-    assert.equal(pkgJson.version, "2.5.0", "core-web package.json must report 2.5.0");
+    assert.ok(gwMain.includes('const gatewayVersion = "v2.5.1"'), "core-gateway /healthz must report v2.5.1");
+    assert.ok(axonMain.includes('version = "v2.5.1"'), "axon main.go must default to v2.5.1");
+    assert.equal(pkgJson.version, "2.5.1", "core-web package.json must report 2.5.1");
     assert.ok(securityMd.includes("2.5.x"), "SECURITY.md must list 2.5.x");
     assert.ok(privacyMd.includes("Zero-Telemetry"), "PRIVACY.md must document Zero-Telemetry policy");
     assert.ok(
@@ -506,8 +552,8 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
         agentsMd.includes("sibling directories"),
       "AGENTS.md must document Strict Single-Repository Isolation"
     );
-    assert.ok(changelogMd.includes("## [v2.5.0]"), "CHANGELOG.md must document v2.5.0");
-    assert.ok(versionTs.includes('SYNAPSE_SEMVER = "2.5.0"'), "version.ts must export SYNAPSE_SEMVER = 2.5.0");
+    assert.ok(changelogMd.includes("## [v2.5.1]"), "CHANGELOG.md must document v2.5.1");
+    assert.ok(versionTs.includes('SYNAPSE_SEMVER = "2.5.1"'), "version.ts must export SYNAPSE_SEMVER = 2.5.1");
 
     for (const relPath of [
       "apps/core-web/src/components/layout/ControlCenterChrome.tsx",
@@ -528,6 +574,10 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
     assert.ok(installAxonSh.includes("SYNAPSE_ALLOW_INSECURE_HTTP"), "install-axon.sh must gate non-loopback HTTP behind SYNAPSE_ALLOW_INSECURE_HTTP");
     assert.ok(installAxonSh.includes("SHA256SUMS.txt"), "install-axon.sh GitHub fallback must verify SHA256SUMS.txt");
     assert.ok(installAxonSh.includes("TODO(P2)"), "install-axon.sh must retain TODO(P2) signature verification hook");
+    assert.ok(
+      installAxonSh.includes('SYNAPSE_JOIN_TOKEN="$TOKEN" "$INSTALL_DIR/axon" "$@"'),
+      "install-axon.sh must pass SYNAPSE_JOIN_TOKEN via environment variable instead of CLI argument"
+    );
     assert.ok(deployCoreSh.includes("http_get()"), "deploy-core.sh must include curl/wget fallback");
     const legacyDockerPipeDomain = ["get", "docker", "com"].join(".");
     assert.equal(deployCoreSh.includes(legacyDockerPipeDomain), false, "deploy-core.sh must not pipe external Docker installer into sh");

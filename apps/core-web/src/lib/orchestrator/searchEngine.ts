@@ -8,7 +8,7 @@ import {
   type ProjectState,
 } from "@/lib/vault";
 import { listCartridges } from "@/lib/cartridges";
-import { safeFetchJson } from "../safeFetch";
+import { gatewayFetchJson } from "../gatewayClient";
 import type { ToolDispatchResult } from "@/lib/orchestrator";
 
 export function executeCoreVaultSearch(
@@ -357,7 +357,7 @@ elif MODE == "security_forensics":
 
   const cmdId = `search-${crypto.randomBytes(4).toString("hex")}`;
   try {
-    await safeFetchJson(`${coreGatewayUrl}/api/v1/rpc/fs`, {
+    await gatewayFetchJson(`${coreGatewayUrl}/api/v1/rpc/fs`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -385,7 +385,7 @@ elif MODE == "security_forensics":
       send_signal: "NONE",
     };
 
-    const res = await safeFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
+    const res = await gatewayFetchJson<PtyExecResponse>(`${coreGatewayUrl}/api/v1/rpc/pty`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

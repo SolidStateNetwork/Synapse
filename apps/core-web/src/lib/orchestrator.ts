@@ -20,8 +20,7 @@ import { buildDefaultServiceEndpoints, pushNodeHealthTargets } from "@/lib/orche
 import { buildCacheOptimizedSystemPromptParts, buildSystemPrompt } from "@/lib/orchestrator/promptBuilder";
 import { executeCoreVaultSearch, executeNodeDeepSearch } from "@/lib/orchestrator/searchEngine";
 import { dispatchCoreBrainTool } from "@/lib/orchestrator/coreTools";
-import { CORE_GATEWAY_URL } from "./gatewayClient";
-import { safeFetchJson } from "./safeFetch";
+import { CORE_GATEWAY_URL, gatewayFetchJson, getCoreGatewayUrl } from "./gatewayClient";
 
 export {
   CORE_GATEWAY_URL,
@@ -88,7 +87,7 @@ export function invalidateNodeReadCache(projectId: string, nodeId?: string): voi
 }
 
 export async function fetchGatewayNodes(): Promise<GatewayNodeSummary[]> {
-  const res = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/nodes`, {
+  const res = await gatewayFetchJson<{ nodes?: GatewayNodeSummary[] }>("/api/v1/nodes", {
     cache: "no-store",
     timeoutMs: 4000,
   });
@@ -166,7 +165,7 @@ export async function executeRollbackSnapshot(
       };
 
   try {
-    const res = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/fs`, {
+    const res = await gatewayFetchJson<FsResponse>("/api/v1/rpc/fs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -204,7 +203,7 @@ export async function interceptAndExecuteTool(
   const liveNodes = await fetchGatewayNodes();
 
   const coreToolOut = await dispatchCoreBrainTool(
-    CORE_GATEWAY_URL,
+    getCoreGatewayUrl(),
     projectId,
     state,
     toolName,
@@ -314,7 +313,7 @@ export async function interceptAndExecuteTool(
     };
 
     try {
-      const res = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/pty`, {
+      const res = await gatewayFetchJson<PtyExecResponse>("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -362,7 +361,7 @@ export async function interceptAndExecuteTool(
 
   if (toolName === "node_deep_search") {
     return executeNodeDeepSearch(
-      CORE_GATEWAY_URL,
+      getCoreGatewayUrl(),
       projectId,
       state,
       targetNodeId,
@@ -423,7 +422,7 @@ export async function interceptAndExecuteTool(
       operation === "delete"
     ) {
       try {
-        const preReadRes = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/fs`, {
+        const preReadRes = await gatewayFetchJson<FsResponse>("/api/v1/rpc/fs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -489,7 +488,7 @@ export async function interceptAndExecuteTool(
     };
 
     try {
-      const res = await safeFetchJson(`${CORE_GATEWAY_URL}/api/v1/rpc/fs`, {
+      const res = await gatewayFetchJson<FsResponse>("/api/v1/rpc/fs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
