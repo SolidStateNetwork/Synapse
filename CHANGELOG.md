@@ -5,6 +5,9 @@ All notable changes to **Synapse** are documented in this file.
 ## [Unreleased]
 
 ### Added & Governance (`G1` — Repo Governance, Quality Ratchets, E2E & Agent Discipline)
+- **ESLint (`next/core-web-vitals`), Prettier Config & Embedded UI-Drift CI Gate (`apps/core-web/eslint.config.mjs`, `apps/core-web/eslint-baseline.json`, `.prettierrc`, `.prettierignore`, `.github/workflows/ci.yml`)**:
+  - Added flat-config `eslint.config.mjs` (`next/core-web-vitals`, `0` errors, ratcheted `--max-warnings 7` recorded in `eslint-baseline.json`) and `.prettierrc` + `.prettierignore` excluding `ui/`, `internal/ui/static/`, and protected security/crypto/auth/PKI taboo paths, plus `lint` and `format:check` scripts in `apps/core-web/package.json`.
+  - Extended the existing `verify` job in `.github/workflows/ci.yml` (preserving job and status-check names) with `npm run lint` and the deterministic `P2b` `UI-Drift-Check` (`cd ui && npm ci && npm test && npm run build && git diff --exit-code ../internal/ui/static`).
 - **Mandatory Final Report Specification & Agent Rule (`docs/REPORT_TEMPLATE.md`, `.agents/rules/70-final-report.md`, `.agents/scripts/render-agent-files.py`, `.gitignore`)**:
   - Added `docs/REPORT_TEMPLATE.md` defining the mandatory 9-section German final report (plus the 4-section short form for small tasks), factual reporting rules (`"unbekannt"` for undetermined values, `"übersprungen (<Umgebung>: <Grund>)"` for environment-skipped checks), and gitignored persistence under `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md` (plus `~/reports/` on Termux).
   - Added the `Final report (mandatory)` rule to `AGENTS.md` via `.agents/rules/70-final-report.md` and a single-line pointer to `AGENTS.md` in `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`, and added `test-results/` to `.gitignore`.

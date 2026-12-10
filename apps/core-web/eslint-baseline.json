@@ -1,0 +1,50 @@
+{
+  "description": "Frozen pre-G1 ESLint warning baseline for apps/core-web (enforced via eslint --max-warnings 7).",
+  "maxWarnings": 7,
+  "errors": 0,
+  "files": {
+    "src/components/canvas/useCanvasViewportAndLayout.ts": [
+      {
+        "line": 121,
+        "rule": "react-hooks/exhaustive-deps",
+        "severity": "warn"
+      },
+      {
+        "line": 158,
+        "rule": "unused-eslint-disable-directive",
+        "severity": "warn"
+      },
+      {
+        "line": 165,
+        "rule": "react-hooks/exhaustive-deps",
+        "severity": "warn"
+      }
+    ],
+    "src/components/drawers/copilot/CopilotComposer.tsx": [
+      {
+        "line": 308,
+        "rule": "@next/next/no-img-element",
+        "severity": "warn"
+      }
+    ],
+    "src/components/drawers/copilot/CopilotUserMessageCard.tsx": [
+      {
+        "line": 222,
+        "rule": "@next/next/no-img-element",
+        "severity": "warn"
+      }
+    ],
+    "src/components/views/ReverseProxyView.tsx": [
+      {
+        "line": 143,
+        "rule": "react-hooks/exhaustive-deps",
+        "severity": "warn"
+      },
+      {
+        "line": 179,
+        "rule": "react-hooks/exhaustive-deps",
+        "severity": "warn"
+      }
+    ]
+  }
+}
