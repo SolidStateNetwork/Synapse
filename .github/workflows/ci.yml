@@ -101,11 +101,18 @@ jobs:
       - name: Run Go Unit Tests & Enforce >= 90% Statement Coverage Across All 17 Packages
         run: bash playbooks/scripts/verify-go-coverage.sh
 
+      - name: Verify Embedded UI Static Assets Match Source (UI-Drift-Check)
+        run: cd ui && npm ci && npm test && npm run build && git diff --exit-code ../internal/ui/static
+
       - name: Install Core-Web Dependencies & Audit Supply Chain
         working-directory: apps/core-web
         run: |
           npm ci
           npm audit --audit-level=high
+
+      - name: Run Core-Web ESLint (`next/core-web-vitals`)
+        working-directory: apps/core-web
+        run: npm run lint
 
       - name: Verify Standalone MCP Server Package (`packages/mcp-server`)
         run: |
