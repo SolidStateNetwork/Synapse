@@ -68,18 +68,28 @@ REQUIRED_FILES = [
     "docs/adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md",
     "docs/adr/ADR-021-release-binary-signing-with-minisign.md",
     "docs/adr/ADR-022-go-core-auth-sessions-csrf-totp-and-rbac.md",
+    "docs/adr/ADR-023-embedded-ui-stack-vite-react-spa.md",
     "docs/contracts/module.v1.md",
     "modules/README.md",
+    "modules/echo/README.md",
+    "modules/echo/echo.go",
     "go.mod",
     "cmd/synapse/main.go",
     "internal/api/server.go",
     "internal/audit/audit.go",
     "internal/auth/service.go",
+    "internal/events/outbox.go",
     "internal/gateway/hub/hub.go",
     "internal/gateway/pki/pki.go",
     "internal/gateway/proxy/proxy.go",
+    "internal/jobs/queue.go",
+    "internal/modulecontract/contract.go",
+    "internal/modules/supervisor.go",
     "internal/store/store.go",
+    "internal/ui/ui.go",
     "internal/vault/vault.go",
+    "ui/LICENSE",
+    "ui/package.json",
     "apps/core-gateway/enrollment_mux.go",
     "apps/core-gateway/install_script.go",
     "apps/core-gateway/internal_auth.go",
@@ -138,6 +148,23 @@ def main() -> int:
     for rel in FORBIDDEN_PATHS:
         if (ROOT / rel).exists():
             errors.append(f"Forbidden bloat file/directory present: {rel}")
+
+    root_lic = ROOT / "LICENSE"
+    ui_lic = ROOT / "ui" / "LICENSE"
+    if root_lic.is_file() and ui_lic.is_file():
+        if root_lic.read_bytes() != ui_lic.read_bytes():
+            errors.append("ui/LICENSE does not match root LICENSE")
+
+    for go_file in (ROOT / "modules").rglob("*.go"):
+        if len(go_file.read_text(encoding="utf-8").splitlines()) >= 500:
+            errors.append(f"Go file in modules/ exceeds 500-line limit: {go_file.relative_to(ROOT)}")
+
+    ui_src = ROOT / "ui" / "src"
+    if ui_src.is_dir():
+        for ext in ("*.ts", "*.tsx"):
+            for ts_file in ui_src.rglob(ext):
+                if len(ts_file.read_text(encoding="utf-8").splitlines()) >= 600:
+                    errors.append(f"TS/TSX file in ui/src/ exceeds 600-line limit: {ts_file.relative_to(ROOT)}")
 
     if (ROOT / ".git").exists():
         res = subprocess.run(

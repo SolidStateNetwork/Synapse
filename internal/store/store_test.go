@@ -39,8 +39,8 @@ func TestOpenFromEnvWALAndForwardOnlyMigrations(t *testing.T) {
 	}
 
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != 1 || applied[0].Version != 1 {
-		t.Fatalf("expected 1 applied migration (v1), got %+v (%v)", applied, err)
+	if err != nil || len(applied) != 2 || applied[0].Version != 1 || applied[1].Version != 2 {
+		t.Fatalf("expected 2 applied migrations (v1, v2), got %+v (%v)", applied, err)
 	}
 
 	// Re-opening existing DB is idempotent
@@ -53,34 +53,35 @@ func TestOpenFromEnvWALAndForwardOnlyMigrations(t *testing.T) {
 	}
 	defer st2.Close()
 
-	// Apply a forward migration step v2, then test checksum mismatch and newer-DB rejection
+	// Apply a forward migration step (nextVer), then test checksum mismatch and newer-DB rejection
 	baseMigs, err := LoadMigrationsFromFS(embeddedMigrationsFS, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
-	v2Mig := Migration{
-		Version:  2,
+	nextVer := baseMigs[len(baseMigs)-1].Version + 1
+	extraMig := Migration{
+		Version:  nextVer,
 		Name:     "test_forward_column",
 		SQL:      `CREATE TABLE test_p2a_extra (id TEXT PRIMARY KEY);`,
 		Checksum: ComputeMigrationChecksum(`CREATE TABLE test_p2a_extra (id TEXT PRIMARY KEY);`),
 	}
-	allMigs := append(append([]Migration{}, baseMigs...), v2Mig)
+	allMigs := append(append([]Migration{}, baseMigs...), extraMig)
 	if err := ApplyMigrations(ctx, st2.WriterDB(), allMigs); err != nil {
-		t.Fatalf("apply v2 migration: %v", err)
+		t.Fatalf("apply forward migration: %v", err)
 	}
 	// Idempotent re-run
 	if err := ApplyMigrations(ctx, st2.WriterDB(), allMigs); err != nil {
-		t.Fatalf("re-apply v2 migration: %v", err)
+		t.Fatalf("re-apply forward migration: %v", err)
 	}
 
-	// Binary missing v2 must reject newer DB
+	// Binary missing extraMig must reject newer DB
 	if err := ApplyMigrations(ctx, st2.WriterDB(), baseMigs); !errors.Is(err, ErrDatabaseNewerThanBinary) {
 		t.Fatalf("expected ErrDatabaseNewerThanBinary, got %v", err)
 	}
 
-	// Tampered checksum on v2 must fail closed
+	// Tampered checksum on extraMig must fail closed
 	tamperedMigs := append(append([]Migration{}, baseMigs...), Migration{
-		Version:  2,
+		Version:  nextVer,
 		Name:     "test_forward_column",
 		SQL:      `CREATE TABLE test_p2a_extra (id TEXT PRIMARY KEY, altered INT);`,
 		Checksum: ComputeMigrationChecksum(`CREATE TABLE test_p2a_extra (id TEXT PRIMARY KEY, altered INT);`),
@@ -89,19 +90,19 @@ func TestOpenFromEnvWALAndForwardOnlyMigrations(t *testing.T) {
 		t.Fatalf("expected ErrMigrationChecksumMismatch, got %v", err)
 	}
 
-	// Invalid SQL in v3 rolls back cleanly without recording v3
+	// Invalid SQL in nextVer+1 rolls back cleanly without recording it
 	badMigs := append(allMigs, Migration{
-		Version:  3,
+		Version:  nextVer + 1,
 		Name:     "broken_sql",
 		SQL:      `THIS IS NOT VALID SQL;`,
 		Checksum: ComputeMigrationChecksum(`THIS IS NOT VALID SQL;`),
 	})
 	if err := ApplyMigrations(ctx, st2.WriterDB(), badMigs); err == nil {
-		t.Fatal("expected SQL syntax error in migration v3")
+		t.Fatal("expected SQL syntax error in broken migration")
 	}
 	appliedAfterFail, err := st2.AppliedMigrations(ctx)
-	if err != nil || len(appliedAfterFail) != 2 {
-		t.Fatalf("expected failed v3 migration to roll back cleanly, got %d applied", len(appliedAfterFail))
+	if err != nil || len(appliedAfterFail) != len(allMigs) {
+		t.Fatalf("expected failed migration to roll back cleanly, got %d applied", len(appliedAfterFail))
 	}
 }
 

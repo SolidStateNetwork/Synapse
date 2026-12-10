@@ -95,6 +95,20 @@ Starting with slice `P1b`, Synapse removes all hardcoded fallback and placeholde
 3. **Hardened Core Bootstrap (`scripts/deploy-core.sh`):**
    - Does not execute third-party `curl | sh` Docker installers, generates `SYNAPSE_MASTER_KEY` solely from `openssl rand` or `/dev/urandom`, writes `.env` under `umask 077` (`chmod 600`), and defaults `SYNAPSE_DEBUG` to `0`.
 
+## Go Core (`cmd/synapse`) Embedded UI CSP & `module.v1` Privilege Isolation (`P2b`)
+
+In parallel Strangler Stage 1 mode (`cmd/synapse`, default loopback `127.0.0.1:8090`), `P2b` enforces two additional browser and process security boundaries:
+
+1. **Strict Zero-Inline Content-Security-Policy (`ADR-023`, `internal/ui`, `internal/api`):**
+   - Every response from `cmd/synapse` (embedded Vite + React 19 minimal UI and `/api/v2/*` JSON routes) sets:
+     `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
+     alongside `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+   - Zero `'unsafe-inline'`, zero `'unsafe-eval'`, and zero external CDN or font URLs are permitted. The embedded UI communicates exclusively with same-origin `/api/v2/*` endpoints using `__Host-synapse_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`) and `X-CSRF-Token`.
+2. **`module.v1` Child-Process & Vault Subkey Isolation (`internal/modules`, `docs/contracts/module.v1.md` Section 8):**
+   - Supervised modules (`synapse module <name>`, such as `modules/echo`) run as separate OS child processes communicating exclusively over `0600` local Unix domain sockets (or `127.0.0.1` loopback HTTP fallback).
+   - Before spawning a module process, the Core supervisor scrubs `SYNAPSE_MASTER_KEY`, `SYNAPSE_OLD_MASTER_KEY`, `SYNAPSE_INTERNAL_TOKEN`, `SYNAPSE_WEBHOOK_SECRET`, `SYNAPSE_METRICS_TOKEN`, and `SYNAPSE_JOIN_TOKEN` from the child environment and provisions a per-spawn 256-bit `SYNAPSE_MODULE_TOKEN` verified in constant time via `X-Synapse-Module-Token`.
+   - Each module's `/manifest` `rights` array is validated against Core's allowlist; cross-module rights (e.g., `echo` requesting `vault:subkey:panic`) are rejected immediately, terminating and isolating the child process and appending a hash-chained audit record. Modules granted `vault:subkey:<name>` receive **only** their own domain-separated `HKDF-SHA256` subkey (`module:<name>:<slot>`) and can never access the root master key or other Vault purposes (`auth-totp`, `auth-csrf`, `project-secrets`).
+
 ## Package Licensing Note
 
-Both npm package manifests (`apps/core-web/package.json` and `packages/mcp-server/package.json`) declare `"license": "SEE LICENSE IN LICENSE"` and ship byte-identical copies of the repository [`LICENSE`](./LICENSE) (`Synapse Source-Available Non-Commercial License`), enforced by `cmp` in CI. Note that previously published npm registry versions (`2.5.0`) still display the historical `"MIT"` metadata field because published npm tarballs are immutable; updated metadata takes effect on the next registry publish.
+All repository npm package manifests (`apps/core-web/package.json`, `packages/mcp-server/package.json`, and build-time `ui/package.json`) declare `"license": "SEE LICENSE IN LICENSE"` and ship byte-identical copies of the repository [`LICENSE`](./LICENSE) (`Synapse Source-Available Non-Commercial License`), enforced by `cmp` in CI. Note that previously published npm registry versions (`2.5.0`) still display the historical `"MIT"` metadata field because published npm tarballs are immutable; updated metadata takes effect on the next registry publish.

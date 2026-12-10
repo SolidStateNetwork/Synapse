@@ -5,13 +5,6 @@
 
 ## 1. Active Open Questions
 
-### `E2` — Static Frontend Build Path: Next.js Static Export vs. Vite + React SPA (`[OPEN FOR P2b · SQLITE/MIGRATION BASELINE IN ADR-020]`)
-- **Context:** `ADR-015` (`D8`) embeds the frontend as static files via `go:embed`. Today `apps/core-web/src/app/page.tsx` is a client component (`"use client"`), while `/api/*` routes move to Go. *(Note: the pure-Go SQLite driver `modernc.org/sqlite`, WAL pool pragmas, and forward-only schema migration runner for `cmd/synapse` are decided and implemented in [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md) as part of `P2a`.)*
-- **Options:** (1) Next.js `output: "export"` with client-only components (lowest churn on existing components); (2) Vite + React SPA build (used by comparable embedded Go UIs such as `Bifrost`).
-- **Recommendation (from plan):** Run a short time-boxed spike in `P2b`; prefer Option 1 if Next.js static export builds cleanly without server features, otherwise switch to Option 2.
-- **Target Phase:** `P2b`
-- **Status:** `[OPEN]` *(Go Core SQLite & forward-only migrations resolved in [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md); static SPA export spike scheduled for `P2b`)*
-
 ### `E4` — Optional HA Failover Mode and Edge Single Point of Failure (`[OPEN]`)
 - **Context:** Optional active/passive HA (`P8`) runs a passive Synapse Core on a second fleet host with a PostgreSQL replica, while reverse proxy, DNS filter, mesh VPN, and quorum services currently sit on a single edge host (`R4`).
 - **Options:** (1) Manual operator-triggered failover vs. automatic healthcheck-driven failover; (2) single edge host vs. adding a second redundant edge node.
@@ -47,24 +40,25 @@
 - **Target Phase:** `P3` (before first tool retirement; `panic` duration before `P6`)
 - **Status:** `[OPEN]`
 
-### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[GO CORE DECIDED & IMPLEMENTED IN P2a (ADR-022) — P2b STRANGLER SWITCH-OVER OPEN]`)
+### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[GO CORE & EMBEDDED UI IMPLEMENTED IN P2a/P2b (ADR-022, ADR-023) — P2c STRANGLER SWITCH-OVER OPEN]`)
 - **Context:** The `P1b` `insecure-defaults` security review (`R15`, `R16`, `R17`, `R19`, `R24`) identified unauthenticated `core-gateway` control/RPC routes on `:8081`, default-disabled `core-web` authentication without central `/api/*` middleware, unauthenticated `POST /api/auth` (`configure`), and the `body.internal_ui_test` bypass in `POST /api/mcp`.
 - **`P1c` (`v2.5.1`) Runtime Hardening (Implemented):**
   1. **Split Enrollment vs. Authenticated Control Plane (`core-gateway`):** Public `:8081` (`SYNAPSE_ENROLL_HTTP_ADDR`) serves exclusively node-enrollment routes (`/healthz`, `/install.sh`, `/dl/*`, `/api/v1/bootstrap/csr`, plus token-gated `/metrics`; all other paths `404`), while all Control/RPC & `/preview/*` routes bind to `127.0.0.1:8082` (`SYNAPSE_GATEWAY_HTTP_ADDR`, or an `internal: true` Docker network) and require `SYNAPSE_INTERNAL_TOKEN` (`0600` `.synapse-internal.token`, constant-time SHA-256 comparison), with wildcard CORS removed.
   2. **Default-On WebUI Auth & First-Start Setup Token (`core-web`):** Authentication is enabled by default (`enabled: true`) with a one-time `0600` `.synapse-setup.token` file, `12 h` `HttpOnly; SameSite=Strict` sessions, admin-only `configure`, central Next.js `src/middleware.ts` across `/api/*`, and closed debug/metrics defaults.
 - **`P2a` Go Core Auth Decision & Implementation ([`ADR-022`](./adr/ADR-022-go-core-auth-sessions-csrf-totp-and-rbac.md)):**
   - `cmd/synapse` (`internal/auth`, `internal/vault`, `internal/audit`, `internal/api`) implements the final Go authentication schema: `Argon2id` (`m=65536`, `t=3`, `p=4`), one-time `0600` `.synapse-setup.token` bootstrap (`403` on replay), `12 h` `__Host-synapse_session` cookies (`HttpOnly`, `Secure`, `SameSite=Lax`, `SHA-256` hashed in SQLite), Vault-HMAC `X-CSRF-Token` enforcement, Vault-encrypted RFC 6238 TOTP + 8 single-use recovery codes, sliding-window login rate limiting, and `admin`/`operator` RBAC (`/api/v2/auth/*`, `/api/v2/audit`, `/api/v2/nodes`).
-- **Remaining Scope for `P2b` (`[OPEN]`):** Wire the Go-to-Next.js Strangler Stage 1 reverse proxy (`ADR-016`) so `cmd/synapse` fronts `core-web`, retiring transitional `.synapse-auth.json` password/session handling on the TypeScript side.
-- **Target Phase:** `P2b`
-- **Status:** `[PARTIALLY RESOLVED -> ADR-022]` *(Go Core side complete in `P2a`; Strangler Stage 1 proxy switch-over scheduled for `P2b`)*
+- **Remaining Scope for `P2c` (`[OPEN]`):** Wire the Go-to-Next.js Strangler Stage 1 reverse proxy (`ADR-016`) so `cmd/synapse` fronts `core-web`, retiring transitional `.synapse-auth.json` password/session handling on the TypeScript side.
+- **Target Phase:** `P2c`
+- **Status:** `[PARTIALLY RESOLVED -> ADR-022, ADR-023]` *(Go Core + embedded `embed.FS` `/api/v2` minimal UI complete in `P2a`/`P2b`; Strangler Stage 1 proxy switch-over scheduled for `P2c`)*
 
 *(Note: Whether the planned `notify` directory stub is permanently folded into `alerts` is also tracked as `[OPEN]` for `P4`; see [`../modules/notify/README.md`](../modules/notify/README.md).)*
 
 ## 2. Resolved Questions
 
 - **`E1`** (confirm SQLite default + embedded frontend) — resolved → [`ADR-011`](./adr/ADR-011-sqlite-default-postgres-optional-and-outbox-bus.md), [`ADR-015`](./adr/ADR-015-static-embedded-frontend.md)
+- **`E2`** (embedded UI frontend stack: Vite + React 19 SPA via Go `embed.FS` with strict zero-inline CSP) — resolved → [`ADR-023`](./adr/ADR-023-embedded-ui-stack-vite-react-spa.md) (SQLite/migration baseline in [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md))
 - **`E3`** (backend migration strategy TS → Go) — resolved → [`ADR-016`](./adr/ADR-016-stepwise-ts-to-go-migration-with-transitional-server.md)
-- **`E5`** (whether to embed frontend; split into `D8` + spike `E2`) — resolved → [`ADR-015`](./adr/ADR-015-static-embedded-frontend.md) (build-tool spike tracked in `E2`; SQLite/migration baseline in [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md))
+- **`E5`** (whether to embed frontend; split into `D8` + spike `E2`) — resolved → [`ADR-015`](./adr/ADR-015-static-embedded-frontend.md), [`ADR-023`](./adr/ADR-023-embedded-ui-stack-vite-react-spa.md)
 - **`E6`** (external tool tiles) — resolved → [`ADR-012`](./adr/ADR-012-widgets-module-for-external-tools.md), [`ADR-013`](./adr/ADR-013-build-over-buy-principle.md)
 - **`E8`** (SQLite vs. PostgreSQL in customer deployments) — resolved → [`ADR-011`](./adr/ADR-011-sqlite-default-postgres-optional-and-outbox-bus.md), [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md)
 - **`E10`** (Dockge / Dozzle replacement) — resolved → [`TOOL-REPLACEMENT.md`](./TOOL-REPLACEMENT.md) (class `(a)`, replaced after Replacement Gate in `P4` / `P7`)

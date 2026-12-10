@@ -8,7 +8,7 @@
 
 - **`ADR-001`–`ADR-006`:** See [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md) (Core/Muscle outbound mTLS 1.3 + Yamux separation, deterministic Self-Lockout Guard & 3 autonomy tiers, 100% WebUI/AI/MCP parity, automatic Pre-Flight Checkpoints, `< 500` Go / `< 600` TS / `>= 90%` Go coverage gates, and Public Clean-Room single-repo isolation).
 
-## 2. Rebuild ADRs (`ADR-007`–`ADR-022`)
+## 2. Rebuild ADRs (`ADR-007`–`ADR-023`)
 
 | ADR | Plan ID | Title | Status | Date |
 | :--- | :--- | :--- | :--- | :--- |
@@ -25,9 +25,10 @@
 | [`ADR-017`](./adr/ADR-017-built-in-https-acme-with-optional-reverse-proxy.md) | `D10` | Built-In HTTPS/ACME Allowed; Reverse Proxy Retained in Fleet | Accepted | 2026-12-10 |
 | [`ADR-018`](./adr/ADR-018-do-not-build-security-and-storage-cores.md) | `D11` | Confirm Class `(c)` `[DO NOT BUILD]` Infrastructure & Security Cores | Accepted | 2026-12-10 |
 | [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md) | `E14` | Unify Go Toolchain on Current Stable Release (`1.27.5`) | Accepted | 2026-12-10 |
-| [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md) | `D4` / `E2` | Pure-Go SQLite Driver (`modernc.org/sqlite`) and Forward-Only Schema Migrations | Accepted | 2026-12-10 |
+| [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md) | `D4` | Pure-Go SQLite Driver (`modernc.org/sqlite`) and Forward-Only Schema Migrations | Accepted | 2026-12-10 |
 | [`ADR-021`](./adr/ADR-021-release-binary-signing-with-minisign.md) | `E17` | Cryptographic Signing of Release Binaries with `minisign` (`Ed25519`) *(scheduled for `P3`)* | Accepted | 2026-12-10 |
 | [`ADR-022`](./adr/ADR-022-go-core-auth-sessions-csrf-totp-and-rbac.md) | `E19` | Go Core Authentication Schema — Argon2id, `__Host-` Sessions, CSRF, Vault TOTP & RBAC | Accepted | 2026-12-10 |
+| [`ADR-023`](./adr/ADR-023-embedded-ui-stack-vite-react-spa.md) | `E2` / `D8` | Embedded UI Frontend Stack — Vite + React 19 SPA Delivered via Go `embed.FS` | Accepted | 2026-12-10 |
 
 ## 3. How New ADRs Are Created
 

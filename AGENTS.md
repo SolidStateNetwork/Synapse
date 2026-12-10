@@ -23,7 +23,7 @@
    - [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md) — Active subsystems, ports, security tiers, rebuild track status, and version (`v2.5.1`).
    - [`memory/BLACKBOX.md`](./memory/BLACKBOX.md) — Chronological engineering log (`[BB-XXX]`, newest first) and foundational ADRs (`ADR-001`–`ADR-006`).
    - [`memory/MILESTONES.md`](./memory/MILESTONES.md) — Completed `v2.5.1` phases and planned rebuild phases (`P0`–`P10`).
-   - [`docs/README.md`](./docs/README.md) & [`architecture/`](./architecture/) — Target rebuild documentation (`ADR-007`–`ADR-022`) and running `v2.5.1` specifications (`00`–`04`).
+   - [`docs/README.md`](./docs/README.md) & [`architecture/`](./architecture/) — Target rebuild documentation (`ADR-007`–`ADR-023`) and running `v2.5.1` specifications (`00`–`04`).
 
 ---
 
@@ -75,7 +75,7 @@ Never commit or push directly to `main`. For every change set: (1) create a bran
   - [`architecture/02-mtls-tunnel-and-axon-agent.md`](./architecture/02-mtls-tunnel-and-axon-agent.md) — ECDSA P-256 mTLS 1.3 PKI, CRL revocation, Yamux multiplexing, Ephemeral PTY GC, and Self-Lockout Guard.
   - [`architecture/03-ai-orchestrator-and-mcp-server.md`](./architecture/03-ai-orchestrator-and-mcp-server.md) — 42-tool parity across WebUI, AI Orchestrator, and `/api/mcp` (`JSON-RPC 2.0`).
   - [`architecture/04-resilience-security-and-ota.md`](./architecture/04-resilience-security-and-ota.md) — `AES-256-GCM` `Secrets.enc`, `SHA-256` hash-chained `Audit.jsonl`, Pre-Flight Checkpoints (`chk-...`), Self-Healing, and OTA updates.
-- **Rebuild Track (`docs/` & `modules/`):** All work toward the single-binary rebuild (`P1`–`P10`) must align with [`docs/VISION.md`](./docs/VISION.md), [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md), [`docs/ROADMAP.md`](./docs/ROADMAP.md), [`docs/DECISIONS.md`](./docs/DECISIONS.md) (`ADR-007`–`ADR-022`), and [`modules/README.md`](./modules/README.md).
+- **Rebuild Track (`docs/` & `modules/`):** All work toward the single-binary rebuild (`P1`–`P10`) must align with [`docs/VISION.md`](./docs/VISION.md), [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md), [`docs/ROADMAP.md`](./docs/ROADMAP.md), [`docs/DECISIONS.md`](./docs/DECISIONS.md) (`ADR-007`–`ADR-023`), and [`modules/README.md`](./modules/README.md).
   - Every new rebuild module must conform to [`docs/contracts/module.v1.md`](./docs/contracts/module.v1.md) (process isolation, `/healthz`, `/manifest`, `N`/`N-1` compatibility, timeouts + circuit breaker, zero cross-module Go imports).
   - Every newly proposed built-in tool replacement requires an ADR in `docs/adr/` before implementation (`ADR-013`).
 

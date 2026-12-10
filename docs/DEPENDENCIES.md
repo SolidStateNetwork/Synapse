@@ -10,7 +10,8 @@
 | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | Go `1.27.5` | CI and release workflows build and run `-race -cover` under Go `1.27.5`. |
 | `apps/core-gateway/Dockerfile`, `containers/core/Dockerfile`, `containers/muscle/Dockerfile` | `golang:1.27.5-alpine` (`alpine:3.20`) | Container Go builder stages pin the exact patch tag matching `go.mod` (`1.27.5`). |
 | `.github/workflows/ci.yml`, `apps/core-web/Dockerfile`, `containers/core/Dockerfile` | Node.js `22` (`node:22-alpine`) | `package.json` `engines.node` declares `>=20.0.0`. |
-| `apps/core-web/package.json` | Next.js `^15.5.28`, React `^19.0.0`, TypeScript `^5.7.2` | Current standalone UI + API runtime prior to `P2`–`P7` migration. |
+| `ui/package.json` (`internal/ui/static/`) | Vite `^6.2.0`, `@vitejs/plugin-react` `^4.3.4`, React `19.0.0`, TypeScript `^5.7.2` | Build-time-only embedded SPA toolchain (`ADR-023`, `E2`); `0` target-host dependencies (`embed.FS`). |
+| `apps/core-web/package.json` | Next.js `^15.5.28`, React `^19.0.0`, TypeScript `^5.7.2` | Current standalone `v2.5.1` UI + API runtime prior to `P2c`–`P7` migration. |
 
 > **Unified Go `1.27.5` Toolchain (`ADR-019`):** All workspace modules, container builder stages, and GitHub Actions workflows pin the exact patch version `1.27.5` (replacing the former `1.23` vs. `1.24` split from `BB-021`). Bumping Go requires one atomic PR updating every row in this matrix and passing the `>= 90%` Go coverage gate and Docker builds in CI.
 
