@@ -52,6 +52,9 @@ jobs:
       - name: Verify duplicated MCP entry file stays identical
         run: cmp apps/core-web/mcp-stdio.mjs packages/mcp-server/index.mjs
 
+      - name: Verify package LICENSE copies match the root LICENSE
+        run: cmp LICENSE apps/core-web/LICENSE && cmp LICENSE packages/mcp-server/LICENSE
+
       - name: Enforce File Size Guardrails (Go < 500 lines, TS/TSX < 600 lines)
         run: |
           GO_OVER=$(find proto apps/core-gateway agents/axon -name '*.go' -exec awk 'FNR == 500 { print FILENAME }' {} +)

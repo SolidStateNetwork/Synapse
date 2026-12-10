@@ -71,3 +71,7 @@ Starting with slice `P1b`, Synapse removes all hardcoded fallback and placeholde
    - Join tokens (`syn_join_...`) are single-use (consumed immediately upon the first `SignNodeCSR` exchange; replay attempts are rejected), carry a `30`-minute default TTL, and live exclusively in `core-gateway` process memory (never persisted to disk). Prefer passing `SYNAPSE_JOIN_TOKEN` as an environment variable rather than a CLI argument so it does not appear in process listings.
 3. **Hardened Core Bootstrap (`scripts/deploy-core.sh`):**
    - Does not execute third-party `curl | sh` Docker installers, generates `SYNAPSE_MASTER_KEY` solely from `openssl rand` or `/dev/urandom`, writes `.env` under `umask 077` (`chmod 600`), and defaults `SYNAPSE_DEBUG` to `0`.
+
+## Package Licensing Note
+
+Both npm package manifests (`apps/core-web/package.json` and `packages/mcp-server/package.json`) declare `"license": "SEE LICENSE IN LICENSE"` and ship byte-identical copies of the repository [`LICENSE`](./LICENSE) (`Synapse Source-Available Non-Commercial License`), enforced by `cmp` in CI. Note that previously published npm registry versions (`2.5.0`) still display the historical `"MIT"` metadata field because published npm tarballs are immutable; updated metadata takes effect on the next registry publish.

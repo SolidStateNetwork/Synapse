@@ -25,7 +25,7 @@ Delivery proceeds from high-utility, low-risk **read-only modules** in shadow mo
 - Replace plain-HTTP / unverified `curl | bash` installer flows (`http://<core>:8081/install.sh`) with HTTPS + one-time enrollment token + checksum/signature verification.
 - Decide [`E14`](./OPEN-QUESTIONS.md) via [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md) and unify the Go toolchain version (`1.27.5`) across `go.work`, `go.mod`, Dockerfiles, and GitHub Actions workflows.
 - Evaluate `trailofbits/skills` `insecure-defaults` plugin references as a static security review checklist.
-- Resolve the metadata mismatch between `"license": "MIT"` in `apps/core-web/package.json` / `packages/mcp-server/package.json` and the root `Synapse Source-Available Non-Commercial License` (`LICENSE`).
+- Aligned `"license": "SEE LICENSE IN LICENSE"` in `apps/core-web/package.json` (`package-lock.json` root entry) and `packages/mcp-server/package.json` with byte-identical `LICENSE` copies guarded by `cmp` in CI matching the root `Synapse Source-Available Non-Commercial License`.
 - Review and configure GitHub branch protection on `main` (project owner action). *(Note: deduplicating the two identical MCP `.mjs` files belongs to `P5`.)*
 
 ### `P2` — Single-Binary Foundation (`Z8`) & Migration Stage 1

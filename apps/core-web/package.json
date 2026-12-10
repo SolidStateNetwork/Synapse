@@ -2,7 +2,7 @@
   "name": "@solidstatenetwork/synapse",
   "version": "2.5.0",
   "description": "Synapse Core Control Center & Model Context Protocol (MCP) Server",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "SolidStateNetwork",
   "homepage": "https://github.com/SolidStateNetwork/Synapse",
   "repository": {
@@ -18,7 +18,8 @@
   },
   "files": [
     "mcp-stdio.mjs",
-    "PRIVACY.md"
+    "PRIVACY.md",
+    "LICENSE"
   ],
   "keywords": [
     "mcp",
