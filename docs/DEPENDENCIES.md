@@ -6,7 +6,7 @@
 
 | Location | Current Version | Notes |
 | :--- | :--- | :--- |
-| `go.work`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod` | `go 1.27.5` | Unified across workspace and all three Go modules (`ADR-019`; `go 1.23`/`1.24` builders superseded). |
+| `go.work`, `go.mod`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod` | `go 1.27.5` | Unified across workspace and all four Go modules (`ADR-019`, `ADR-020`, `ADR-022`). Root `go.mod` (`cmd/synapse` + `internal/*`) adds `modernc.org/sqlite` and `golang.org/x/crypto`. |
 | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | Go `1.27.5` | CI and release workflows build and run `-race -cover` under Go `1.27.5`. |
 | `apps/core-gateway/Dockerfile`, `containers/core/Dockerfile`, `containers/muscle/Dockerfile` | `golang:1.27.5-alpine` (`alpine:3.20`) | Container Go builder stages pin the exact patch tag matching `go.mod` (`1.27.5`). |
 | `.github/workflows/ci.yml`, `apps/core-web/Dockerfile`, `containers/core/Dockerfile` | Node.js `22` (`node:22-alpine`) | `package.json` `engines.node` declares `>=20.0.0`. |
@@ -26,15 +26,15 @@ To start the rebuilt Synapse Core (`P2`+), a host requires **only**:
 | Component / Library | Purpose | License | Verified | Requirement Tier | Planned Phase |
 | :--- | :--- | :--- | :---: | :--- | :---: |
 | **Go stdlib + `embed` (`go:embed`)** | Core HTTP/TLS, SMTP client, static SPA embedding | `BSD-3-Clause` | Yes | Required (Built-in) | `P2` |
-| **`golang.org/x/crypto` (`acme/autocert`)** | Built-in HTTPS/ACME certificates & crypto helpers (`N1`, `D10`) | `BSD-3-Clause` | Yes | Required (Built-in) | `P2` |
-| **`modernc.org/sqlite`** | Pure-Go embedded SQLite engine (`CGO_ENABLED=0`, WAL; `_pragma` syntax `[UNVERIFIED]` in tests) | `BSD-3-Clause` | Yes | Required (Built-in) | `P2` |
+| **`golang.org/x/crypto`** | `Argon2id`, `HKDF-SHA256`, `PBKDF2-SHA256` (`P2a`, `ADR-022`), and built-in HTTPS/ACME (`D10`) | `BSD-3-Clause` | Yes *(in `go.mod`)* | Required (Built-in) | `P2a` / `P2b` |
+| **`modernc.org/sqlite`** | Pure-Go embedded SQLite engine (`CGO_ENABLED=0`, WAL `_pragma` verified in `P2a`, `ADR-020`) | `BSD-3-Clause` | Yes *(in `go.mod`)* | Required (Built-in) | `P2a` |
 | **`hashicorp/yamux` + `creack/pty`** | Existing `core-gateway` / `axon` mTLS stream multiplexing & node PTYs | `MPL-2.0` / `MIT` | Yes *(in `go.mod`)* | Required (Built-in / `axon`) | Existing (`v2.5.0`) |
 | **Built-in SQL migrator** *(ref: `pressly/goose`)* | Dual-tested SQLite/PostgreSQL schema migrations (~200-line runner first) | Own (`goose`: `MIT`) | Yes | Required (Built-in) | `P2` |
 | **Built-in Go AI provider client** *(opt. `openai-go`, `anthropic-sdk-go`, `go-genai`)* | OpenAI-compatible, Anthropic Messages, Gemini, Ollama, xAI (`[UNVERIFIED]` xAI docs) | Own (SDKs: `Apache-2.0`) | Yes *(xAI `[UNVERIFIED]`)* | Required (Built-in; SDKs optional) | `P5` |
 | **Chat UI primitives** (`assistant-ui` / `LibreChat` / `vercel/chatbot`) | Permissive UI building blocks if reused (`[OPEN E12]`, zero Open WebUI code) | `MIT` / `Apache-2.0` | Yes *(re-check per file)* | Optional (Build-time UI) | `P5` |
 | **`nfpm`** | Packaging `.deb` and `.rpm` artifacts in CI | `MIT` | Yes | Build/Release tool | `P2` |
 | **`GoReleaser`** | Multi-arch release automation (`[UNVERIFIED]`: detailed pipeline fit) | `MIT` | Partial `[UNVERIFIED]` | Optional Build/Release tool | `P2` |
-| **`cosign` or `minisign`** | Cryptographic release signature verification (`[OPEN E17]`) | `Apache-2.0` / `ISC` | Yes | Build/Release + verifier (`E17`) | `P2` |
+| **`minisign` (`Ed25519`)** | Cryptographic release signature verification (`ADR-021`, rollout in `P3`) | `ISC` | Yes | Build/Release + pure-Go verifier | `P3` |
 | **`axon` node binary** | Optional outbound-mTLS Linux remote execution & telemetry agent | Repo license | Yes | Optional Add-on | Existing / `P3` (`v3`) |
 | **PostgreSQL driver & server** | Optional shared database for active/passive HA or high node counts (`D4`) | Permissive / `PostgreSQL` | Yes | Optional Add-on | `P2` *(store)* / `P8` *(HA)* |
 | **Transitional `legacy` Next.js server** | Interim proxy target for unported `/api/*` routes during Strangler port (`D9`, retired in `P7`) | Repo license | Yes | Optional Transitional Add-on | `P2`–`P7` |

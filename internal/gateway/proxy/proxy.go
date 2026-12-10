@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/hub"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 )
 

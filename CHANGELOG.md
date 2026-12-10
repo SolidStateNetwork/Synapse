@@ -2,6 +2,17 @@
 
 All notable changes to **Synapse** are documented in this file.
 
+## [Unreleased]
+
+### Added & Architecture (`P2a` — Go Core Foundation: ADRs, Store, Vault, Audit & Auth)
+- **Architecture Decision Records (`docs/adr/ADR-020..022`, `docs/DECISIONS.md`)**:
+  - **`ADR-020`**: Standardized pure-Go `modernc.org/sqlite` (`CGO_ENABLED=0`, single-writer WAL pool + concurrent reader pool, `_pragma` enforcement, `PRAGMA quick_check(1)`) and versioned forward-only embedded SQL migrations (`schema_migrations` checksum guard).
+  - **`ADR-021` (`E17`)**: Selected `minisign` (`Ed25519`, `ISC`) for standalone release-binary signature verification with pure-Go `crypto/ed25519` verification scheduled for `P3` alongside safe A/B updates.
+  - **`ADR-022` (`E19`, `R9`, `R17`)**: Defined the Go Core authentication schema (`Argon2id` `m=65536,t=3,p=4`, one-time `0600` `.synapse-setup.token` with `403` replay rejection, `12 h` `__Host-synapse_session` cookies with `HttpOnly; Secure; SameSite=Lax`, Vault-HMAC `X-CSRF-Token`, Vault-encrypted RFC 6238 TOTP + 8 single-use recovery codes, login rate limiting, and `admin`/`operator` RBAC).
+- **Parallel Go Core Foundation (`cmd/synapse`, `internal/store`, `internal/vault`, `internal/audit`, `internal/auth`, `internal/api`, `internal/gateway/*`)**:
+  - Extracted `apps/core-gateway` internals into `internal/gateway/{hub,pki,proxy}` without duplicating code or changing `v2.5.1` gateway/Compose behavior.
+  - Implemented `internal/store` (SQLite state for `users`, `sessions`, `nodes`, `settings`, `vault_entries`, `audit_logs`), `internal/vault` (`AES-256-GCM` with `HKDF-SHA256` per-purpose subkeys and strictly read-only import of `v2.5.1` `Secrets.enc` + `.synapse-master.key`), `internal/audit` (`SHA-256` hash-chained append-only SQLite audit log + tamper `Verify`), `internal/auth`, and loopback-bound `cmd/synapse` (`127.0.0.1:8090`: `/healthz`, `/api/v2/auth/*`, `/api/v2/audit`, `/api/v2/nodes`, zero wildcard CORS).
+
 ## [v2.5.1] — 2026-12-10 (Close Unauthenticated Access: Default-On WebUI Auth, Split Gateway Enrollment/Control Planes, Internal Token Auth, HTTPS Env-Token Enrollment & Master-Key Pre-Hardening)
 
 ### Security & Hardening (`P1c` — Close Unauthenticated Access)

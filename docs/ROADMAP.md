@@ -35,12 +35,16 @@ Delivery proceeds from high-utility, low-risk **read-only modules** in shadow mo
 - **`R21` & `v2.5.1` Sync:** Updated UI and MCP enrollment helpers to emit `https://`-only install/switch commands using silent `read -r -s` + `SYNAPSE_JOIN_TOKEN` environment variables (supported across `install-axon.sh`, `/install.sh`, and `axon` CLI), recorded the `E19` partial decision in [`OPEN-QUESTIONS.md`](./OPEN-QUESTIONS.md), and bumped the runtime version to `v2.5.1`.
 
 ### `P2` — Single-Binary Foundation (`Z8`) & Migration Stage 1
-- Go `Store` interface with pure-Go SQLite (`modernc.org/sqlite`, WAL, single-writer pool) and PostgreSQL implementations; CI matrix running all SQL migrations on both engines.
-- In-process event bus + durable `events` outbox table, `jobs` queue table, `module.v1` supervisor, Go ports of authentication/RBAC/sessions, hash-chained audit log, and `AES-256-GCM` Vault (after external KDF review, `R9`).
-- Built-in HTTPS (+ ACME `autocert`, `D10`), embedded `core-gateway` mTLS 1.3 PKI/Yamux hub, and embedded static SPA (after spike `E2`: Next.js static export vs Vite + React).
-- Signed releases (`E17`), `.deb`/`.rpm` via `nfpm`, `synapse install`, and A/B-slot `synapse update` with automatic rollback.
-- **Acceptance:** Automated `< 5 min` fresh-VM install/login test in CI + multi-node SQLite write-contention load test.
-- **TS-to-Go Stage 1:** Go Core proxies unported `/api/*` routes to the optional transitional Next.js server, shares session/auth validation and `Store`-backed data, and natively serves `auth`, `projects`, and `tokens`.
+
+#### `P2a` — Go Core Foundation (`cmd/synapse`: ADRs, Store, Vault, Audit, Auth) *(done in this PR)*
+- Recorded [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md) (pure-Go `modernc.org/sqlite` WAL single-writer store & forward-only SQL migrations), [`ADR-021`](./adr/ADR-021-release-binary-signing-with-minisign.md) (`minisign` `Ed25519` binary signing plan for `P3`), and [`ADR-022`](./adr/ADR-022-go-core-auth-sessions-csrf-totp-and-rbac.md) (Go Core `Argon2id` auth, `__Host-` sessions, CSRF, Vault TOTP/recovery codes, and `admin`/`operator` RBAC).
+- Extracted shared `core-gateway` internals (`internal/gateway/{hub,pki,proxy}`) without copying code while keeping `apps/core-gateway` (`v2.5.1`) behavior unchanged.
+- Delivered standalone parallel `cmd/synapse` binary (`127.0.0.1:8090` default loopback, `CGO_ENABLED=0` across `linux`/`darwin` `amd64`/`arm64`) with `internal/store`, `internal/vault` (HKDF-SHA256 AES-256-GCM + strictly read-only `v2.5.1` `Secrets.enc` import), `internal/audit` (SHA-256 hash chain + tamper `Verify`), `internal/auth`, and `internal/api` (`/healthz`, `/api/v2/auth/*`, `/api/v2/audit`, `/api/v2/nodes`), leaving the `v2.5.1` Compose/WebUI stack untouched.
+
+#### `P2b`+ — Strangler Stage 1 Proxy, Static UI Spike (`E2`), Outbox/Jobs & Single-Binary Install *(next)*
+- Optional PostgreSQL `Store` backend + dual-engine migration matrix (`P2b`/`P8`), durable `events` outbox bus, `jobs` queue, and `module.v1` supervisor.
+- Static SPA build spike (`E2`: Next.js static export vs Vite + React) embedded via `go:embed`, built-in HTTPS/ACME (`D10`), and embedded `core-gateway` listener consolidation.
+- **TS-to-Go Stage 1 Cut-Over:** Put `cmd/synapse` in front of the optional transitional Next.js server, share Go `__Host-` session/CSRF validation, port `projects` and `tokens`, and add `.deb`/`.rpm` packaging + `< 5 min` fresh-VM install and multi-node SQLite write-contention tests. *(Release binary signing per `ADR-021` lands in `P3` alongside safe A/B self-update.)*
 
 ### `P3` — First Read-Only Modules in Shadow Mode & Migration Stage 2
 - Deliver `widgets`, `status`, and `health` (including `axon` v3 rollout across edge host, fleet host A, and fleet host B with safe A/B rollback).

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/hub"
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/pki"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/pki"
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 	"github.com/hashicorp/yamux"
 )

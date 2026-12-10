@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/hub"
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/pki"
-	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/proxy"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/pki"
+	"github.com/SolidStateNetwork/Synapse/internal/gateway/proxy"
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 )
 

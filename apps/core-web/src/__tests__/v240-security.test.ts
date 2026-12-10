@@ -452,7 +452,7 @@ describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PB
 
   it("42. M7.2 & M7.6: Go source tree enforces TLS 1.3 ECDHE curve pinning, StreamTypeCertRenew, ancestor symlink jail & AllowedCommands guardrail", () => {
     const repoRoot = path.resolve(process.cwd(), "../..");
-    const pkiGo = fs.readFileSync(path.join(repoRoot, "apps/core-gateway/internal/pki/pki.go"), "utf8");
+    const pkiGo = fs.readFileSync(path.join(repoRoot, "internal/gateway/pki/pki.go"), "utf8");
     const diagGo = fs.readFileSync(path.join(repoRoot, "agents/axon/internal/tunnel/diagnostics.go"), "utf8");
     const fsGo = fs.readFileSync(path.join(repoRoot, "agents/axon/internal/fs/fs.go"), "utf8");
     const guardGo = fs.readFileSync(path.join(repoRoot, "agents/axon/internal/guard/guard.go"), "utf8");
@@ -538,8 +538,10 @@ describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PB
       }
       return out;
     };
-    for (const goDir of ["proto", "apps/core-gateway", "agents/axon"]) {
-      for (const f of walkFiles(path.join(repoRoot, goDir), [".go"])) {
+    for (const goDir of ["cmd", "internal", "proto", "apps/core-gateway", "agents/axon"]) {
+      const targetDir = path.join(repoRoot, goDir);
+      if (!fs.existsSync(targetDir)) continue;
+      for (const f of walkFiles(targetDir, [".go"])) {
         const lines = fs.readFileSync(f, "utf8").split("\n").length;
         assert.ok(lines < 500, `Go file ${f} has ${lines} lines (must be < 500)`);
       }
