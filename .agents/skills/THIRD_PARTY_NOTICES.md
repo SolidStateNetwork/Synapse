@@ -12,7 +12,7 @@ This file records copyright, license, source commit, and attribution notices for
   - `.agents/skills/react-best-practices` (`skills/react-best-practices` — frontmatter declares `license: MIT`)
   - `.agents/skills/composition-patterns` (`skills/composition-patterns` — frontmatter declares `license: MIT`)
   - `.agents/skills/web-design-guidelines` (`skills/web-design-guidelines` — upstream repository declares MIT license)
-- **Attribution & License Note:** Copyright (c) Vercel, Inc. Distributed under the MIT License (see MIT text in Section 4 below).
+- **Attribution & License Note:** Copyright (c) Vercel, Inc. Distributed under the MIT License (see MIT License text in Section 9 below).
 
 ---
 
@@ -31,7 +31,7 @@ This file records copyright, license, source commit, and attribution notices for
 ## 3. `trailofbits/skills` (`CC-BY-SA-4.0`)
 
 - **Creator / Licensor:** Trail of Bits (`https://github.com/trailofbits/skills`)
-- **Pinned Commit:** `149d7b21f4067765b82e67029730b42d228ef4b4`
+- **Pinned Commit:** `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5`
 - **Copied Skills (reproduced completely unmodified):**
   - `.agents/skills/supply-chain-risk-auditor` (`plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor`)
   - `.agents/skills/property-based-testing` (`plugins/property-based-testing/skills/property-based-testing`)
@@ -39,8 +39,9 @@ This file records copyright, license, source commit, and attribution notices for
   - `.agents/skills/semgrep` (`plugins/static-analysis/skills/semgrep`)
   - `.agents/skills/codeql` (`plugins/static-analysis/skills/codeql`)
   - `.agents/skills/sarif-parsing` (`plugins/static-analysis/skills/sarif-parsing`)
-- **Modification Statement:** None — all files in the six directories above are verbatim copies from commit `149d7b21f4067765b82e67029730b42d228ef4b4`.
-- **License & ShareAlike Notice:** These six skill directories are licensed by Trail of Bits under the **Creative Commons Attribution-ShareAlike 4.0 International Public License (`CC-BY-SA-4.0`)** and remain available under `CC-BY-SA-4.0`:
+  - `.agents/skills/differential-review` (`plugins/differential-review/skills/differential-review`)
+- **Modification Statement:** None — all files in the seven directories above are verbatim copies from commit `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5`.
+- **License & ShareAlike Notice:** These seven skill directories are licensed by Trail of Bits under the **Creative Commons Attribution-ShareAlike 4.0 International Public License (`CC-BY-SA-4.0`)** and remain available under `CC-BY-SA-4.0`:
   - Summary & Deed: `https://creativecommons.org/licenses/by-sa/4.0/`
   - Full Legal Code: `https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt` (identical to `LICENSE` at the pinned upstream commit)
 - **Disclaimer of Warranties (Section 5 of `CC-BY-SA-4.0`):** The Licensed Material is offered as-is and as-available, without representations or warranties of any kind (express, implied, statutory, or other), and subject to the full disclaimer of warranties and limitation of liability in Section 5 of `CC-BY-SA-4.0`.
@@ -56,12 +57,64 @@ This file records copyright, license, source commit, and attribution notices for
   - `.agents/skills/test-driven-development` (`skills/test-driven-development`)
   - `.agents/skills/requesting-code-review` (`skills/requesting-code-review`)
   - `.agents/skills/finishing-a-development-branch` (`skills/finishing-a-development-branch`)
-- **Upstream `LICENSE` Text:**
+  - `.agents/skills/systematic-debugging` (`skills/systematic-debugging`)
+  - `.agents/skills/verification-before-completion` (`skills/verification-before-completion`)
+- **Attribution & License Note:** Copyright (c) 2025 Jesse Vincent. Distributed under the MIT License (see MIT License text in Section 9 below).
+
+---
+
+## 5. `samber/cc-skills-golang` (`MIT`)
+
+- **Upstream Repository:** `https://github.com/samber/cc-skills-golang`
+- **Pinned Commit:** `545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf`
+- **Copied Skills (unmodified):**
+  - `.agents/skills/golang-testing` (`skills/golang-testing` — frontmatter declares `license: MIT`)
+  - `.agents/skills/golang-concurrency` (`skills/golang-concurrency` — frontmatter declares `license: MIT`)
+  - `.agents/skills/golang-code-style` (`skills/golang-code-style` — frontmatter declares `license: MIT`)
+- **Attribution & License Note:** Copyright (c) 2026 Samuel Berthe. Distributed under the MIT License (see MIT License text in Section 9 below).
+
+---
+
+## 6. `github/awesome-copilot` (`MIT`)
+
+- **Upstream Repository:** `https://github.com/github/awesome-copilot`
+- **Pinned Commit:** `fd7ed59cc7f06e827716d93460fd830fab64a4ac`
+- **Copied Skills (unmodified):**
+  - `.agents/skills/github-actions-hardening` (`skills/github-actions-hardening`)
+- **Attribution & License Note:** Copyright GitHub, Inc. Distributed under the MIT License (see MIT License text in Section 9 below).
+
+---
+
+## 7. `docker/skills` (`Apache-2.0`)
+
+- **Upstream Repository:** `https://github.com/docker/skills`
+- **Pinned Commit:** `26e3d50ae89aa12111519455a5e01de4481fa5ab`
+- **Copied Skills (unmodified):**
+  - `.agents/skills/docker-compose-patterns` (`skills/docker-compose-patterns` — frontmatter declares `license: Apache-2.0`)
+- **Attribution & License Note:** Licensed under the Apache License, Version 2.0 (`http://www.apache.org/licenses/LICENSE-2.0`). Full Apache License, Version 2.0 terms are bundled in [`mcp-builder/LICENSE.txt`](./mcp-builder/LICENSE.txt) (identical to `LICENSE` at commit `26e3d50ae89aa12111519455a5e01de4481fa5ab`).
+
+---
+
+## 8. `addyosmani/agent-skills` (`MIT`)
+
+- **Upstream Repository:** `https://github.com/addyosmani/agent-skills`
+- **Pinned Commit:** `57d90c8b288b6d87787e6451f24af6e095ef4488`
+- **Copied Skills (unmodified):**
+  - `.agents/skills/accessibility-engineering` (`skills/accessibility-engineering`)
+- **Attribution & License Note:** Copyright (c) 2025 Addy Osmani. Distributed under the MIT License (see MIT License text in Section 9 below).
+
+---
+
+## 9. Standard MIT License Text (Sections 1, 4, 5, 6 & 8)
 
 ```text
 MIT License
 
+Copyright (c) Vercel, Inc.
 Copyright (c) 2025 Jesse Vincent
+Copyright (c) 2026 Samuel Berthe
+Copyright GitHub, Inc.
+Copyright (c) 2025 Addy Osmani
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
