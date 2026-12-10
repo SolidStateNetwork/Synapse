@@ -43,6 +43,57 @@ def _blob(tar: tarfile.TarFile, digest: str) -> bytes:
     return extracted.read()
 
 
+def _is_index(media_type: str) -> bool:
+    return "image.index" in media_type or "manifest.list" in media_type
+
+
+def _is_attestation(item: dict[str, object]) -> bool:
+    annotations = item.get("annotations")
+    if not isinstance(annotations, dict):
+        return False
+    return annotations.get("vnd.docker.reference.type") == ATTESTATION_REF
+
+
+def _walk_index(
+    tar: tarfile.TarFile,
+    document: dict[str, object],
+    seen: set[str],
+    attestations: list[str],
+    parts: list[str],
+) -> None:
+    manifests = document.get("manifests")
+    if not isinstance(manifests, list):
+        return
+    for item in manifests:
+        if not isinstance(item, dict):
+            continue
+        digest = item.get("digest")
+        media_type = str(item.get("mediaType") or "")
+        if not isinstance(digest, str) or digest in seen:
+            continue
+        if _is_attestation(item):
+            seen.add(digest)
+            attestations.append(digest)
+            manifest_bytes = _blob(tar, digest)
+            parts.append(_as_text(manifest_bytes))
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
+            for layer in manifest.get("layers") or []:
+                if not isinstance(layer, dict):
+                    continue
+                layer_digest = layer.get("digest")
+                layer_media = str(layer.get("mediaType") or "")
+                if not isinstance(layer_digest, str):
+                    continue
+                if "in-toto" in layer_media or "spdx" in layer_media or "cyclonedx" in layer_media:
+                    parts.append(_as_text(_blob(tar, layer_digest)))
+            continue
+        if _is_index(media_type):
+            seen.add(digest)
+            nested = json.loads(_blob(tar, digest).decode("utf-8"))
+            if isinstance(nested, dict):
+                _walk_index(tar, nested, seen, attestations, parts)
+
+
 def verify_archive(path: Path) -> None:
     if not path.is_file():
         raise RuntimeError(f"OCI archive not found: {path}")
@@ -51,21 +102,13 @@ def verify_archive(path: Path) -> None:
         if index_file is None:
             raise RuntimeError(f"{path} has no index.json")
         index = json.loads(index_file.read().decode("utf-8"))
-        manifests = index.get("manifests") or []
-        attestations = [
-            item
-            for item in manifests
-            if (item.get("annotations") or {}).get("vnd.docker.reference.type") == ATTESTATION_REF
-        ]
-        if not attestations:
-            raise RuntimeError(f"{path} has no attestation manifest in index.json")
+        if not isinstance(index, dict):
+            raise RuntimeError(f"{path} index.json is not an object")
+        attestations: list[str] = []
         parts: list[str] = []
-        for item in attestations:
-            manifest_bytes = _blob(tar, item["digest"])
-            parts.append(_as_text(manifest_bytes))
-            manifest = json.loads(manifest_bytes.decode("utf-8"))
-            for layer in manifest.get("layers") or []:
-                parts.append(_as_text(_blob(tar, layer["digest"])))
+        _walk_index(tar, index, set(), attestations, parts)
+        if not attestations:
+            raise RuntimeError(f"{path} has no attestation manifest in its OCI index")
     lowered = "\n".join(parts).lower()
     if "provenance" not in lowered or not any(marker.lower() in lowered for marker in PROVENANCE_MARKERS):
         raise RuntimeError(f"{path} attestation blobs do not contain SLSA provenance")
