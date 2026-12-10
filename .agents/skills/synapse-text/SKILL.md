@@ -1,0 +1,40 @@
+---
+name: synapse-text
+description: Document the empirical UI language, i18n architecture, and user-addressing (salutation) baseline across apps/core-web and ui/, and enforce STOP-table reporting of copy inconsistencies instead of autonomous bulk unification. Load by default on all UI and copy tasks.
+---
+
+# Synapse UI Copy, Language & Addressing Baseline (`IST` State)
+
+## When to use
+
+Load by default across repository sessions and consult whenever writing, editing, or reviewing user-facing UI text, labels, placeholders, error messages, dialogs, or i18n dictionaries in `apps/core-web/` or `ui/`.
+
+## 1. Repository Files vs. End-User UI Copy
+
+- **Repository Governance & Engineering Artifacts (`100%` English):** All code identifiers, comments, commit messages, PR descriptions, `README.md`, `CHANGELOG.md`, `AGENTS.md`, `docs/*`, `architecture/*`, `memory/*`, `playbooks/*`, and `.agents/*` must be written in **100% clean-room English** (`"the project owner"`, zero personal names).
+- **Chat & Final Reports to the User (`100%` German):** All chat replies and mandatory final reports ([`docs/REPORT_TEMPLATE.md`](../../../docs/REPORT_TEMPLATE.md)) are written in **German**.
+- **End-User UI Copy:** Governed per UI surface by the empirical `IST` baseline documented in Section 2 below.
+
+## 2. Empirical `IST` State in Code (`apps/core-web` vs. `ui/`)
+
+| Property                                | `apps/core-web/` (Next.js 15 Control Center, `:3000`)                                                                                                                                                                                                                                                                                                                                                                                           | `ui/` (`P2b` Embedded Go-Core SPA, `127.0.0.1:8090`)                                                                                                                               |
+| :-------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **HTML `lang` Attribute**               | `<html lang="de">` (`src/app/layout.tsx`)                                                                                                                                                                                                                                                                                                                                                                                                       | `<html lang="en">` (`ui/index.html`)                                                                                                                                               |
+| **Supported UI Locales**                | Bilingual **German (`de`, default)** + **English (`en`)** via `I18nProvider` & `LanguageSwitcher` (`src/lib/i18n.tsx`, stored in `localStorage["synapse_ui_lang"]`)                                                                                                                                                                                                                                                                             | **English (`en`) only** (`0` German strings/umlauts, no locale switcher or i18n layer)                                                                                             |
+| **Translation Mechanism**               | **Hybrid:** `useI18n().t(de, en)` in `17` modules (`AuthGateOverlay.tsx`, `ControlCenterChrome`, canvas panels, `AccessRulesView.tsx`, `AuditLogView.tsx`, `ReverseProxyView.tsx`, `CommandPaletteModal.tsx`, `useControlCenterController.ts`) **plus** a client-side `TreeWalker` + `MutationObserver` dictionary/regex DOM text translator (`EXACT_DE_TO_EN`, `REGEX_REPLACEMENTS` in `src/lib/i18n.tsx`) covering hardcoded German JSX views | Direct inline English JSX literals in `ui/src/App.tsx`, `ui/src/components/AuthViews.tsx`, and `ui/src/components/DashboardViews.tsx`                                              |
+| **German Salutation / Form of Address** | **Informal `"du"` / `"dein"` + singular imperative** (`83` informal hits across UI & Copilot prompts; **`0`** formal `"Sie"` / `"Ihre"` / `"Ihnen"` hits). Examples: _"Gib das einmalige Setup-Token ... ein und lege dein Admin-Passwort fest"_, _"Melde dich mit deinem Admin- oder Operator-Passwort an"_, _"Steuere in verständlicher Sprache ... auf deinen Servern"_, _"Wonach suchst du?"_                                               | Not applicable (English-only)                                                                                                                                                      |
+| **English Tone**                        | Direct second-person (`"your"`) and concise action imperatives (_"Sign in with your admin or operator password"_, _"Unlock Control Center"_, _"Deploy Service"_)                                                                                                                                                                                                                                                                                | Direct second-person (`"your"`) and concise operational imperatives (_"Synapse Core — First-Start Setup"_, _"Enter the one-time token printed in the server log..."_, _"Sign In"_) |
+
+## 3. Known `IST` Copy & i18n Inconsistencies (Do Not Self-Unify)
+
+1. **Cross-Surface Locale Divergence (`apps/core-web` vs. `ui/`):** `apps/core-web` defaults to bilingual DE/EN (`lang="de"`, informal `"du"`), whereas `ui/` (`P2b` minimal embedded SPA) is 100% English-only (`lang="en"`).
+2. **Hybrid `t(de, en)` vs. DOM-Dictionary Translation in `apps/core-web`:** Views such as `PeersView.tsx`, `FirewallView.tsx`, `SettingsView.tsx`, `BrainVaultAndWorkspaceViews.tsx`, and `WebUiRbacAuthCard.tsx` render raw German JSX strings without `useI18n().t(de, en)`, relying on `EXACT_DE_TO_EN` / `REGEX_REPLACEMENTS` in `src/lib/i18n.tsx` when switched to `"en"`.
+3. **English Prop Defaults in `apps/core-web/src/ui/ConfirmDialog.tsx`:** `confirmLabel` (`"Confirm"`) and `cancelLabel` (`"Cancel"`) default to English unless callers pass `t("Bestätigen", "Confirm")` and `t("Abbrechen", "Cancel")`.
+
+## 4. Mandatory Authoring & `STOPP-Tabelle` Rule
+
+- **Match the Touched Surface:**
+  - When adding or editing UI copy in **`apps/core-web`**, prefer `useI18n().t(de, en)` with informal German `"du"` / `"dein"` (never mix `"Sie"` with `"du"`) and concise English (`"your"` / imperative), and pass localized labels explicitly to `src/ui` primitives (`ConfirmDialog`, `Button`).
+  - When adding or editing UI copy in **`ui/`**, write concise operational English matching `AuthViews.tsx` / `DashboardViews.tsx`.
+- **Never Self-Unify Across Surfaces:** Do **not** autonomously translate `ui/` to German, convert `apps/core-web` to English-only, rewrite legacy hardcoded JSX views en masse, or change `"du"` to `"Sie"`.
+- **Report Inconsistencies as a `STOPP-Tabelle`:** Whenever a task exposes or touches an unresolved language, i18n, or addressing inconsistency, leave untouched surfaces unmodified and record the finding as a structured table (`Bereich / Datei | IST-Zustand | Inkonsistenz | Entscheidung offen`) under **Section 4 (`STOPPs und Abweichungen`)** of the mandatory final report ([`docs/REPORT_TEMPLATE.md`](../../../docs/REPORT_TEMPLATE.md)) for the project owner's decision.

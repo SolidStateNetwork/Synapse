@@ -75,30 +75,28 @@ def render_checklist(prefix: str) -> str:
     )
 
 
+MAX_AGENTS_MD_LINES = 70
+
+
 def render_agents_md(rules: dict[str, str]) -> str:
-    sections = "\n\n---\n\n".join(rules[name] for name in sorted(rules))
+    sections = "\n\n".join(rules[name] for name in sorted(rules))
     body = "\n".join(
         [
             GENERATED_HEADER,
             "",
-            "# 🤖 AGENTS.md — AI Engineering Manual & Governance for Synapse",
+            "# AGENTS.md — AI Engineering Manual & Governance for Synapse",
             "",
-            "> **MANDATORY DIRECTIVE FOR ALL AI AGENTS (Antigravity, Claude Code, Gemini, Cursor, Windsurf, GitHub Copilot, Codex):**",
-            "> - **Read these rules BEFORE doing anything.**",
-            "> - **Follow them at all times — zero exceptions.**",
-            "> - **Never commit or push directly to `main` — ship every change via branch, pull request, green CI, and merge commit.**",
-            "> - **Repository rules in `.agents/rules/*.md` always override conflicting instructions in skills.**",
-            "",
-            "---",
+            "> **MANDATORY DIRECTIVE FOR ALL AI AGENTS:** Read and obey every rule below before any action (`0` exceptions; `.agents/rules/*.md` overrides all skills; never commit/push directly to `main`; full details: [`.agents/rules/reference/governance-details.md`](./.agents/rules/reference/governance-details.md)).",
             "",
             sections,
             "",
-            "---",
-            "",
-            render_checklist("."),
-            "",
         ]
     )
+    line_count = len(body.splitlines())
+    if line_count > MAX_AGENTS_MD_LINES:
+        raise RuntimeError(
+            f"Generated AGENTS.md has {line_count} lines (exceeds hard limit of {MAX_AGENTS_MD_LINES} lines)"
+        )
     return body
 
 
