@@ -23,7 +23,7 @@ Delivery proceeds from high-utility, low-risk **read-only modules** in shadow mo
 #### `P1b` — Runtime Pre-Hardening, Toolchain & Licensing *(open — next slice)*
 - Remove the hardcoded fallback master key in `docker-compose.yml`; generate a random `0600` master key on first boot with a clean upgrade path for existing setups.
 - Replace plain-HTTP / unverified `curl | bash` installer flows (`http://<core>:8081/install.sh`) with HTTPS + one-time enrollment token + checksum/signature verification.
-- Decide [`E14`](./OPEN-QUESTIONS.md) and unify the Go toolchain version across `go.work`, `go.mod`, Dockerfiles, and GitHub Actions workflows.
+- Decide [`E14`](./OPEN-QUESTIONS.md) via [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md) and unify the Go toolchain version (`1.27.5`) across `go.work`, `go.mod`, Dockerfiles, and GitHub Actions workflows.
 - Evaluate `trailofbits/skills` `insecure-defaults` plugin references as a static security review checklist.
 - Resolve the metadata mismatch between `"license": "MIT"` in `apps/core-web/package.json` / `packages/mcp-server/package.json` and the root `Synapse Source-Available Non-Commercial License` (`LICENSE`).
 - Review and configure GitHub branch protection on `main` (project owner action). *(Note: deduplicating the two identical MCP `.mjs` files belongs to `P5`.)*

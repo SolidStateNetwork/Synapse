@@ -8,7 +8,7 @@
 
 - **`ADR-001`–`ADR-006`:** See [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md) (Core/Muscle outbound mTLS 1.3 + Yamux separation, deterministic Self-Lockout Guard & 3 autonomy tiers, 100% WebUI/AI/MCP parity, automatic Pre-Flight Checkpoints, `< 500` Go / `< 600` TS / `>= 90%` Go coverage gates, and Public Clean-Room single-repo isolation).
 
-## 2. Rebuild ADRs (`ADR-007`–`ADR-018`)
+## 2. Rebuild ADRs (`ADR-007`–`ADR-019`)
 
 | ADR | Plan ID | Title | Status | Date |
 | :--- | :--- | :--- | :--- | :--- |
@@ -24,6 +24,7 @@
 | [`ADR-016`](./adr/ADR-016-stepwise-ts-to-go-migration-with-transitional-server.md) | `D9` | Stepwise TypeScript-to-Go Backend Migration with Transitional Server | Accepted | 2026-12-10 |
 | [`ADR-017`](./adr/ADR-017-built-in-https-acme-with-optional-reverse-proxy.md) | `D10` | Built-In HTTPS/ACME Allowed; Reverse Proxy Retained in Fleet | Accepted | 2026-12-10 |
 | [`ADR-018`](./adr/ADR-018-do-not-build-security-and-storage-cores.md) | `D11` | Confirm Class `(c)` `[DO NOT BUILD]` Infrastructure & Security Cores | Accepted | 2026-12-10 |
+| [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md) | `E14` | Unify Go Toolchain on Current Stable Release (`1.27.5`) | Accepted | 2026-12-10 |
 
 ## 3. How New ADRs Are Created
 

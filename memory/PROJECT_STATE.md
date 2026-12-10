@@ -22,7 +22,7 @@
 
 | Subsystem ID | Component | Monorepo Path | Primary Function | Port / Protocol | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`ARCH-LEXICON`** | **Architecture & AI Lexicon** | `architecture/`, `docs/`, `modules/`, `memory/`, `playbooks/`, `.agents/rules/`, `.agents/skills/`, `.agents/scripts/`, `skills-lock.json`, `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.github/copilot-instructions.md` | Full specifications (`00`–`04` + rebuild `docs/`), ADRs (`001`–`018`), Blackbox, Single-Repo governance, branch + PR + green CI workflow, pinned skills lock & Pre-Commit guardrails | Git / Markdown | 🟢 `PRODUCTION (v2.5.0)` |
+| **`ARCH-LEXICON`** | **Architecture & AI Lexicon** | `architecture/`, `docs/`, `modules/`, `memory/`, `playbooks/`, `.agents/rules/`, `.agents/skills/`, `.agents/scripts/`, `skills-lock.json`, `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.github/copilot-instructions.md` | Full specifications (`00`–`04` + rebuild `docs/`), ADRs (`001`–`019`), Blackbox, Single-Repo governance, branch + PR + green CI workflow, pinned skills lock & Pre-Commit guardrails | Git / Markdown | 🟢 `PRODUCTION (v2.5.0)` |
 | **`PROTO-WIRE`** | **Wire Framing & Protobuf** | `proto/tunnel.proto`, `proto/tunnel.pb.go` | Length-prefixed JSON wire framing (`MaxFrameSize = 32 MB`) for 5 Yamux stream types (`1..5` incl. `StreamTypeCertRenew` & `AnomalyAlert`) | Yamux Binary Frame | 🟢 `PRODUCTION (100.0% Cov)` |
 | **`CORE-GATEWAY`** | **mTLS 1.3 Hub, CRL & PKI Authority** | `apps/core-gateway/` | ECDSA P-256 Root CA, `CRL.json` revocation (`RevokeCertSerial`, `EvictNode`), auto-cert rotation, Yamux hub, `:8081/metrics` & reverse proxy | `8443/tcp` (mTLS 1.3)<br>`8081/tcp` (HTTP API) | 🟢 `PRODUCTION (v2.5.0)` |
 | **`AXON-AGENT`** | **Static Linux Muscle Agent** | `agents/axon/` | Outbound mTLS 1.3 client (`X25519`/`P-256` pinned + auto-rotation), procfs/socket `AnomalyAlerts`, PTY resource quota guard (`ulimit`), Ephemeral PTY GC & ancestor-symlink jail | Outbound `-> 8443/tcp` | 🟢 `PRODUCTION (v2.5.0)` |
@@ -48,7 +48,7 @@
 ## 4. Current Test & Verification Status
 
 - **Go Unit & Race Tests (`11` Packages):** All **11 packages** achieve **`>= 90.0%`** statement coverage (`proto` `100.0%`, `apps/core-gateway` `91.2%`, `internal/hub` `90.8%`, `internal/pki` `92.2%`, `internal/proxy` `95.9%`, `agents/axon/cmd/axon` `90.0%`, `internal/fs` `91.2%`, `internal/guard` `94.9%`, `internal/health` `91.1%`, `internal/pty` `90.2%`, `internal/tunnel` `90.2%`).
-- **GitHub Actions:** `ci.yml` (Go 1.24, Node.js 22, `>= 90%` Go coverage, ShellCheck on `scripts/`) runs on pushes to `main`, tags, and pull requests. `release.yml` builds multi-arch binaries and both GHCR images on pull requests without publishing; `v*.*.*` tags and `workflow_dispatch` publish with `GITHUB_TOKEN` (no extra repository secrets).
+- **GitHub Actions:** `ci.yml` (Go 1.27.5, Node.js 22, `>= 90%` Go coverage, ShellCheck on `scripts/`) runs on pushes to `main`, tags, and pull requests. `release.yml` builds multi-arch binaries and both GHCR images on pull requests without publishing; `v*.*.*` tags and `workflow_dispatch` publish with `GITHUB_TOKEN` (no extra repository secrets).
 - **TypeScript / Next.js 15 Test Suite (`7` Test Suites, `59/59` Tests Passing):**
   - `src/__tests__/synapse.test.ts` (Vault, Orchestrator, Cartridges, 4-Doc Lexicon, Clean-Room Guard)
   - `src/__tests__/fault-injection.test.ts` (Corrupted JSON self-healing, rate limiting, guardrail faults)
@@ -63,5 +63,5 @@
 ## 5. Rebuild Track (planned)
 
 - **Status:** `P0 foundation done in this PR` (together with `P1a` single-source agent rules, pinned skills lock, and CI drift guards; next slice: `P1b`).
-- **References:** [`docs/ROADMAP.md`](../docs/ROADMAP.md) (`P0`–`P10`), [`docs/DECISIONS.md`](../docs/DECISIONS.md) (`ADR-007`–`ADR-018`), and [`modules/README.md`](../modules/README.md) (15 planned `module.v1` modules).
+- **References:** [`docs/ROADMAP.md`](../docs/ROADMAP.md) (`P0`–`P10`), [`docs/DECISIONS.md`](../docs/DECISIONS.md) (`ADR-007`–`ADR-019`), and [`modules/README.md`](../modules/README.md) (15 planned `module.v1` modules).
 - **Runtime Invariant:** No functional change in `P0`; running system is still `v2.5.0`.

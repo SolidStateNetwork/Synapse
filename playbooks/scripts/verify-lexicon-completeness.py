@@ -64,6 +64,7 @@ REQUIRED_FILES = [
     "docs/TOOL-REPLACEMENT.md",
     "docs/DEPENDENCIES.md",
     "docs/RISKS.md",
+    "docs/adr/ADR-019-unify-go-toolchain-on-current-stable.md",
     "docs/contracts/module.v1.md",
     "modules/README.md",
     "playbooks/01-feature-and-milestone-sop.md",

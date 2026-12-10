@@ -1,3 +1,3 @@
 module github.com/SolidStateNetwork/Synapse/proto
 
-go 1.23.0
+go 1.27.5

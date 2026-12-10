@@ -1,18 +1,18 @@
 # Toolchain Matrix & Dependency Inventory
 
-> **Status:** Baseline recorded `2026-12-10` (`P0`). No runtime dependencies or toolchain versions are modified in `P0`.
+> **Status:** Updated `2026-12-10` (`P1b`, [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md)). Go toolchain unified on `1.27.5`; third-party module `require` blocks and npm dependencies remain unchanged.
 
-## 1. Current Toolchain Matrix (As of This Commit, Unchanged in `P0`)
+## 1. Current Toolchain Matrix
 
 | Location | Current Version | Notes |
 | :--- | :--- | :--- |
-| `go.work`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod` | `go 1.23.0` | All Go workspace modules remain compilable on Go `1.23` (`BB-021`). |
-| `.github/workflows/ci.yml`, `.github/workflows/release.yml` | Go `1.24` | CI and release workflows build and run `-race -cover` under Go `1.24`. |
-| `apps/core-gateway/Dockerfile`, `containers/core/Dockerfile`, `containers/muscle/Dockerfile` | `golang:1.23-alpine` (`alpine:3.20`) | Container Go builder stages align with `go.mod` (`1.23`). |
+| `go.work`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod` | `go 1.27.5` | Unified across workspace and all three Go modules (`ADR-019`; `go 1.23`/`1.24` builders superseded). |
+| `.github/workflows/ci.yml`, `.github/workflows/release.yml` | Go `1.27.5` | CI and release workflows build and run `-race -cover` under Go `1.27.5`. |
+| `apps/core-gateway/Dockerfile`, `containers/core/Dockerfile`, `containers/muscle/Dockerfile` | `golang:1.27.5-alpine` (`alpine:3.20`) | Container Go builder stages pin the exact patch tag matching `go.mod` (`1.27.5`). |
 | `.github/workflows/ci.yml`, `apps/core-web/Dockerfile`, `containers/core/Dockerfile` | Node.js `22` (`node:22-alpine`) | `package.json` `engines.node` declares `>=20.0.0`. |
 | `apps/core-web/package.json` | Next.js `^15.5.28`, React `^19.0.0`, TypeScript `^5.7.2` | Current standalone UI + API runtime prior to `P2`–`P7` migration. |
 
-> **Intentional Go `1.23` vs. `1.24` Split:** Per `BB-021`, keeping `go 1.23.0` in `go.mod` while running Go `1.24` in CI is currently intentional so `1.23` builders stay unbroken. Unifying all Go version declarations is tracked as [`OPEN E14`](./OPEN-QUESTIONS.md) in slice `P1b`.
+> **Unified Go `1.27.5` Toolchain (`ADR-019`):** All workspace modules, container builder stages, and GitHub Actions workflows pin the exact patch version `1.27.5` (replacing the former `1.23` vs. `1.24` split from `BB-021`). Bumping Go requires one atomic PR updating every row in this matrix and passing the `>= 90%` Go coverage gate and Docker builds in CI.
 
 ## 2. Target Host Baseline Requirements (`Z8`)
 

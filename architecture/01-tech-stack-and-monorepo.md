@@ -9,9 +9,9 @@ This document defines the mandatory directory structure, technology stack, and e
 | Layer | Technology | Rationale |
 | :--- | :--- | :--- |
 | **Core WebUI & AI Studio** | **Next.js 15 (App Router)**, **React 19**, **TypeScript 5.7 (Strict)**, **Tailwind CSS 3.4**, **Lucide Icons**, **Xterm.js** | Enables a reactive real-time cockpit (Topology Canvas, embedded terminal, SSE streaming) alongside server routes for the AI Orchestrator and `/api/mcp` endpoint in a single standalone bundle. |
-| **Core Gateway (`apps/core-gateway`)** | **Go 1.23**, `crypto/tls` (TLS 1.3), `crypto/ecdsa` (P-256), `hashicorp/yamux` | High-performance, memory-safe mTLS 1.3 hub, CSR token CA, CRL authority, reverse-proxy tunnel, and heartbeat hub with zero C dependencies (`CGO_ENABLED=0`). |
-| **Muscle Agent (`agents/axon`)** | **Go 1.23**, `creack/pty`, `hashicorp/yamux` | Compiles into a single static Linux binary (`amd64` / `arm64`) that runs out of the box on any Linux distribution (Systemd, OpenRC/Alpine, or containers). |
-| **Shared Tunnel Protocol (`proto`)** | **Go 1.23 (`tunnelv1`)** | Shared, strongly typed wire-frame definitions for heartbeats, PTY streams, filesystem operations, certificate rotation, firewall control, and reverse-proxy frames. |
+| **Core Gateway (`apps/core-gateway`)** | **Go 1.27.5**, `crypto/tls` (TLS 1.3), `crypto/ecdsa` (P-256), `hashicorp/yamux` | High-performance, memory-safe mTLS 1.3 hub, CSR token CA, CRL authority, reverse-proxy tunnel, and heartbeat hub with zero C dependencies (`CGO_ENABLED=0`). |
+| **Muscle Agent (`agents/axon`)** | **Go 1.27.5**, `creack/pty`, `hashicorp/yamux` | Compiles into a single static Linux binary (`amd64` / `arm64`) that runs out of the box on any Linux distribution (Systemd, OpenRC/Alpine, or containers). |
+| **Shared Tunnel Protocol (`proto`)** | **Go 1.27.5 (`tunnelv1`)** | Shared, strongly typed wire-frame definitions for heartbeats, PTY streams, filesystem operations, certificate rotation, firewall control, and reverse-proxy frames. |
 
 ---
 

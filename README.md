@@ -12,7 +12,7 @@
 [![M8ven Verified](https://m8ven.ai/badge/mcp/solidstatenetwork-synapse-rv3on4?variant=verified)](https://m8ven.ai/mcp/solidstatenetwork-synapse-rv3on4?s=readme)
 [![npm package](https://img.shields.io/npm/v/@solidstatenetwork/synapse?label=npm&color=f68330&labelColor=181a1d)](https://www.npmjs.com/package/@solidstatenetwork/synapse)
 [![MCP Server: 42 Tools](https://img.shields.io/badge/MCP_Server-42_Built--In_Tools-31c48d?labelColor=181a1d)](#)
-[![Stack: Go 1.23 + Next.js 15](https://img.shields.io/badge/Stack-Go_1.23_%2B_Next.js_15-3b82f6?labelColor=181a1d)](#)
+[![Stack: Go 1.27.5 + Next.js 15](https://img.shields.io/badge/Stack-Go_1.27.5_%2B_Next.js_15-3b82f6?labelColor=181a1d)](#)
 [![License: Source-Available (Non-Commercial)](https://img.shields.io/badge/License-Source--Available_(Non--Commercial)-f68330?labelColor=181a1d)](./LICENSE)
 
 ### **Synapse — Your AI-Managed Linux Server & DevOps Control Center**
@@ -153,7 +153,7 @@ npm --prefix apps/core-web run build
 
 - **Architecture & Engineering Specifications:** [`architecture/`](./architecture/)
   - [`00-product-vision.md`](./architecture/00-product-vision.md) – Core ("The Brain") & Muscle ("The Hands") separation & 3 Autonomy Tiers
-  - [`01-tech-stack-and-monorepo.md`](./architecture/01-tech-stack-and-monorepo.md) – Go 1.23 workspace, Next.js 15 Studio & `< 500` Go / `< 600` TS modularization gates
+  - [`01-tech-stack-and-monorepo.md`](./architecture/01-tech-stack-and-monorepo.md) – Go 1.27.5 workspace, Next.js 15 Studio & `< 500` Go / `< 600` TS modularization gates
   - [`02-mtls-tunnel-and-axon-agent.md`](./architecture/02-mtls-tunnel-and-axon-agent.md) – ECDSA P-256 PKI, Yamux multiplexing, Ephemeral PTY GC & Self-Lockout Guard
   - [`03-ai-orchestrator-and-mcp-server.md`](./architecture/03-ai-orchestrator-and-mcp-server.md) – 42 AI/MCP tools, Prompt Caching & Streamable HTTP JSON-RPC 2.0 MCP Server
   - [`04-resilience-security-and-ota.md`](./architecture/04-resilience-security-and-ota.md) – `AES-256-GCM` Secret Vault, Pre-Flight Time-Machine Checkpoints, Self-Healing & OTA

@@ -111,11 +111,11 @@
 
 ## 🚧 Phase 9 (planned): Synapse Rebuild (`P0`–`P10`)
 
-> **Full Specification:** See [`docs/ROADMAP.md`](../docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), and [`docs/DECISIONS.md`](../docs/DECISIONS.md) (`ADR-007`–`ADR-018`).
+> **Full Specification:** See [`docs/ROADMAP.md`](../docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), and [`docs/DECISIONS.md`](../docs/DECISIONS.md) (`ADR-007`–`ADR-019`).
 
 - [x] **P0:** Decisions, `ADR-007`–`ADR-018`, sanitized English plan documentation (`docs/`), draft `module.v1` contract, and 15-module skeleton (`modules/`) *(completed in the `P0` foundation PR)*.
 - [x] **P1a:** Single-source agent rules (`.agents/rules/`) + deterministic generator (`render-agent-files.py`), branch + PR + green CI workflow, pinned skills (`skills-lock.json` + `verify-skills-lock.py`), 90% coverage doc alignment, and CI drift guards *(completed in the `P0` foundation PR)*.
-- [ ] **P1b:** Remove default master key fallback, replace plain-HTTP installer with HTTPS + one-time token + signature/checksum verification, unify Go toolchain (`E14`), evaluate `insecure-defaults` checklist, clarify npm vs. repository license metadata, and review branch protection.
+- [ ] **P1b:** Remove default master key fallback, replace plain-HTTP installer with HTTPS + one-time token + signature/checksum verification, unify Go toolchain (`E14` → Go `1.27.5`, `ADR-019`), evaluate `insecure-defaults` checklist, clarify npm vs. repository license metadata, and review branch protection.
 - [ ] **P2:** Single-binary foundation (`Z8` `< 5 min` fresh-VM install, `Store` with SQLite/PostgreSQL + dual migrations, event bus + outbox, job queue, `module.v1` supervisor, Go auth/audit/Vault, built-in HTTPS/ACME, embedded SPA spike `E2`, signed `.deb`/`.rpm`, A/B self-update) & TS-to-Go Stage 1.
 - [ ] **P3:** First read-only modules in shadow mode (`widgets`, `status`, `health` + `axon` v3 safe update) + Replacement Gate & TS-to-Go Stage 2.
 - [ ] **P4:** Live `logs` and `alerts` engine (rules, built-in SMTP, `ntfy`/webhook, morning briefing) + Replacement Gate & TS-to-Go Stage 3.
