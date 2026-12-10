@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "description": "Pinned agent skills lock file for .agents/skills/* (computedHash = SHA-256 over sorted <rel_posix_path>\\n<file_sha256_hex>\\n manifest; see .agents/skills/README.md).",
+  "skills": [
+    {
+      "name": "axon-safe-update",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/axon-safe-update",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:f0f5329075672bb624f321ef8c5f68b4377d9c633a9950a2f12bb6be2025fe74"
+    },
+    {
+      "name": "blackbox-entry",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/blackbox-entry",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:ee5fab70b0f756e9d8d14e32d6a5bf6cd0f12aa7866f4eab774be212f8343756"
+    },
+    {
+      "name": "codeql",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "skillPath": "plugins/static-analysis/skills/codeql",
+      "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:17b59677259d53912d523def703f9f1ba47926437d714c4c1b7a16c21319c603"
+    },
+    {
+      "name": "composition-patterns",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "ref": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/composition-patterns",
+      "license": "MIT (frontmatter & upstream README)",
+      "computedHash": "sha256:b87f4ba02c128076935fce31ce18344d472df280a0bd3f523b0359c1b76b782e"
+    },
+    {
+      "name": "finishing-a-development-branch",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/finishing-a-development-branch",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:a30650c964f567132f2d8eb219b933919fe2896812ecad044bf5f658f1d3bf7d"
+    },
+    {
+      "name": "gh-cli",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "skillPath": "plugins/gh-cli/skills/gh-cli",
+      "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:9af6d0d06653a24febf0e9a801371b830e03c4c8ec2abb7f1e2c72558ae0885b"
+    },
+    {
+      "name": "mcp-builder",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "skillPath": "skills/mcp-builder",
+      "license": "Apache-2.0 (see bundled LICENSE.txt)",
+      "computedHash": "sha256:e117e26c927d98c78262fa4bf03445ed0fbfaccf085c0c94bbf5ef38161ed35e"
+    },
+    {
+      "name": "panic-runbook",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/panic-runbook",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:d321b142245337425a3d0396ce0f995637ad1beadd5fb0c5fa35212a295130fe"
+    },
+    {
+      "name": "property-based-testing",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "skillPath": "plugins/property-based-testing/skills/property-based-testing",
+      "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:6cf331130875e50d302c8e2e5d161e9da3d533355b811084bedd3fe71009ed16"
+    },
+    {
+      "name": "react-best-practices",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "ref": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/react-best-practices",
+      "license": "MIT (frontmatter & upstream README)",
+      "computedHash": "sha256:f2f84bebf241f5ef0409136d45aff16f47b376c8f12160f27edca0352428d8e8"
+    },
+    {
+      "name": "requesting-code-review",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/requesting-code-review",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:789fed224a0c171b8006648accae245cdcfc2785a9247ed4447a84979577a3af"
+    },
+    {
+      "name": "sarif-parsing",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "skillPath": "plugins/static-analysis/skills/sarif-parsing",
+      "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:dbcdd6b16c25ddc49ae6ebc94ba9c30ceb34a664cd3780f41a49bb3c69f4a1e0"
+    },
+    {
+      "name": "semgrep",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "skillPath": "plugins/static-analysis/skills/semgrep",
+      "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:dcd368eff432722638e5de1ccdde1649497dda0044b8a63c6269c4f9bac7bb57"
+    },
+    {
+      "name": "skill-creator",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "skillPath": "skills/skill-creator",
+      "license": "Apache-2.0 (see bundled LICENSE.txt)",
+      "computedHash": "sha256:7229ce7e148beb217a54910020a64af990f0612522fd3da2bb9ba8cafe927ea1"
+    },
+    {
+      "name": "supply-chain-risk-auditor",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "ref": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "skillPath": "plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor",
+      "license": "CC-BY-SA-4.0 (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:49879f2edd4a4ab3bbde4923b14dc9f43ea8e0e2ef355257cfaba19a2e3b7fb0"
+    },
+    {
+      "name": "synapse-module-contract",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/synapse-module-contract",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:f18c4a4ac7311db9dd42283f73afb9c8ab58a099c17722b4d1f81eedc6b115b3"
+    },
+    {
+      "name": "synapse-release",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/synapse-release",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:75231d8eceaa5791fb7fb9feb450da04820c697e29d55f10957aef37d466a3dc"
+    },
+    {
+      "name": "test-driven-development",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/test-driven-development",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:44e2fdf852bf8e9f4b6581ef54793bfe658efaf21db0ee0bd1688fd5426162d3"
+    },
+    {
+      "name": "web-design-guidelines",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "ref": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/web-design-guidelines",
+      "license": "MIT (upstream README)",
+      "computedHash": "sha256:ea97d3e634a04a6dec778fa7e7e5f284d51d3386a0908dbea34f3804bbac8058"
+    },
+    {
+      "name": "webapp-testing",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "ref": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "skillPath": "skills/webapp-testing",
+      "license": "Apache-2.0 (see bundled LICENSE.txt)",
+      "computedHash": "sha256:415baa08c101f4855f5bb63576d018c6329b335b0f44bc7f0b56f67bf2eb4d28"
+    },
+    {
+      "name": "writing-plans",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/writing-plans",
+      "license": "MIT (see THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:204cf6d5f2b361ca6d28bd2bdf22926554678fc37334170ad1ff86842cd6170b"
+    }
+  ]
+}
