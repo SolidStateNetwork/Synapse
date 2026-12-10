@@ -124,7 +124,8 @@ jobs:
       - name: Require the docker-container builder
         run: |
           set -euo pipefail
-          driver="$(docker buildx inspect synapse-release --format '{{.Driver}}')"
+          # Hosted runners ship Buildx without `inspect --format`.
+          driver="$(docker buildx inspect synapse-release | awk -F: '/^Driver:/ { gsub(/^[ \t]+/, "", $2); print $2; exit }')"
           echo "Buildx driver: ${driver}"
           if [ "${driver}" != "docker-container" ]; then
             echo "::error::Attestations require the docker-container driver (got ${driver})."
