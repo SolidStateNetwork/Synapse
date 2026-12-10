@@ -58,6 +58,7 @@ git push origin vX.Y.Z
 bash containers/manage.sh restart
 
 # 4. Verify GitHub Actions CI & Release workflows complete with 0 errors
-#    Pull requests run release.yml in build-only mode (no GHCR push, no GitHub Release).
-#    Publishing happens on the `vX.Y.Z` tag push, or via workflow_dispatch with a semver tag.
+#    Pull requests run the same docker-container builder, provenance, and SBOM as a publish,
+#    then export OCI archives instead of pushing to GHCR. The workflow does not create git tags.
+#    Publishing happens when an existing `vX.Y.Z` tag is pushed, or via workflow_dispatch of that tag.
 ```

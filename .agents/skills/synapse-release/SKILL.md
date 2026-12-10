@@ -26,7 +26,7 @@ Activate this skill when auditing release readiness, synchronizing semantic vers
    - `SECURITY.md` (supported branch `X.Y.x`) and `CHANGELOG.md` (`## [vX.Y.Z]`)
    - Build ldflags in `.github/workflows/ci.yml`, `containers/core/Dockerfile`, and `containers/muscle/Dockerfile`.
 3. **Check MCP Entrypoint Parity:** Ensure `cmp apps/core-web/mcp-stdio.mjs packages/mcp-server/index.mjs` exits `0` (until `P5` consolidates MCP in Go).
-4. **Verify PR Dry-Run Pipeline:** Open a PR against `main`; `release.yml` runs on pull requests with `PUBLISH=false`, building `axon` (`linux`/`darwin` `amd64`+`arm64`), `core-gateway` (`linux` `amd64`+`arm64`), `SHA256SUMS.txt`, and both GHCR images (`ghcr.io/solidstatenetwork/synapse-core-gateway`, `ghcr.io/solidstatenetwork/synapse-core-web`) without publishing.
+4. **Verify PR Dry-Run Pipeline:** Open a PR against `main`; `release.yml` runs on pull requests with `PUBLISH=false`, building `axon` (`linux`/`darwin` `amd64`+`arm64`), `core-gateway` (`linux` `amd64`+`arm64`), and `SHA256SUMS.txt`. Both images are built with the `docker-container` Buildx driver, provenance, and an SBOM, exported as OCI archives, and checked by `playbooks/scripts/verify-oci-attestations.py`. The pull request does not push to GHCR and does not create a GitHub Release or git tag.
 5. **Future Single-Binary Packaging (`TODO(P2)`):** Add `.deb`/`.rpm` packaging (`nfpm`), cryptographic signing (`cosign` or `minisign`, `E17`), and the `< 5 min` fresh-VM CI acceptance test in `P2`.
 
 ## Guardrails

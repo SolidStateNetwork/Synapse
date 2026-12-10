@@ -37,6 +37,44 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-027] 2026-12-10 14:10 (CET) – [ARCH-LEXICON / v2.5.0] Read nested OCI indexes for image attestations
+- **Actor:** Cursor Grok 4.7
+- **Type:** `RELEASE`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Run `48551830106` built both images with the `docker-container` builder, provenance, and SBOM, then failed the OCI check. Buildx stores the attestation manifest inside a nested image index; `index.json` itself only points at that index.
+- **Completed Steps:**
+  1. `playbooks/scripts/verify-oci-attestations.py` now follows nested OCI indexes and reads in-toto layers from attestation manifests.
+- **Verification:** Local fixtures cover a flat attestation index, a nested index, a missing SBOM, and a missing attestation. The pull-request `release.yml` run on this commit is the image-level check.
+
+### [BB-026] 2026-12-10 14:05 (CET) – [ARCH-LEXICON / v2.5.0] Drop the separate Buildx driver check
+- **Actor:** Cursor Grok 4.7
+- **Type:** `RELEASE`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Run `48551157622` still failed in `Require the docker-container builder` (exit 255) after `[BB-025]`. `docker buildx inspect` printed `Driver: docker-container` during builder boot, then the follow-up pipeline exited with no stdout. `awk` exits at the first `Driver:` line, `docker` receives SIGPIPE, and `pipefail` fails the step. The check never reached the image build.
+- **Completed Steps:**
+  1. Removed the separate driver-check step from `.github/workflows/release.yml`. `docker/setup-buildx-action@v4` already creates and bootstraps the `docker-container` builder `synapse-release`, and `playbooks/scripts/verify-oci-attestations.py` still requires provenance and an SBOM in the pull-request OCI exports.
+- **Verification:** The removed step is what failed run `48551157622`. Attestation output is checked by the pull-request OCI verifier in `release.yml` on this commit.
+
+### [BB-025] 2026-12-10 14:00 (CET) – [ARCH-LEXICON / v2.5.0] Read the Buildx driver without `inspect --format`
+- **Actor:** Cursor Grok 4.7
+- **Type:** `RELEASE`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Pull request CI for `[BB-024]` created the `docker-container` builder, then failed in the following step because hosted-runner Buildx `v0.39.1` rejects `docker buildx inspect --format` (exit 125). The image build never started.
+- **Completed Steps:**
+  1. The driver check in `.github/workflows/release.yml` now parses the plain `Driver:` line from `docker buildx inspect synapse-release`.
+- **Verification:** The previous run already printed `Driver: docker-container` from `inspect --bootstrap`. The corrected check is exercised by the pull-request run of `release.yml`.
+
+### [BB-024] 2026-12-10 14:10 (CET) – [ARCH-LEXICON / v2.5.0] Release images use a Buildx driver that can store attestations
+- **Actor:** Cursor Grok 4.7
+- **Type:** `RELEASE`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** The first `v2.5.0` publish (`release.yml` on tag `v2.5.0`) failed in `Build & Push synapse-core-gateway Docker Image` because provenance and SBOM were requested from the default `docker` driver, which cannot store attestations. Pull requests had set `provenance` and `sbom` to false, so that path never ran. Login to GHCR succeeded and no image or GitHub Release was published.
+- **Completed Steps:**
+  1. Added `docker/setup-buildx-action@v4` with an explicit `docker-container` builder (`synapse-release`) and a step that fails unless `docker buildx inspect` reports that driver.
+  2. Built both images on every run with `provenance: true`, `sbom: true`, and `load: false`. Pull requests export `type=oci` archives, and `playbooks/scripts/verify-oci-attestations.py` requires an attestation manifest plus SLSA provenance and an SBOM. A publish sets `push: true` and leaves `outputs` empty so Buildx uses the registry exporter with those same attestations.
+  3. Checked `SHA256SUMS.txt` with `sha256sum -c` during the binary step. `gh release create` now passes `--verify-tag` and `--target` so a missing tag aborts instead of creating a tag on the default branch.
+- **Verification:** Fixture OCI archives for the attestation checker (pass and fail). Lexicon verifier, agent-file render check, and skills lock. Image builds run in pull-request CI because this environment has no Docker daemon.
+
 ### [BB-023] 2026-12-10 13:18 (CET) – [BRAIN-VAULT / CORE-GATEWAY / CONTAINER-LAB / ARCH-LEXICON / v2.5.0] P1b Runtime Pre-Hardening, Unified Go 1.27.5 Toolchain (ADR-019) & npm License Alignment
 - **Actor:** Antigravity (Gemini)
 - **Type:** `SECURITY`

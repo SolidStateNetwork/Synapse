@@ -148,7 +148,7 @@
       "sourceType": "local",
       "skillPath": ".agents/skills/synapse-release",
       "license": "Repository License (see LICENSE)",
-      "computedHash": "sha256:75231d8eceaa5791fb7fb9feb450da04820c697e29d55f10957aef37d466a3dc"
+      "computedHash": "sha256:72a105b09497aae27302bead585cb690d087f589d7953e8e6b30b693b8e223e4"
     },
     {
       "name": "test-driven-development",
