@@ -28,7 +28,7 @@ export function useCanvasOpsController({
 }: UseCanvasOpsControllerParams) {
   const defaultNodeId = primaryNode || "local-node";
 
-  const [authEnabled, setAuthEnabled] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(true);
   const [authLocked, setAuthLocked] = useState(false);
   const [authRole, setAuthRole] = useState<"admin" | "operator">("admin");
   const [showAuthConfig, setShowAuthConfig] = useState(false);
@@ -425,33 +425,38 @@ export function useCanvasOpsController({
     }
   };
 
-  const handleConfigureAuth = async (enableProtection: boolean) => {
+  const handleConfigureAuth = async (_enableProtection = true) => {
     setAuthNotice(null);
+    if (!adminPwdInput.trim() || adminPwdInput.trim().length < 8) {
+      setAuthNotice(
+        t(
+          "Admin-Passwort muss mindestens 8 Zeichen lang sein",
+          "Admin password must be at least 8 characters"
+        )
+      );
+      return;
+    }
     try {
       const res = await safeFetchJson("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "configure",
-          enabled: enableProtection,
-          admin_password: adminPwdInput || "synapse-admin",
+          enabled: true,
+          admin_password: adminPwdInput.trim(),
           operator_password: operatorPwdInput,
           totp_pin: totpPinInput,
         }),
       });
       const data = await res.json();
       if (data.ok) {
-        setAuthEnabled(Boolean(data.enabled));
+        setAuthEnabled(true);
+        setAdminPwdInput("");
         setAuthNotice(
-          data.enabled
-            ? t(
-                "🔒 WebUI Passwort-Schutz aktiviert",
-                "🔒 WebUI Password Protection enabled"
-              )
-            : t(
-                "🔓 WebUI Passwort-Schutz deaktiviert",
-                "🔓 WebUI Password Protection disabled"
-              )
+          t(
+            "🔒 WebUI Passwort-Schutz aktualisiert",
+            "🔒 WebUI Password Protection updated"
+          )
         );
       } else {
         setAuthNotice(data.error || "Auth error");

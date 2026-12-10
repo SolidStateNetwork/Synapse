@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { loadCheckpoints, recordCheckpoint, saveCheckpoints } from "../checkpoints";
 import { resolveActiveProjectId, resolveProjectDbPath, resolveTargetNodeId } from "../runtimeResolver";
-import { safeFetchJson } from "../safeFetch";
+import { gatewayFetchJson } from "../gatewayClient";
 import {
   appendAuditLog,
   atomicWriteJsonSync,
@@ -66,7 +66,7 @@ export async function dispatchDisasterRecoveryTool(
 
     if (action === "create") {
       let rawB64 = "EMPTY_DB";
-      const ptyRes = await safeFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -150,7 +150,7 @@ export async function dispatchDisasterRecoveryTool(
       const targetDbPath = decrypted.db_path || dbPath;
       let restoreOutput = "RESTORE_SKIPPED";
       if (dbB64 && dbB64 !== "EMPTY_DB") {
-        const ptyRes = await safeFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
+        const ptyRes = await gatewayFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -222,7 +222,7 @@ export async function dispatchDisasterRecoveryTool(
       if (!target) {
         return { tool_name: toolName, status: "error", output: { ok: false, error: `Checkpoint ${checkpointId} not found` } };
       }
-      const ptyRes = await safeFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

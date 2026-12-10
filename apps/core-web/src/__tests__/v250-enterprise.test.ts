@@ -4,8 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
+import { NextRequest } from "next/server";
+import { POST as postAuth } from "../app/api/auth/route";
 import { GET as getMetrics } from "../app/api/metrics/route";
 import { GET as getWebhookInfo, POST as postWebhook } from "../app/api/playbooks/webhook/route";
+import { ensureFirstStartSetupToken } from "../lib/auth";
 import { getRegisteredMcpToolDefinitions } from "../lib/mcp/registeredTools";
 import { interceptAndExecuteTool } from "../lib/orchestrator";
 import { appendAuditLog, ensureProjectVault } from "../lib/vault";
@@ -30,7 +33,7 @@ describe("Synapse v2.5.0 — Phase 8 Enterprise CRL, Signed Topology Bundles, DA
 
   before(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "synapse-v250-test-"));
-    process.env.SYNAPSE_VAULT_DIR = tmpDir;
+    process.env.SYNAPSE_VAULT_DIR = path.join(tmpDir, "projects");
     process.env.SYNAPSE_MASTER_KEY = "v250-enterprise-master-secret-key-unit-test";
     ensureProjectVault(projId);
   });
@@ -185,7 +188,30 @@ describe("Synapse v2.5.0 — Phase 8 Enterprise CRL, Signed Topology Bundles, DA
   it("53. M8.3: POST /api/playbooks/webhook validates HMAC-SHA256 X-Synapse-Signature + 300s timestamp window and triggers DAG", async () => {
     process.env.SYNAPSE_WEBHOOK_SECRET = "whsec_v250_test_secret";
 
-    const getRes = await getWebhookInfo();
+    const unauthGetRes = await getWebhookInfo(new Request("http://localhost:3000/api/playbooks/webhook"));
+    assert.equal(unauthGetRes.status, 401);
+
+    const setupTok = ensureFirstStartSetupToken();
+    const setupRes = await postAuth(
+      new NextRequest("http://localhost:3000/api/auth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "setup",
+          setup_token: setupTok || "",
+          admin_password: "EnterpriseAdminPassword!2026",
+        }),
+      })
+    );
+    assert.equal(setupRes.status, 200);
+    const setupJson = (await setupRes.json()) as { ok: boolean; session: { token: string } };
+    assert.equal(setupJson.ok, true);
+
+    const getRes = await getWebhookInfo(
+      new Request("http://localhost:3000/api/playbooks/webhook", {
+        headers: { "x-synapse-session": setupJson.session.token },
+      })
+    );
     assert.equal(getRes.status, 200);
 
     const payloadObj = {
@@ -229,7 +255,7 @@ describe("Synapse v2.5.0 — Phase 8 Enterprise CRL, Signed Topology Bundles, DA
     assert.ok(policyCfg.rules.length >= 3);
 
     // Append a custom path_prefixes deny rule AFTER default-zero-trust-allow to verify deny precedence
-    const policyPath = path.join(tmpDir, projId, ".synapse", "policies.json");
+    const policyPath = path.join(process.env.SYNAPSE_VAULT_DIR!, projId, ".synapse", "policies.json");
     policyCfg.rules.push({
       id: "deny-shadow-access",
       description: "Prohibit reading or modifying /etc/shadow",
@@ -313,6 +339,10 @@ describe("Synapse v2.5.0 — Phase 8 Enterprise CRL, Signed Topology Bundles, DA
   });
 
   it("56. M8.5: GET /api/metrics exports OpenMetrics/Prometheus text and JSON summary with Bearer token protection", async () => {
+    delete process.env.SYNAPSE_METRICS_TOKEN;
+    const disabledRes = await getMetrics(new Request("http://localhost:3000/api/metrics"));
+    assert.equal(disabledRes.status, 404);
+
     process.env.SYNAPSE_METRICS_TOKEN = "prom_secret_v250_token";
 
     const unauthRes = await getMetrics(new Request("http://localhost:3000/api/metrics"));
@@ -336,11 +366,11 @@ describe("Synapse v2.5.0 — Phase 8 Enterprise CRL, Signed Topology Bundles, DA
     assert.equal(jsonRes.status, 200);
     const jsonBody = (await jsonRes.json()) as { ok: boolean; version: string; audit_chain_valid: boolean };
     assert.equal(jsonBody.ok, true);
-    assert.equal(jsonBody.version, "v2.5.0");
+    assert.equal(jsonBody.version, "v2.5.1");
     assert.equal(jsonBody.audit_chain_valid, true);
 
     assert.ok(buildCorePrometheusMetrics(projId).includes("synapse_core_info"));
-    assert.equal(buildCoreMetricsSummary(projId).version, "v2.5.0");
+    assert.equal(buildCoreMetricsSummary(projId).version, "v2.5.1");
   });
 
   it("57. M8.1: core_manage_cluster_nodes supports revoke_node and marks revoked node offline in project state", async () => {

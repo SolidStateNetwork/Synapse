@@ -1,6 +1,6 @@
-## 6. Architecture Compliance (`v2.5.0` Runtime & Planned Rebuild)
+## 6. Architecture Compliance (`v2.5.1` Runtime & Planned Rebuild)
 
-- **Running `v2.5.0` System (`architecture/`):** Modifications to active `apps/`, `agents/`, or `proto/` code must adhere to:
+- **Running `v2.5.1` System (`architecture/`):** Modifications to active `apps/`, `agents/`, or `proto/` code must adhere to:
   - [`architecture/00-product-vision.md`](./architecture/00-product-vision.md) — Core ("The Brain") & Muscle ("The Hands") separation and the 3 Autonomy Tiers (`TIER_1`–`TIER_3`).
   - [`architecture/01-tech-stack-and-monorepo.md`](./architecture/01-tech-stack-and-monorepo.md) — Go workspace, Next.js 15 / React 19 / TypeScript stack, and modularization/coverage gates.
   - [`architecture/02-mtls-tunnel-and-axon-agent.md`](./architecture/02-mtls-tunnel-and-axon-agent.md) — ECDSA P-256 mTLS 1.3 PKI, CRL revocation, Yamux multiplexing, Ephemeral PTY GC, and Self-Lockout Guard.

@@ -15,6 +15,17 @@ http_get() {
   fi
 }
 
+generate_random_hex() {
+  local secret=""
+  if command -v openssl >/dev/null 2>&1; then
+    secret="$(openssl rand -hex 32 2>/dev/null || true)"
+  fi
+  if [ "${#secret}" -lt 32 ] && [ -r /dev/urandom ] && command -v od >/dev/null 2>&1; then
+    secret="$(head -c 36 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  fi
+  printf '%s' "$secret"
+}
+
 if ! command -v docker >/dev/null 2>&1; then
   echo "[synapse] Docker not found — attempting distribution package installation..."
   if command -v apt-get >/dev/null 2>&1; then
@@ -41,28 +52,24 @@ mkdir -p "$DEPLOY_DIR"
 cd "$DEPLOY_DIR"
 
 if [ ! -f .env ]; then
-  MASTER_KEY=""
-  if command -v openssl >/dev/null 2>&1; then
-    MASTER_KEY="$(openssl rand -hex 32 2>/dev/null || true)"
-  fi
-  if [ "${#MASTER_KEY}" -lt 32 ] && [ -r /dev/urandom ] && command -v od >/dev/null 2>&1; then
-    MASTER_KEY="$(head -c 36 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  fi
-  if [ "${#MASTER_KEY}" -lt 32 ]; then
-    echo "[error] Unable to generate a cryptographically random master key (requires openssl or /dev/urandom with od)." >&2
+  MASTER_KEY="$(generate_random_hex)"
+  INTERNAL_TOKEN="$(generate_random_hex)"
+  if [ "${#MASTER_KEY}" -lt 32 ] || [ "${#INTERNAL_TOKEN}" -lt 32 ]; then
+    echo "[error] Unable to generate cryptographically random secrets (requires openssl or /dev/urandom with od)." >&2
     exit 1
   fi
   (
     umask 077
     cat >.env <<EOF
 SYNAPSE_MASTER_KEY=${MASTER_KEY}
+SYNAPSE_INTERNAL_TOKEN=${INTERNAL_TOKEN}
 SYNAPSE_DEBUG=${SYNAPSE_DEBUG:-0}
 OPENAI_API_KEY=${OPENAI_API_KEY:-}
 ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
 EOF
   )
   chmod 600 .env
-  echo "[synapse] Generated 0600 AES-256-GCM Vault configuration in $DEPLOY_DIR/.env"
+  echo "[synapse] Generated 0600 AES-256-GCM Vault & Internal Control configuration in $DEPLOY_DIR/.env"
 else
   chmod 600 .env 2>/dev/null || true
 fi
@@ -78,10 +85,14 @@ services:
     environment:
       - SYNAPSE_DATA_DIR=/var/lib/synapse
       - SYNAPSE_TUNNEL_PORT=8443
-      - SYNAPSE_GATEWAY_HTTP_ADDR=:8081
+      - SYNAPSE_ENROLL_HTTP_ADDR=:8081
+      - SYNAPSE_GATEWAY_HTTP_ADDR=0.0.0.0:8082
     ports:
       - "8081:8081"
       - "8443:8443"
+    networks:
+      - synapse_edge
+      - synapse_internal
     volumes:
       - synapse_vault:/var/lib/synapse
     healthcheck:
@@ -101,14 +112,28 @@ services:
       - .env
     environment:
       - NODE_ENV=production
-      - CORE_GATEWAY_INTERNAL_URL=http://core-gateway:8081
-      - CORE_GATEWAY_URL=http://core-gateway:8081
+      - CORE_GATEWAY_INTERNAL_URL=http://core-gateway:8082
+      - CORE_GATEWAY_URL=http://core-gateway:8082
+      - SYNAPSE_DATA_DIR=/var/lib/synapse
       - SYNAPSE_VAULT_DIR=/var/lib/synapse/projects
       - SYNAPSE_CARTRIDGES_DIR=/app/cartridges
     ports:
       - "3000:3000"
+    networks:
+      - synapse_edge
+      - synapse_internal
     volumes:
       - synapse_vault:/var/lib/synapse
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+networks:
+  synapse_edge:
+  synapse_internal:
+    internal: true
 
 volumes:
   synapse_vault:
@@ -132,9 +157,9 @@ else
   docker compose up --build -d 2>/dev/null || docker-compose up --build -d
 fi
 
-echo "[synapse] Waiting for Core Gateway (:8081) and mTLS Hub (:8443) to become ready..."
+echo "[synapse] Waiting for Core Enrollment Server (:8081) and WebUI (:3000) to become ready..."
 for _ in $(seq 1 30); do
-  if http_get http://127.0.0.1:8081/healthz >/dev/null 2>&1; then
+  if http_get http://127.0.0.1:8081/healthz >/dev/null 2>&1 && http_get http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
     break
   fi
   sleep 1
@@ -145,11 +170,7 @@ if [ -z "$PUBLIC_IP" ]; then
   PUBLIC_IP="127.0.0.1"
 fi
 
-DEFAULT_PROJ="${SYNAPSE_DEFAULT_PROJECT:-default-project}"
-TOKEN_JSON="$(curl -fsSL -X POST http://127.0.0.1:8081/api/v1/tokens -H 'Content-Type: application/json' -d "{\"project_id\":\"${DEFAULT_PROJ}\",\"tier\":\"TIER_2_WORKSPACE_JAIL\",\"ttl_minutes\":60}" 2>/dev/null || true)"
-JOIN_TOKEN="$(printf '%s' "$TOKEN_JSON" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
-
-PUBLIC_URL="${SYNAPSE_PUBLIC_URL:-}"
+PUBLIC_URL="${SYNAPSE_PUBLIC_URL:-https://<your-core-domain>}"
 PUBLIC_URL="${PUBLIC_URL%/}"
 
 echo ""
@@ -157,26 +178,16 @@ echo "=================================================================="
 echo "  ✔ Synapse Core is ONLINE!"
 echo "=================================================================="
 echo "  • Control Center UI (local): http://127.0.0.1:3000 (expose behind an HTTPS reverse proxy)"
-echo "  • Core Gateway API  (local): http://127.0.0.1:8081 (expose behind an HTTPS reverse proxy)"
+echo "  • Public Enrollment (:8081): http://127.0.0.1:8081 (/install.sh, /dl/*, /api/v1/bootstrap/csr only)"
 echo "  • mTLS Yamux Tunnel:         ${PUBLIC_IP}:8443"
 echo ""
-if [ -n "$JOIN_TOKEN" ]; then
-  case "$PUBLIC_URL" in
-    https://?*)
-      echo "  ► Connect a Remote Muscle Node over HTTPS (${PUBLIC_URL}):"
-      echo "    curl -fsSL ${PUBLIC_URL}/install.sh -o install-axon.sh"
-      echo "    sudo SYNAPSE_JOIN_TOKEN=${JOIN_TOKEN} sh install-axon.sh --core ${PUBLIC_URL} --tier TIER_2_WORKSPACE_JAIL"
-      ;;
-    *)
-      echo "  ► Remote Muscle Nodes require HTTPS in front of Core Gateway (:8081)."
-      echo "    Set SYNAPSE_PUBLIC_URL=https://<your-core-domain> behind your TLS reverse proxy and run:"
-      echo "    curl -fsSL https://<your-core-domain>/install.sh -o install-axon.sh"
-      echo "    sudo SYNAPSE_JOIN_TOKEN=${JOIN_TOKEN} sh install-axon.sh --core https://<your-core-domain> --tier TIER_2_WORKSPACE_JAIL"
-      echo ""
-      echo "  ► [LAN/lab only, insecure] Plain-HTTP override on an isolated network:"
-      echo "    curl -fsSL http://${PUBLIC_IP}:8081/install.sh | sudo SYNAPSE_ALLOW_INSECURE_HTTP=1 sh -s -- ${JOIN_TOKEN} TIER_2_WORKSPACE_JAIL"
-      ;;
-  esac
-  echo ""
-fi
+echo "  ► First-Start Admin Setup:"
+echo "    1. Retrieve the one-time setup token printed to the Core WebUI log:"
+echo "       docker logs synapse-core-web 2>&1 | grep -i 'setup token'"
+echo "    2. Open the Control Center UI over HTTPS and complete Admin Setup."
+echo "    3. Generate a one-time Join Token in Servers & Mesh -> Connect Server and run:"
+echo "       read -r -s -p 'Join token: ' SYNAPSE_JOIN_TOKEN; echo"
+echo "       curl -fsSL ${PUBLIC_URL}/install.sh -o install-axon.sh"
+echo "       sudo SYNAPSE_JOIN_TOKEN=\"\$SYNAPSE_JOIN_TOKEN\" sh install-axon.sh --core ${PUBLIC_URL} --tier TIER_2_WORKSPACE_JAIL"
+echo "       unset SYNAPSE_JOIN_TOKEN"
 echo "=================================================================="

@@ -13,8 +13,7 @@ import {
   resolveProjectDbPath,
   resolveTargetNodeId,
 } from "../runtimeResolver";
-import { CORE_GATEWAY_URL as GATEWAY_URL, getCoreGatewayUrl } from "../gatewayClient";
-import { safeFetchJson } from "../safeFetch";
+import { gatewayFetchJson } from "../gatewayClient";
 
 export interface SqliteStudioResult {
   ok: boolean;
@@ -116,7 +115,7 @@ export async function executeSqliteStudioAction(params: {
 
   if (nodeId) {
     try {
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -272,8 +271,7 @@ export async function runCronJobNowOnMuscle(params: {
   let output = "Cron runbook executed successfully (exit=0).";
 
   try {
-    const gwUrl = getCoreGatewayUrl();
-    const ptyRes = await safeFetchJson(`${gwUrl}/api/v1/rpc/pty`, {
+    const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

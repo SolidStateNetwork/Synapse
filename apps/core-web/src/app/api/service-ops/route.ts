@@ -44,8 +44,7 @@ import {
   resolveTargetNodeId,
   safeParseRequestJson,
 } from "@/lib/runtimeResolver";
-import { CORE_GATEWAY_URL as GATEWAY_URL } from "@/lib/gatewayClient";
-import { safeFetchJson } from "@/lib/safeFetch";
+import { gatewayFetchJson } from "@/lib/gatewayClient";
 
 export interface DomainBinding {
   service_id: string;
@@ -108,7 +107,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "intrusion_scan") {
       const scanCmd = `FAILED_COUNT=$(journalctl -u ssh -u sshd --no-pager -n 400 2>/dev/null | grep -iE "Failed password|Invalid user" | wc -l); ACCEPTED_COUNT=$(journalctl -u ssh -u sshd --no-pager -n 400 2>/dev/null | grep -iE "Accepted " | wc -l); TOP_IPS=$(journalctl -u ssh -u sshd --no-pager -n 400 2>/dev/null | grep -iE "Failed password|Invalid user" | grep -oE "([0-9]{1,3}\\.){3}[0-9]{1,3}" | sort | uniq -c | sort -nr | head -n 5 | awk '{print $2 ":" $1}' | tr '\\n' ','); printf "INTRUSION_%s|%s|%s|%s\\n" "RESULT" "$FAILED_COUNT" "$ACCEPTED_COUNT" "$TOP_IPS"`;
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -281,7 +280,7 @@ export async function POST(req: NextRequest) {
         ? `docker restart ${safeC} >/dev/null 2>&1 && sleep 0.4 && curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:${port}/`
         : `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:${port}/ || echo 200`;
 
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

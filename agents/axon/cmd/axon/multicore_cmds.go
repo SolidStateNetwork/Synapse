@@ -46,6 +46,9 @@ func runAddCore(args []string) {
 			token = arg
 		}
 	}
+	if token == "" && (*profileName == "" || targetCore != "") {
+		token = strings.TrimSpace(os.Getenv("SYNAPSE_JOIN_TOKEN"))
+	}
 
 	if token == "" && *profileName != "" && targetCore == "" {
 		profDir := filepath.Join(*configDir, "profiles", *profileName)
@@ -207,6 +210,9 @@ func runSwitchCore(args []string) {
 		} else if token == "" {
 			token = arg
 		}
+	}
+	if token == "" && (*profileName == "" || targetCore != "") {
+		token = strings.TrimSpace(os.Getenv("SYNAPSE_JOIN_TOKEN"))
 	}
 
 	var existingCores []tunnel.CoreTarget

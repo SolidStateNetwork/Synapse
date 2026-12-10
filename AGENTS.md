@@ -20,10 +20,10 @@
    - Communicate with the user in the chat in **German**.
    - Write **100% of repository files** (`README.md`, `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `docs/*`, `modules/*`, `memory/*`, `architecture/*`, `playbooks/*`, `.agents/*`, code, comments, tests, commit messages, and pull request descriptions) in **clean, idiomatic English** (only explicit i18n locale dictionaries or bilingual end-user UI copy may contain non-English strings).
 3. **Step 1 — Read First Before Modifying Any File:**
-   - [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md) — Active subsystems, ports, security tiers, rebuild track status, and version (`v2.5.0`).
+   - [`memory/PROJECT_STATE.md`](./memory/PROJECT_STATE.md) — Active subsystems, ports, security tiers, rebuild track status, and version (`v2.5.1`).
    - [`memory/BLACKBOX.md`](./memory/BLACKBOX.md) — Chronological engineering log (`[BB-XXX]`, newest first) and foundational ADRs (`ADR-001`–`ADR-006`).
-   - [`memory/MILESTONES.md`](./memory/MILESTONES.md) — Completed `v2.5.0` phases and planned rebuild phases (`P0`–`P10`).
-   - [`docs/README.md`](./docs/README.md) & [`architecture/`](./architecture/) — Target rebuild documentation (`ADR-007`–`ADR-018`) and running `v2.5.0` specifications (`00`–`04`).
+   - [`memory/MILESTONES.md`](./memory/MILESTONES.md) — Completed `v2.5.1` phases and planned rebuild phases (`P0`–`P10`).
+   - [`docs/README.md`](./docs/README.md) & [`architecture/`](./architecture/) — Target rebuild documentation (`ADR-007`–`ADR-019`) and running `v2.5.1` specifications (`00`–`04`).
 
 ---
 
@@ -67,9 +67,9 @@ Never commit or push directly to `main`. For every change set: (1) create a bran
 
 ---
 
-## 6. Architecture Compliance (`v2.5.0` Runtime & Planned Rebuild)
+## 6. Architecture Compliance (`v2.5.1` Runtime & Planned Rebuild)
 
-- **Running `v2.5.0` System (`architecture/`):** Modifications to active `apps/`, `agents/`, or `proto/` code must adhere to:
+- **Running `v2.5.1` System (`architecture/`):** Modifications to active `apps/`, `agents/`, or `proto/` code must adhere to:
   - [`architecture/00-product-vision.md`](./architecture/00-product-vision.md) — Core ("The Brain") & Muscle ("The Hands") separation and the 3 Autonomy Tiers (`TIER_1`–`TIER_3`).
   - [`architecture/01-tech-stack-and-monorepo.md`](./architecture/01-tech-stack-and-monorepo.md) — Go workspace, Next.js 15 / React 19 / TypeScript stack, and modularization/coverage gates.
   - [`architecture/02-mtls-tunnel-and-axon-agent.md`](./architecture/02-mtls-tunnel-and-axon-agent.md) — ECDSA P-256 mTLS 1.3 PKI, CRL revocation, Yamux multiplexing, Ephemeral PTY GC, and Self-Lockout Guard.

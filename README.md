@@ -28,7 +28,7 @@ Manage, monitor, and repair your Linux servers together with an AI — through a
 
 Anyone running one or more Linux servers knows the routine: connecting via SSH, digging through endless log files for errors, editing configuration files by hand, applying updates, and manually checking whether every service is still healthy afterward.
 
-**Synapse is an AI-Managed Infrastructure Control Center (`v2.5.0`) designed to take that routine work off your shoulders.**
+**Synapse is an AI-Managed Infrastructure Control Center (`v2.5.1`) designed to take that routine work off your shoulders.**
 
 Instead of typing shell commands yourself, you work inside a visual dashboard (available in **English** and **German**) alongside an integrated AI system administrator — or connect external AI clients like **Claude Desktop, Cursor, or Windsurf** via the built-in **MCP Server (`/api/mcp`)**. The AI is connected directly to your servers over an outbound `mTLS 1.3` tunnel: it can inspect system health, deploy services, audit security, create automatic **Pre-Flight Time-Machine Checkpoints**, and self-heal crashes — while you stay in full visual control and keep the final say on every change.
 
@@ -67,7 +67,7 @@ Connect **Claude Desktop, Cursor, Windsurf, or any MCP-compatible AI agent** dir
 - **Scoped SHA-256 API Keys (`syn_mcp_...`):** Issue granular `read`, `execute`, or `admin` MCP tokens and revoke them at any time with 1 click.
 
 ### 5. Effortless 1-Click OTA Updates (Bare-Metal & Container-Native)
-Just like NetBird, Synapse displays your current version (`v2.5.0`) and commit status right in the **bottom-left corner of the sidebar**:
+Just like NetBird, Synapse displays your current version (`v2.5.1`) and commit status right in the **bottom-left corner of the sidebar**:
 - **Instant Update Notification & Pre-Flight Rollout:** Whenever a new update is available for **Core** or your connected **Muscle** nodes, a 1-click **`Update`** button creates a Pre-Flight Time-Machine Checkpoint and updates both bare-metal systemd services and container deployments seamlessly.
 
 ### 6. Project Memory (`Brain Vault`) & Modular AI Rule Cartridges (`Rules`)
@@ -125,14 +125,16 @@ sha256sum --ignore-missing -c SHA256SUMS.txt
 bash deploy-core.sh
 ```
 
-Once started, open the **Synapse Control Center** behind your TLS reverse proxy at `https://<YOUR_CORE_DOMAIN>` (or locally via SSH port-forwarding at `http://127.0.0.1:3000`).
+Once started, retrieve the one-time first-start setup token from `docker compose logs core-web` (or `/var/lib/synapse/.synapse-setup.token`) and open the **Synapse Control Center** behind your TLS reverse proxy at `https://<YOUR_CORE_DOMAIN>` (or locally via SSH port-forwarding at `http://127.0.0.1:3000`) to set your administrator password.
 
 ### Step 2 — Connect a Linux Server (`Muscle`) over HTTPS
-Click **`+ Server`** in the top-right corner of the WebUI, click **"Generate Setup Key"**, and download + run the installer on your Linux server (passing `SYNAPSE_JOIN_TOKEN` via the environment keeps the one-time token out of the process list):
+Click **`+ Server`** in the top-right corner of the WebUI, click **"Generate Setup Key"**, copy the one-time Join Token, and run the generated `https://` snippet on your Linux server (the silent prompt passes `SYNAPSE_JOIN_TOKEN` via the environment so the token never appears in shell history or `ps aux`):
 
 ```bash
+read -r -s -p "Join token: " SYNAPSE_JOIN_TOKEN; echo
 curl -fsSL https://<YOUR_CORE_DOMAIN>/install.sh -o install-axon.sh
-sudo SYNAPSE_JOIN_TOKEN=<ONE_TIME_TOKEN> sh install-axon.sh --core https://<YOUR_CORE_DOMAIN> --tier TIER_2_WORKSPACE_JAIL
+sudo SYNAPSE_JOIN_TOKEN="$SYNAPSE_JOIN_TOKEN" sh install-axon.sh --core https://<YOUR_CORE_DOMAIN> --tier TIER_2_WORKSPACE_JAIL
+unset SYNAPSE_JOIN_TOKEN
 ```
 
 **HTTPS required:** Until built-in HTTPS/ACME arrives in `P2`, place a TLS-terminating reverse proxy in front of Core Web (`:3000`) and Core Gateway (`:8081`) while keeping `:8443/tcp` open for outbound mTLS 1.3 `axon` tunnels. The installer enforces `https://` and fail-closed SHA-256 binary verification (plain `http://` is permitted only on loopback or when `SYNAPSE_ALLOW_INSECURE_HTTP=1` is explicitly set for isolated LAN/lab testing).
@@ -167,7 +169,7 @@ npm --prefix apps/core-web run build
   - [`03-ai-orchestrator-and-mcp-server.md`](./architecture/03-ai-orchestrator-and-mcp-server.md) – 42 AI/MCP tools, Prompt Caching & Streamable HTTP JSON-RPC 2.0 MCP Server
   - [`04-resilience-security-and-ota.md`](./architecture/04-resilience-security-and-ota.md) – `AES-256-GCM` Secret Vault, Pre-Flight Time-Machine Checkpoints, Self-Healing & OTA
 - **Project Memory & Roadmap:** [`memory/`](./memory/)
-  - [`PROJECT_STATE.md`](./memory/PROJECT_STATE.md) – Live subsystem status matrix (`v2.5.0`)
+  - [`PROJECT_STATE.md`](./memory/PROJECT_STATE.md) – Live subsystem status matrix (`v2.5.1`)
   - [`MILESTONES.md`](./memory/MILESTONES.md) – End-to-end engineering roadmap (`Phase 1`–`Phase 8`)
   - [`BLACKBOX.md`](./memory/BLACKBOX.md) – Chronological engineering log & Architecture Decision Records (`ADR-001`–`ADR-006`)
 - **Standard Operating Procedures:** [`playbooks/`](./playbooks/)

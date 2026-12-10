@@ -15,6 +15,7 @@ import {
   WorkspaceExplorerView,
 } from "@/components/views/BrainVaultAndWorkspaceViews";
 import ControlCenterModals from "@/components/modals/ControlCenterModals";
+import AuthGateOverlay from "@/components/modals/AuthGateOverlay";
 import CommandPaletteModal from "@/components/modals/CommandPaletteModal";
 import {
   ControlCenterHeader,
@@ -27,6 +28,17 @@ import { useControlCenterController } from "@/hooks/useControlCenterController";
 export default function SynapseNetBirdControlCenter() {
   const c = useControlCenterController();
   const activeProjId = c.activeProject?.project_id || "default-project";
+
+  if (!c.authReady || !c.authenticated) {
+    return (
+      <AuthGateOverlay
+        authReady={c.authReady}
+        setupRequired={c.setupRequired}
+        hasTotp={c.hasTotp}
+        onAuthenticated={c.refreshAuthState}
+      />
+    );
+  }
 
   return (
     <div className="dark flex h-screen w-screen overflow-hidden bg-nb-gray-950 text-nb-gray-100">

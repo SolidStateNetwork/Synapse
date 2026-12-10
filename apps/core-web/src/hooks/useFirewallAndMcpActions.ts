@@ -107,7 +107,6 @@ export function useFirewallAndMcpActions({
             jsonrpc: "2.0",
             id: 1,
             project_id: pid,
-            internal_ui_test: true,
             method: "tools/call",
             params: {
               name: "synapse_get_project_state",
@@ -118,7 +117,6 @@ export function useFirewallAndMcpActions({
             jsonrpc: "2.0",
             id: 1,
             project_id: pid,
-            internal_ui_test: true,
             method,
           };
 

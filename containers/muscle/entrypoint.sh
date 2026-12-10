@@ -11,7 +11,7 @@ AXON_BIN="${AXON_BIN_PATH:-/usr/local/bin/axon}"
 
 mkdir -p "$CONFIG_DIR" "$WORKSPACE_DIR"
 
-echo "[synapse-muscle] Waiting for Synapse Core Gateway at ${CORE_HTTP_URL}/healthz..."
+echo "[synapse-muscle] Waiting for Synapse Core Enrollment Server at ${CORE_HTTP_URL}/healthz..."
 for _ in $(seq 1 40); do
   if curl -fsS "${CORE_HTTP_URL}/healthz" >/dev/null 2>&1; then
     break
@@ -20,27 +20,33 @@ for _ in $(seq 1 40); do
 done
 
 if [ ! -f "${CONFIG_DIR}/config.json" ] || [ ! -f "${CONFIG_DIR}/node.crt" ]; then
-  echo "[synapse-muscle] Bootstrapping mTLS identity for node '${NODE_ID}' (${TIER})..."
-  TOKEN_JSON="$(curl -fsS -X POST "${CORE_HTTP_URL}/api/v1/tokens" -H "Content-Type: application/json" -d "{\"tier\":\"${TIER}\"}")"
-  JOIN_TOKEN="$(printf '%s' "$TOKEN_JSON" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  JOIN_TOKEN="${SYNAPSE_JOIN_TOKEN:-}"
+  if [ -z "$JOIN_TOKEN" ] && [ -n "${SYNAPSE_INTERNAL_TOKEN:-}" ] && [ -n "${SYNAPSE_CORE_CONTROL_URL:-}" ]; then
+    TOKEN_JSON="$(curl -fsS -X POST "${SYNAPSE_CORE_CONTROL_URL}/api/v1/tokens" \
+      -H "Authorization: Bearer ${SYNAPSE_INTERNAL_TOKEN}" \
+      -H "Content-Type: application/json" \
+      -d "{\"tier\":\"${TIER}\"}" || true)"
+    JOIN_TOKEN="$(printf '%s' "$TOKEN_JSON" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  fi
+
   if [ -z "$JOIN_TOKEN" ]; then
-    echo "[synapse-muscle] ERROR: Failed to obtain CSR join token from ${CORE_HTTP_URL}/api/v1/tokens"
+    echo "[synapse-muscle] ERROR: SYNAPSE_JOIN_TOKEN is required to enroll node '${NODE_ID}' (mint a one-time join token in Core WebUI)." >&2
     exit 1
   fi
 
+  echo "[synapse-muscle] Bootstrapping mTLS identity for node '${NODE_ID}' (${TIER})..."
   GW_ARGS=()
   if [ -n "$CORE_TUNNEL_ADDR" ]; then
     GW_ARGS=(--gateway "$CORE_TUNNEL_ADDR")
   fi
 
-  "$AXON_BIN" join \
+  SYNAPSE_JOIN_TOKEN="$JOIN_TOKEN" "$AXON_BIN" join \
     --config-dir "$CONFIG_DIR" \
     --core "$CORE_HTTP_URL" \
     --node-id "$NODE_ID" \
     --tier "$TIER" \
     --workspace-root "$WORKSPACE_DIR" \
-    "${GW_ARGS[@]}" \
-    "$JOIN_TOKEN"
+    "${GW_ARGS[@]}"
 fi
 
 echo "[synapse-muscle] Starting Axon mTLS + Yamux Reverse Tunnel (node=${NODE_ID})..."

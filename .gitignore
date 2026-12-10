@@ -26,6 +26,12 @@ next-env.d.ts
 *.key
 .synapse-master.key
 **/.synapse-master.key
+.synapse-internal.token
+**/.synapse-internal.token
+.synapse-setup.token
+**/.synapse-setup.token
+.synapse-auth.json
+**/.synapse-auth.json
 *.crt
 *.enc
 

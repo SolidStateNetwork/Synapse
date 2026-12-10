@@ -9,7 +9,7 @@ import {
   resolveActiveProjectId,
   resolveTargetNodeId,
 } from "./runtimeResolver";
-import { safeFetchJson } from "./safeFetch";
+import { gatewayFetchJson } from "./gatewayClient";
 import {
   executeSqliteStudioAction,
   loadCronJobs,
@@ -31,7 +31,6 @@ export {
   type SqliteStudioResult,
   type CronRunbookJob,
 };
-import { CORE_GATEWAY_URL as GATEWAY_URL } from "./gatewayClient";
 
 export interface ServiceCodeSnapshot {
   ok: boolean;
@@ -84,7 +83,7 @@ export async function loadServiceCodeFromMuscle(params: {
 
   if (nodeId) {
     try {
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -285,7 +284,7 @@ export async function hotReloadServiceCodeOnMuscle(params: {
 
   if (nodeId) {
     try {
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

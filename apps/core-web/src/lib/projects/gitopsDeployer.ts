@@ -4,8 +4,7 @@ import { recordCheckpoint } from "@/lib/checkpoints";
 import { appendAuditLog, atomicWriteJsonSync, ensureProjectVault, getDecryptedSecrets, getProjectDir, safeReadJsonWithBackupSync, withProjectStateTransaction, writeBrainDoc } from "@/lib/vault";
 import { buildDefaultServiceEndpoints } from "@/lib/orchestrator/servicePresets";
 import { resolveActiveProjectId, resolveTargetNodeId } from "@/lib/runtimeResolver";
-import { getCoreGatewayUrl as getGatewayUrl } from "@/lib/gatewayClient";
-import { safeFetchJson } from "@/lib/safeFetch";
+import { gatewayFetchJson } from "@/lib/gatewayClient";
 
 export interface GitOpsStackRecord {
   stack_id: string;
@@ -116,7 +115,7 @@ export async function deployGitStackOnMuscle(params: {
     }
   }
 
-  await safeFetchJson(`${getGatewayUrl()}/api/v1/rpc/fs`, {
+  await gatewayFetchJson("/api/v1/rpc/fs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -157,7 +156,7 @@ export async function deployGitStackOnMuscle(params: {
   let status: "deployed" | "error" = "deployed";
   let lastOutput = `Stack ${stackId} synchronized and started on ${nodeId}:${port}`;
 
-  const ptyRes = await safeFetchJson(`${getGatewayUrl()}/api/v1/rpc/pty`, {
+  const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -321,7 +320,7 @@ export async function deleteGitStackOnMuscle(params: {
   const stackDir = `/var/lib/synapse/stacks/${target.stack_id}`;
   const teardownCmd = `if [ -d "${stackDir}/repo" ]; then cd "${stackDir}/repo" && docker compose -f "${target.compose_path}" down --remove-orphans 2>/dev/null || true; fi; rm -rf "${stackDir}" 2>/dev/null || true`;
 
-  await safeFetchJson(`${getGatewayUrl()}/api/v1/rpc/pty`, {
+  await gatewayFetchJson("/api/v1/rpc/pty", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

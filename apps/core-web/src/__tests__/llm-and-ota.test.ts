@@ -412,21 +412,43 @@ exit 0
     const secKeys = generateRandomSecret(projectId, "AUTO_GENERATED_TOKEN", 24);
     assert.ok(secKeys.includes("AUTO_GENERATED_TOKEN"));
 
-    const getRes = await debugRoute.GET(makeReq(`/api/debug?project_id=${projectId}`));
-    assert.equal(getRes.status, 200);
-    const getData = (await getRes.json()) as { gateway: { reachable: boolean } };
-    assert.equal(getData.gateway.reachable, true);
+    const authRoute = await import("../app/api/auth/route");
+    const { ensureFirstStartSetupToken } = await import("../lib/auth");
+    const setupTok = ensureFirstStartSetupToken();
+    const setupRes = await authRoute.POST(
+      makeReq("/api/auth", "POST", {
+        action: "setup",
+        setup_token: setupTok || "",
+        admin_password: "DebugOtaAdminPassword!2026",
+      })
+    );
+    assert.equal(setupRes.status, 200);
+    const setupData = (await setupRes.json()) as { session: { token: string } };
+    const dbgHeaders = { "x-synapse-session": setupData.session.token };
 
-    assert.equal((await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "toggle_debug", enabled: true }))).status, 200);
-    assert.equal((await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "clear_gateway_events" }))).status, 200);
+    assert.equal((await debugRoute.GET(makeReq(`/api/debug?project_id=${projectId}`))).status, 404);
+    const prevDebug = process.env.SYNAPSE_DEBUG;
+    process.env.SYNAPSE_DEBUG = "1";
+    try {
+      const getRes = await debugRoute.GET(makeReq(`/api/debug?project_id=${projectId}`, "GET", undefined, dbgHeaders));
+      assert.equal(getRes.status, 200);
+      const getData = (await getRes.json()) as { gateway: { reachable: boolean } };
+      assert.equal(getData.gateway.reachable, true);
 
-    const selfTestRes = await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "run_self_test" }));
-    assert.equal(selfTestRes.status, 200);
-    const selfTestData = (await selfTestRes.json()) as { ok: boolean; checks: Array<{ id: string; status: string }> };
-    assert.equal(selfTestData.ok, true);
-    assert.ok(selfTestData.checks.some((c) => c.id === "muscle_ota-node-1" && c.status === "PASS"));
+      assert.equal((await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "toggle_debug", enabled: true }, dbgHeaders))).status, 200);
+      assert.equal((await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "clear_gateway_events" }, dbgHeaders))).status, 200);
 
-    assert.equal((await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "invalid_action" }))).status, 400);
+      const selfTestRes = await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "run_self_test" }, dbgHeaders));
+      assert.equal(selfTestRes.status, 200);
+      const selfTestData = (await selfTestRes.json()) as { ok: boolean; checks: Array<{ id: string; status: string }> };
+      assert.equal(selfTestData.ok, true);
+      assert.ok(selfTestData.checks.some((c) => c.id === "muscle_ota-node-1" && c.status === "PASS"));
+
+      assert.equal((await debugRoute.POST(makeReq("/api/debug", "POST", { project_id: projectId, action: "invalid_action" }, dbgHeaders))).status, 400);
+    } finally {
+      if (prevDebug === undefined) delete process.env.SYNAPSE_DEBUG;
+      else process.env.SYNAPSE_DEBUG = prevDebug;
+    }
 
     const modelsRes = await orchRoute.POST(
       makeReq("/api/orchestrator", "POST", { project_id: projectId, action: "list_models", base_url: mockBaseUrl, api_key: "test-key" })

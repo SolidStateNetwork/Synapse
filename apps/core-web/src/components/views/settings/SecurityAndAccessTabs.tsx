@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
-import { Activity, AlertTriangle, KeyRound, Lock, Server, Trash2 } from "lucide-react";
+import React, { useState } from "react";
+import { Activity, AlertTriangle, Copy, KeyRound, Server, Trash2 } from "lucide-react";
 import { safeFetchJson } from "@/lib/safeFetch";
 import { AutonomyTier } from "@/types/synapse";
 import type { SettingsAlertConfigState } from "../SettingsView";
+import { WebUiRbacAuthCard } from "./WebUiRbacAuthCard";
 
 export interface SetupKeysTabProps {
   gatewayUrl: string;
@@ -39,6 +40,7 @@ export function SetupKeysTab({
   copiedRebindCmd,
   setCopiedRebindCmd,
 }: SetupKeysTabProps) {
+  const [copiedToken, setCopiedToken] = useState(false);
   return (
     <div className="rounded-xl border border-nb-gray-800/90 bg-nb-gray-940 p-6 space-y-5">
       <div className="flex items-start gap-2.5">
@@ -61,7 +63,7 @@ export function SetupKeysTab({
           type="text"
           value={gatewayUrl}
           onChange={(e) => setGatewayUrl(e.target.value)}
-          placeholder="http://<CORE_IP>:8081"
+          placeholder="https://synapse.example.com"
           className="w-60 rounded-lg border border-nb-gray-800 bg-nb-gray-920 px-3 py-2 font-mono text-xs text-netbird"
         />
         <input
@@ -89,7 +91,8 @@ export function SetupKeysTab({
       </div>
 
       {(gatewayUrl.includes("localhost") ||
-        gatewayUrl.includes("127.0.0.1")) && (
+        gatewayUrl.includes("127.0.0.1") ||
+        gatewayUrl.includes("<your-core-domain>")) && (
         <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3.5 py-2 text-xs text-amber-200">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
           <span>
@@ -103,6 +106,30 @@ export function SetupKeysTab({
 
       {issuedToken ? (
         <div className="space-y-4 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/20 px-4 py-3 text-xs">
+            <div>
+              <span className="font-semibold text-emerald-300">
+                Einmal-Join-Token bereit (wird nicht in der Shell-History gespeichert)
+              </span>
+              <p className="text-[11px] text-nb-gray-300">
+                Kopiere zuerst das Token und füge es bei der verdeckten{" "}
+                <code className="font-mono text-emerald-300">SYNAPSE_JOIN_TOKEN</code>
+                -Abfrage des Installationsbefehls ein.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(issuedToken);
+                setCopiedToken(true);
+                setTimeout(() => setCopiedToken(false), 2500);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-950 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900 transition"
+            >
+              <Copy className="h-3 w-3" />
+              <span>{copiedToken ? "✔ Token kopiert!" : "Token kopieren"}</span>
+            </button>
+          </div>
           <div className="rounded-xl border border-netbird-500/40 bg-nb-gray-950 p-4 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-netbird">
@@ -165,7 +192,7 @@ export function SetupKeysTab({
               </div>
             </div>
             <pre className="overflow-x-auto rounded-lg bg-nb-gray-960 p-3 font-mono text-xs text-violet-300">
-              {rebindCliCmd.replace("axon switch", "axon add-core --name secondary-core")}
+              {rebindCliCmd.replace("axon switch", "axon add-core --profile secondary-core")}
             </pre>
           </div>
         </div>
@@ -460,133 +487,18 @@ export function WatchdogRbacTab({
         )}
       </div>
 
-      <div className="rounded-xl border border-nb-gray-800/90 bg-nb-gray-940 p-6 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-950/60 text-emerald-400">
-              <Lock className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="text-base font-semibold text-white">
-                WebUI Login &amp; Rollen (RBAC)
-              </h2>
-              <p className="text-xs text-nb-gray-400">
-                Schütze das Control Center mit Admin-Passwort,
-                Nur-Lesen-Operator-Passwort und optionaler 2FA-PIN.
-              </p>
-            </div>
-          </div>
-          <span
-            className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-              settingsAuthEnabled
-                ? "border-emerald-500/40 bg-emerald-950/60 text-emerald-300"
-                : "border-nb-gray-800 bg-nb-gray-920 text-nb-gray-400"
-            }`}
-          >
-            {settingsAuthEnabled ? "AKTIV" : "AUS"}
-          </span>
-        </div>
-
-        {settingsAuthNotice && (
-          <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/70 px-3 py-2 text-xs text-emerald-300">
-            {settingsAuthNotice}
-          </div>
-        )}
-
-        <div className="space-y-3 text-xs">
-          <div>
-            <label className="block text-nb-gray-300 mb-1">
-              Neues Admin-Passwort (Vollzugriff)
-            </label>
-            <input
-              type="password"
-              value={settingsAdminPwd}
-              onChange={(e) => setSettingsAdminPwd(e.target.value)}
-              placeholder="Neues Admin-Passwort..."
-              className="w-full rounded-lg border border-nb-gray-800 bg-nb-gray-920 px-3 py-2 font-mono text-xs text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-nb-gray-300 mb-1">
-              Operator-Passwort (Nur-Lesen / Read-Only)
-            </label>
-            <input
-              type="password"
-              value={settingsOperatorPwd}
-              onChange={(e) => setSettingsOperatorPwd(e.target.value)}
-              placeholder="Operator-Passwort (Nur-Lesen)..."
-              className="w-full rounded-lg border border-nb-gray-800 bg-nb-gray-920 px-3 py-2 font-mono text-xs text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-nb-gray-300 mb-1">
-              Optionaler 2FA-PIN (z.B. 2408)
-            </label>
-            <input
-              type="text"
-              value={settingsTotpPin}
-              onChange={(e) => setSettingsTotpPin(e.target.value)}
-              placeholder="Optionaler 2FA-PIN..."
-              className="w-full rounded-lg border border-nb-gray-800 bg-nb-gray-920 px-3 py-2 font-mono text-xs text-white"
-            />
-          </div>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              type="button"
-              onClick={async () => {
-                const r = await safeFetchJson("/api/auth", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    action: "configure",
-                    enabled: true,
-                    admin_password: settingsAdminPwd || "synapse-admin",
-                    operator_password: settingsOperatorPwd,
-                    totp_pin: settingsTotpPin,
-                  }),
-                });
-                const d = await r.json();
-                if (d.ok) {
-                  setSettingsAuthEnabled(Boolean(d.enabled));
-                  setSettingsAuthNotice("🔒 WebUI Passwort-Schutz aktiviert");
-                  setTimeout(() => setSettingsAuthNotice(null), 3500);
-                }
-              }}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition"
-            >
-              Passwort-Schutz speichern &amp; aktivieren
-            </button>
-            {settingsAuthEnabled && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const r = await safeFetchJson("/api/auth", {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                      action: "configure",
-                      enabled: false,
-                    }),
-                  });
-                  const d = await r.json();
-                  if (d.ok) {
-                    setSettingsAuthEnabled(false);
-                    setSettingsAuthNotice(
-                      "🔓 WebUI Passwort-Schutz deaktiviert"
-                    );
-                    setTimeout(() => setSettingsAuthNotice(null), 3500);
-                  }
-                }}
-                className="rounded-lg border border-nb-gray-700 bg-nb-gray-900 px-3.5 py-2 text-xs text-nb-gray-300 hover:text-white transition"
-              >
-                Schutz deaktivieren
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+      <WebUiRbacAuthCard
+        settingsAuthEnabled={settingsAuthEnabled}
+        setSettingsAuthEnabled={setSettingsAuthEnabled}
+        settingsAdminPwd={settingsAdminPwd}
+        setSettingsAdminPwd={setSettingsAdminPwd}
+        settingsOperatorPwd={settingsOperatorPwd}
+        setSettingsOperatorPwd={setSettingsOperatorPwd}
+        settingsTotpPin={settingsTotpPin}
+        setSettingsTotpPin={setSettingsTotpPin}
+        settingsAuthNotice={settingsAuthNotice}
+        setSettingsAuthNotice={setSettingsAuthNotice}
+      />
     </div>
   );
 }

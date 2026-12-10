@@ -18,7 +18,7 @@ RUN mkdir -p /var/lib/synapse /app/bin && \
     cp /usr/local/bin/axon-linux-amd64 /app/bin/axon-linux-amd64 && \
     cp /usr/local/bin/axon-linux-arm64 /app/bin/axon-linux-arm64
 VOLUME ["/var/lib/synapse"]
-EXPOSE 8081 8443
+EXPOSE 8081 8082 8443
 HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8081/healthz || exit 1
 ENTRYPOINT ["/usr/local/bin/core-gateway"]

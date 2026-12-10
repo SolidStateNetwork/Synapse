@@ -2,7 +2,19 @@
 
 All notable changes to **Synapse** are documented in this file.
 
-## [Unreleased]
+## [v2.5.1] — 2026-12-10 (Close Unauthenticated Access: Default-On WebUI Auth, Split Gateway Enrollment/Control Planes, Internal Token Auth, HTTPS Env-Token Enrollment & Master-Key Pre-Hardening)
+
+### Security & Hardening (`P1c` — Close Unauthenticated Access)
+- **Authenticated `core-gateway` Control/RPC Plane & Public Enrollment Mux (`apps/core-gateway/internal_auth.go`, `enrollment_mux.go`, `main.go`, `metrics.go`, `installer_and_tunnel.go`, `internal/proxy/proxy.go`, `docker-compose.yml`, `containers/docker-compose.yml`) (`R15`, `R24`)**:
+  - Split the public node-enrollment listener (`SYNAPSE_ENROLL_HTTP_ADDR`, default `:8081`, exposing only `/healthz`, `/install.sh`, `/dl/axon-linux-{amd64,arm64}`, `/api/v1/bootstrap/csr`, and token-gated `/metrics`) from the Control/RPC listener (`SYNAPSE_GATEWAY_HTTP_ADDR`, default `127.0.0.1:8082`, or `internal: true` `synapse_internal` Docker network).
+  - Required constant-time `SYNAPSE_INTERNAL_TOKEN` authentication (or auto-generated `0600` `<SYNAPSE_DATA_DIR>/.synapse-internal.token`) across `/api/v1/tokens`, `/api/v1/nodes`, `/api/v1/nodes/health-targets`, `/api/v1/nodes/revoke`, `/api/v1/crl`, `/api/v1/rpc/fs`, `/api/v1/rpc/pty`, `/api/v1/pty/stream`, `/api/v1/debug`, and `/preview/*`, and removed `Access-Control-Allow-Origin: *`.
+- **Default-On `core-web` Authentication, One-Time First-Start Setup Token & Central `/api/*` Middleware (`apps/core-web/src/lib/auth.ts`, `internalToken.ts`, `gatewayClient.ts`, `middleware.ts`, `instrumentation.ts`, `AuthGateOverlay.tsx`, `/api/auth`, `/api/mcp`, `/api/playbooks/webhook`, `/api/pty/stream`, `/api/preview/[...path]`) (`R16`)**:
+  - Enabled WebUI authentication by default (`enabled: true`) with a first-start one-time setup token (`0600` `.synapse-setup.token` printed to console/server logs), `HttpOnly; SameSite=Strict` sessions with `12 h` default TTL and constant-time comparison (`crypto.timingSafeEqual`), and admin-only `POST /api/auth` `configure` (rejecting `enabled: false`).
+  - Added central Next.js `src/middleware.ts` enforcing session/API-key authentication and read-only `operator` RBAC across all `/api/*` routes except `/api/health` and login/setup endpoints, added authenticated same-origin `/api/pty/stream` and `/api/preview/*` gateway proxies, and removed both `body.internal_ui_test` in `/api/mcp` and untrusted `body.webhook_secret` in `/api/playbooks/webhook`.
+- **Closed-by-Default Debug & OpenMetrics Endpoints (`apps/core-web/src/app/api/debug/route.ts`, `/api/metrics/route.ts`, `apps/core-gateway/metrics.go`) (`R19`, `R24`)**:
+  - Gated `/api/debug` behind **both** a valid `admin` session **and** `SYNAPSE_DEBUG=1` (returning `404` otherwise), and defaulted `/api/metrics`, `:8081/metrics`, and `/api/v1/metrics` to `404` whenever `SYNAPSE_METRICS_TOKEN` is unset.
+- **HTTPS-Only Enrollment Helpers & Environment-Only Join Tokens (`apps/core-web/src/lib/enrollmentCommands.ts`, `useControlCenterController.ts`, `/api/mcp/route.ts`, `agents/axon/cmd/axon/main.go`, `multicore_cmds.go`, `scripts/install-axon.sh`, `apps/core-gateway/install_script.go`) (`R21`)**:
+  - Updated UI and MCP enrollment helpers to emit `https://`-only install/switch commands that prompt silently (`read -r -s`) for `SYNAPSE_JOIN_TOKEN` via environment variable instead of CLI arguments, and updated `install-axon.sh`, `/install.sh`, and `axon` (`join`, `switch`, `add-core`, `run`) to consume `SYNAPSE_JOIN_TOKEN` from the environment.
 
 ### Security & Hardening (`P1b`)
 - **Vault Master Key Hardening & Lossless Auto-Migration (`apps/core-web/src/lib/vault/masterKey.ts`, `secretsCrypto.ts`, `secretsMigration.ts`, `vault.ts`, `docker-compose.yml`, `containers/docker-compose.yml`, `.env.example`)**:

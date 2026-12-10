@@ -30,13 +30,36 @@ We will acknowledge receipt of your vulnerability report within **48 hours** and
 
 ## Built-In Security Architecture
 
-Synapse (`v2.5.0`) enforces a defense-in-depth security model that **never relies solely on LLM system prompts**:
+Synapse (`v2.5.1`) enforces a defense-in-depth security model that **never relies solely on LLM system prompts**:
 
 1. **Zero-Inbound Muscle Architecture:** Muscle nodes (`axon`) initiate outbound **TLS 1.3 mTLS** connections with pinned ECDHE curves (`X25519` / `P-256`) and automatic X.509 certificate rotation (`StreamTypeCertRenew`) to the Core Gateway (`:8443`) using ECDSA P-256 certificates and single-use, TTL-bound Join Tokens.
 2. **Hard Autonomy Tiers (`TIER_1_UNLEASHED`, `TIER_2_WORKSPACE_JAIL`, `TIER_3_SUPERVISED`):** Enforced both in the Core Orchestrator Interceptor and inside the Axon Go binary (`internal/fs/fs.go` with longest-existing-ancestor `filepath.EvalSymlinks` + broken-symlink target validation).
 3. **Self-Lockout & Optional Command Allowlist Guardrail:** `agents/axon/internal/guard/guard.go` blocks commands that would stop `axon.service`, kill the agent's own PID, sever outbound Core/SSH connectivity, or violate a node's deterministic `allowed_commands` allowlist.
 4. **Encrypted Secrets (`PBKDF2-SHA256` + `AES-256-GCM`) & Automatic Redaction:** Secrets are stored encrypted at rest in `Secrets.enc` using `PBKDF2-SHA256` (`100,000` iterations + random 16-byte salt) and automatically scrubbed from all PTY outputs (`[REDACTED_SECRET:KEY]`) before reaching LLM context windows or UI logs.
 5. **3-Tier Scoped MCP API Keys, HMAC Request Signing & Hash-Chained Audit Log:** External MCP clients authenticate via `SHA-256` hashed `syn_mcp_...` tokens with strict `read` / `execute` / `admin` scope separation, per-key sliding-window rate limits, optional `HMAC-SHA256` request signing (`X-Synapse-Signature` / `X-Synapse-Timestamp` 300s replay guard), and a tamper-evident SHA-256 hash chain in `Audit.jsonl`.
+
+## Authentication & Control-Plane Isolation (`v2.5.1`)
+
+Starting with `v2.5.1` (`P1c`), no Synapse instance with default settings allows shell, file, join-token, or node access without authentication:
+
+1. **Default-On WebUI Authentication & First-Start Setup Flow (`apps/core-web`):**
+   - Authentication is permanently enabled (`enabled: true`) and cannot be disabled via `POST /api/auth`.
+   - **First Start:** When no administrator password exists in `.synapse-auth.json`, `core-web` generates a single-use setup token (`syn_setup_...`), writes it exclusively (`0600`) to `<SYNAPSE_DATA_DIR>/.synapse-setup.token`, and logs it to stdout (`[synapse-auth] Initial admin setup required. One-time setup token: ...`).
+   - Completing setup in the WebUI (or via `POST /api/auth` with `action: "setup"`, `setup_token`, and an `admin_password` of at least `8` characters) verifies and deletes `.synapse-setup.token` in constant time and issues an `HttpOnly; SameSite=Strict` `synapse_session` cookie (`Secure` automatically over HTTPS).
+   - Sessions expire after **`12` hours** by default (`SYNAPSE_SESSION_TTL_HOURS`, bounded to `1..168` hours) and are validated with constant-time comparison (`crypto.timingSafeEqual`). Subsequent `POST /api/auth` `configure` requests require an active `admin` session.
+2. **Central `/api/*` Middleware & Closed Debug/Metrics Defaults:**
+   - Next.js `src/middleware.ts` enforces session authentication across every `/api/*` endpoint except `/api/health` and `/api/auth` (`GET` status + `POST` `login`/`unlock`/`logout`/`setup`). Read-only `operator` sessions are restricted to `GET`/`HEAD` requests.
+   - `/api/mcp` requires either a scoped `Bearer syn_mcp_...` API key or an active WebUI session (with `body.internal_ui_test` removed). `/api/playbooks/webhook` verifies `HMAC-SHA256` exclusively against the server-side `SYNAPSE_WEBHOOK_SECRET` (or an active `admin` session), ignoring any secret supplied in the request body.
+   - `/api/debug` returns `404` unless **both** a valid `admin` session **and** `SYNAPSE_DEBUG=1` are present.
+   - `/api/metrics`, `:8081/metrics`, and `/api/v1/metrics` default to disabled (`404`) when `SYNAPSE_METRICS_TOKEN` is unset, and verify Bearer tokens in constant time when configured.
+3. **Split Enrollment (`:8081`) vs. Internal Control/RPC Plane (`127.0.0.1:8082` + `SYNAPSE_INTERNAL_TOKEN`):**
+   - **Public Enrollment Listener (`SYNAPSE_ENROLL_HTTP_ADDR`, default `:8081`):** Exposes **only** `/healthz`, `/install.sh`, `/dl/axon-linux-{amd64,arm64}`, `/api/v1/bootstrap/csr` (single-use join token), and token-gated `/metrics`. All Control/RPC routes return `404` on `:8081`, and `Access-Control-Allow-Origin: *` is omitted.
+   - **Internal Control/RPC Listener (`SYNAPSE_GATEWAY_HTTP_ADDR`, default `127.0.0.1:8082`):** Serves `/api/v1/tokens`, `/api/v1/nodes`, `/api/v1/nodes/health-targets`, `/api/v1/nodes/revoke`, `/api/v1/crl`, `/api/v1/rpc/fs`, `/api/v1/rpc/pty`, `/api/v1/pty/stream`, `/api/v1/debug`, and `/preview/*`. Every route requires `SYNAPSE_INTERNAL_TOKEN` (`>= 32` characters, or the shared `0600` `<SYNAPSE_DATA_DIR>/.synapse-internal.token` file auto-generated on startup), verified via constant-time SHA-256 comparison. Browser terminals and service previews route same-origin through authenticated `/api/pty/stream` and `/api/preview/*`.
+   - In `docker-compose.yml`, port `8081` (enrollment) and `8443` (mTLS tunnel) are published while `core-gateway:8082` stays exclusively on the `internal: true` `synapse_internal` Docker network.
+4. **Upgrade Notice for Existing Instances (`<= v2.5.0` -> `v2.5.1`):**
+   - **Instances without an Admin password:** Enter First-Start Setup mode immediately after upgrading; read the one-time setup token from `docker compose logs core-web` (or `<SYNAPSE_DATA_DIR>/.synapse-setup.token`) to set an Admin password.
+   - **Instances with an existing Admin password:** Automatically enforce `enabled: true` on startup; legacy sessions without an `expires_at` timestamp are invalidated and require signing in again.
+   - **Custom Deployments & Reverse Proxies:** Ensure `core-web` and `core-gateway` share `/var/lib/synapse` (for `.synapse-internal.token`) or set an explicit `SYNAPSE_INTERNAL_TOKEN` (`>= 32` chars) on both services, point `CORE_GATEWAY_URL` to `http://127.0.0.1:8082` (or `http://core-gateway:8082` on an internal Docker network), and forward external TLS traffic only to `:3000` (WebUI) and `:8081` (node enrollment), never to `:8082`.
 
 ## Master Key Management
 
@@ -68,7 +91,7 @@ Starting with slice `P1b`, Synapse removes all hardcoded fallback and placeholde
    - `verify_sha256` is strictly fail-closed: it requires an exact 64-character hexadecimal SHA-256 digest (from `?sha256=1` over TLS or from `SHA256SUMS.txt` on the matching GitHub Release fallback) and one of `sha256sum`, `shasum -a 256`, or `openssl dgst -sha256`; any missing tool or mismatch deletes the temporary binary and aborts installation.
    - Unknown CPU architectures abort immediately instead of falling back to `amd64`. Detached cryptographic signature verification (`cosign` / `minisign`, decision `E17`) is reserved via `verify_signature()` (`TODO(P2)`).
 2. **One-Time CSR Join Tokens (`apps/core-gateway/internal/pki/pki.go`):**
-   - Join tokens (`syn_join_...`) are single-use (consumed immediately upon the first `SignNodeCSR` exchange; replay attempts are rejected), carry a `30`-minute default TTL, and live exclusively in `core-gateway` process memory (never persisted to disk). Prefer passing `SYNAPSE_JOIN_TOKEN` as an environment variable rather than a CLI argument so it does not appear in process listings.
+   - Join tokens (`syn_join_...`) are single-use (consumed immediately upon the first `SignNodeCSR` exchange; replay attempts are rejected), carry a `30`-minute default TTL, and live exclusively in `core-gateway` process memory (never persisted to disk). UI and MCP helpers generate `https://`-only enrollment commands that prompt silently (`read -r -s`) and pass `SYNAPSE_JOIN_TOKEN` via environment variable (consumed by `install-axon.sh`, `/install.sh`, and `axon join`/`switch`/`add-core`/`run`) so tokens never appear in shell history or process listings (`ps aux`).
 3. **Hardened Core Bootstrap (`scripts/deploy-core.sh`):**
    - Does not execute third-party `curl | sh` Docker installers, generates `SYNAPSE_MASTER_KEY` solely from `openssl rand` or `/dev/urandom`, writes `.env` under `umask 077` (`chmod 600`), and defaults `SYNAPSE_DEBUG` to `0`.
 

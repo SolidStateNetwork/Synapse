@@ -103,7 +103,7 @@ export function ReverseProxyWorkbenchPanel({
         <iframe
           key={`${previewPort}-${previewSubPath}-${previewReloadNonce}`}
           title="Synapse Reverse Proxy Preview"
-          src={`${gatewayUrl}/preview/${activeProject?.project_id}/${
+          src={`/api/preview/${activeProject?.project_id}/${
             activeSvc?.node_id || primaryNode || "unassigned"
           }/${previewPort}${
             previewSubPath.startsWith("/")

@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildNodeInstallCommand,
+  buildNodeSwitchCommand,
+  normalizeEnrollmentHttpsOrigin,
+} from "@/lib/enrollmentCommands";
 import { useI18n } from "@/lib/i18n";
 import { safeFetchJson } from "@/lib/safeFetch";
 import {
@@ -37,7 +42,12 @@ export function useControlCenterController() {
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [cartridges, setCartridges] = useState<CartridgeMeta[]>([]);
   const [gatewayNodes, setGatewayNodes] = useState<GatewayNode[]>([]);
-  const [gatewayUrl, setGatewayUrl] = useState("http://127.0.0.1:8081");
+  const [gatewayUrl, setGatewayUrl] = useState("https://<your-core-domain>");
+  const [authReady, setAuthReady] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [hasTotp, setHasTotp] = useState(false);
+  const [authRole, setAuthRole] = useState<"admin" | "operator">("admin");
 
   const [activeNav, setActiveNav] = useState<NavSection>("control-center");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -55,16 +65,32 @@ export function useControlCenterController() {
     events: Array<{ id: string; timestamp: string; severity: string; title: string; message: string; dispatched_to: string[] }>;
   } | null>(null);
   const [settingsAlertNotice, setSettingsAlertNotice] = useState<string | null>(null);
-  const [settingsAuthEnabled, setSettingsAuthEnabled] = useState(false);
+  const [settingsAuthEnabled, setSettingsAuthEnabled] = useState(true);
   const [settingsAdminPwd, setSettingsAdminPwd] = useState("");
   const [settingsOperatorPwd, setSettingsOperatorPwd] = useState("");
   const [settingsTotpPin, setSettingsTotpPin] = useState("");
   const [settingsAuthNotice, setSettingsAuthNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    safeFetchJson<{ config?: NonNullable<typeof settingsAlertConfig> }>("/api/alerts").then(({ data }) => { if (data?.config) setSettingsAlertConfig(data.config); });
-    safeFetchJson<{ enabled?: boolean }>("/api/auth").then(({ data }) => { if (typeof data?.enabled === "boolean") setSettingsAuthEnabled(data.enabled); });
+  const refreshAuthState = useCallback(async () => {
+    const { data } = await safeFetchJson<{
+      enabled?: boolean;
+      setup_required?: boolean;
+      authenticated?: boolean;
+      has_totp?: boolean;
+      has_totp_pin?: boolean;
+      role?: "admin" | "operator";
+    }>("/api/auth", { cache: "no-store" });
+    setSettingsAuthEnabled(data?.enabled !== false);
+    setSetupRequired(Boolean(data?.setup_required));
+    setHasTotp(Boolean(data?.has_totp_pin || data?.has_totp));
+    if (data?.role) setAuthRole(data.role);
+    setAuthenticated(Boolean(data?.authenticated));
+    setAuthReady(true);
   }, []);
+
+  useEffect(() => {
+    void refreshAuthState();
+  }, [refreshAuthState]);
 
   const [peerSearch, setPeerSearch] = useState("");
   const [peerTierFilter, setPeerTierFilter] = useState<string>("ALL");
@@ -178,18 +204,12 @@ export function useControlCenterController() {
         setIfChanged(setBlueprints, data.blueprints || []);
         setIfChanged(setGatewayNodes, data.gateway_nodes || []);
 
-        if (data.gateway_url) {
-          let resolvedUrl = String(data.gateway_url);
-          if (
-            typeof window !== "undefined" &&
-            (resolvedUrl.includes("core-gateway") ||
-              resolvedUrl.includes("127.0.0.1") ||
-              resolvedUrl.includes("localhost"))
-          ) {
-            resolvedUrl = `${window.location.protocol}//${window.location.hostname}:8081`;
-          }
+        if (typeof window !== "undefined") {
+          const candidate = normalizeEnrollmentHttpsOrigin(
+            `${window.location.protocol}//${window.location.host}`
+          );
           setGatewayUrl((prev) =>
-            prev === "http://127.0.0.1:8081" ? resolvedUrl : prev
+            prev === "https://<your-core-domain>" ? candidate : prev
           );
         }
 
@@ -413,9 +433,13 @@ export function useControlCenterController() {
   }
 
   useEffect(() => {
+    if (!authenticated) return;
     loadWorkspace(undefined, true);
+    safeFetchJson<{ config?: NonNullable<typeof settingsAlertConfig> }>("/api/alerts").then(({ data }) => {
+      if (data?.config) setSettingsAlertConfig(data.config);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authenticated]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -451,11 +475,12 @@ export function useControlCenterController() {
   }, [copilot]);
 
   useEffect(() => {
+    if (!authenticated) return;
     const timer = setInterval(() => {
       loadWorkspace(activeProject?.project_id, false);
     }, 5000);
     return () => clearInterval(timer);
-  }, [loadWorkspace, activeProject?.project_id]);
+  }, [authenticated, loadWorkspace, activeProject?.project_id]);
 
   async function handleSaveBrainDoc(doc: "Architecture.md" | "Memory.md") {
     if (!activeProject) return;
@@ -498,17 +523,19 @@ export function useControlCenterController() {
   );
 
   const oneLineInstallerCmd = infra.issuedToken
-    ? `curl -fsSL ${gatewayUrl.replace(/\/$/, "")}/install.sh | sudo sh -s -- ${
-        infra.issuedToken
-      } ${joinTier}${joinNodeName.trim() ? ` ${joinNodeName.trim()}` : ""}`
+    ? buildNodeInstallCommand({
+        gatewayUrl,
+        tier: joinTier,
+        nodeId: joinNodeName,
+      })
     : "";
 
   const rebindCliCmd = infra.issuedToken
-    ? `sudo axon switch --core ${gatewayUrl.replace(/\/$/, "")} --token ${
-        infra.issuedToken
-      } --tier ${joinTier}${
-        joinNodeName.trim() ? ` --node ${joinNodeName.trim()}` : ""
-      } --restart`
+    ? buildNodeSwitchCommand({
+        gatewayUrl,
+        tier: joinTier,
+        nodeId: joinNodeName,
+      })
     : "";
 
   const sidebarItems = buildControlCenterSidebarItems({
@@ -520,6 +547,7 @@ export function useControlCenterController() {
   });
 
   return {
+    authReady, authenticated, setupRequired, hasTotp, authRole, refreshAuthState,
     locale, projects, activeProject, architectureMd, setArchitectureMd, memoryMd, setMemoryMd,
     secretKeys, auditLogs, cartridges, gatewayNodes, gatewayUrl, setGatewayUrl,
     activeNav, setActiveNav, sidebarCollapsed, setSidebarCollapsed, flowView, setFlowView,

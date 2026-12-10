@@ -10,8 +10,7 @@ import {
   resolveTargetNodeId,
   safeParseRequestJson,
 } from "@/lib/runtimeResolver";
-import { CORE_GATEWAY_URL as GATEWAY_URL } from "@/lib/gatewayClient";
-import { safeFetchJson } from "@/lib/safeFetch";
+import { gatewayFetchJson } from "@/lib/gatewayClient";
 
 export async function GET(req: NextRequest) {
   const projectId = resolveActiveProjectId(
@@ -84,7 +83,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "evaluate") {
       const triggered: unknown[] = [];
-      const res = await safeFetchJson(`${GATEWAY_URL}/api/v1/nodes`, {
+      const res = await gatewayFetchJson("/api/v1/nodes", {
         timeoutMs: 4000,
       });
       if (res.ok) {

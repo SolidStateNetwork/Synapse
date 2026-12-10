@@ -1,7 +1,7 @@
 import { dispatchAlertEvent, loadAlertConfig, saveAlertConfig, type AlertEvent } from "../alerts";
 import { recordCheckpoint } from "../checkpoints";
 import { resolveKnownNodeIps, resolveTargetNodeId } from "../runtimeResolver";
-import { safeFetchJson } from "../safeFetch";
+import { gatewayFetchJson } from "../gatewayClient";
 import { appendAuditLog, withProjectStateTransaction, type ProjectState } from "../vault";
 import { fetchGatewayNodes, type ToolDispatchResult } from "../orchestrator";
 
@@ -173,7 +173,7 @@ export async function dispatchSecopsAndWatchdogTool(
     }
 
     const scanCmd = `FAILED_COUNT=$(journalctl -u ssh -u sshd --no-pager -n 400 2>/dev/null | grep -iE "Failed password|Invalid user" | wc -l); ACCEPTED_COUNT=$(journalctl -u ssh -u sshd --no-pager -n 400 2>/dev/null | grep -iE "Accepted " | wc -l); TOP_IPS=$(journalctl -u ssh -u sshd --no-pager -n 400 2>/dev/null | grep -iE "Failed password|Invalid user" | grep -oE "([0-9]{1,3}\\.){3}[0-9]{1,3}" | sort | uniq -c | sort -nr | head -n 5 | awk '{print $2 ":" $1}' | tr '\\n' ','); printf "INTRUSION_%s|%s|%s|%s\\n" "RESULT" "$FAILED_COUNT" "$ACCEPTED_COUNT" "$TOP_IPS"`;
-    const ptyRes = await safeFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
+    const ptyRes = await gatewayFetchJson(`${coreGatewayUrl}/api/v1/rpc/pty`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

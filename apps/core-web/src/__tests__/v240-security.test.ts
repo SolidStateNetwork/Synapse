@@ -36,8 +36,8 @@ function makePostReq(
   });
 }
 
-function makeGetReq(urlPath: string): NextRequest {
-  return new NextRequest(`http://127.0.0.1:3000${urlPath}`, { method: "GET" });
+function makeGetReq(urlPath: string, headers: Record<string, string> = {}): NextRequest {
+  return new NextRequest(`http://127.0.0.1:3000${urlPath}`, { method: "GET", headers });
 }
 
 describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PBKDF2 Vault & Standalone MCP Server", () => {
@@ -230,14 +230,19 @@ describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PB
     const projId = "v240-ratelimit-proj";
     ensureProjectVault(projId);
 
+    const bootAdmin = createMcpApiKey(projId, "Bootstrap Admin", ["admin"]);
     const createRes = await postMcp(
-      makePostReq("/api/mcp", {
-        action: "create_key",
-        project_id: projId,
-        name: "Low Rate Key",
-        scopes: ["read"],
-        rate_limit_per_min: 2,
-      })
+      makePostReq(
+        "/api/mcp",
+        {
+          action: "create_key",
+          project_id: projId,
+          name: "Low Rate Key",
+          scopes: ["read"],
+          rate_limit_per_min: 2,
+        },
+        { authorization: `Bearer ${bootAdmin.plaintext_token}` }
+      )
     );
     assert.equal(createRes.status, 201);
     const createdKey = await createRes.json();
@@ -290,13 +295,15 @@ describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PB
     assert.equal(chainCheck.last_hash, entries[0].entry_hash);
 
     // Verify via /api/mcp action: verify_audit_chain and GET /api/mcp
+    const auditReader = createMcpApiKey(projId, "Audit Reader", ["read"]);
+    const auditHeaders = { authorization: `Bearer ${auditReader.plaintext_token}` };
     const apiChainRes = await postMcp(
-      makePostReq("/api/mcp", { action: "verify_audit_chain", project_id: projId })
+      makePostReq("/api/mcp", { action: "verify_audit_chain", project_id: projId }, auditHeaders)
     );
     const apiChainJson = await apiChainRes.json();
     assert.equal(apiChainJson.valid, true);
 
-    const getMcpRes = await getMcp(makeGetReq(`/api/mcp?project_id=${projId}`));
+    const getMcpRes = await getMcp(makeGetReq(`/api/mcp?project_id=${projId}`, auditHeaders));
     const getMcpJson = await getMcpRes.json();
     assert.equal(getMcpJson.audit_chain.valid, true);
 
@@ -393,7 +400,7 @@ describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PB
     const mcpPkgJson = JSON.parse(
       fs.readFileSync(path.join(repoRoot, "packages/mcp-server/package.json"), "utf8")
     );
-    assert.equal(mcpPkgJson.version, "2.5.0");
+    assert.equal(mcpPkgJson.version, "2.5.1");
 
     const mod = await import(`file://${mcpServerPath.replace(/\\/g, "/")}`);
     const standaloneTools = mod.getStandaloneMcpToolDefinitions();
@@ -415,7 +422,7 @@ describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PB
     }
 
     const initRes = await mod.handleMcpRpcRequest({ jsonrpc: "2.0", id: 1, method: "initialize" });
-    assert.equal(initRes.result.serverInfo.version, "2.5.0");
+    assert.equal(initRes.result.serverInfo.version, "2.5.1");
 
     const resList = await mod.handleMcpRpcRequest(
       { jsonrpc: "2.0", id: 2, method: "resources/list" },
@@ -474,8 +481,15 @@ describe("Synapse v2.4.0 — Phase 7 Zero-Trust Security, Hash-Chained Audit, PB
   it("44. M7.1 Edge Case: Revoked or invalid MCP API Keys are immediately rejected with 401", async () => {
     const projId = "v240-revoke-proj";
     ensureProjectVault(projId);
+    const revokerAdmin = createMcpApiKey(projId, "Revoker Admin", ["admin"]);
     const created = createMcpApiKey(projId, "Ephemeral Key", ["read"]);
-    await postMcp(makePostReq("/api/mcp", { action: "revoke_key", project_id: projId, key_id: created.key.key_id }));
+    await postMcp(
+      makePostReq(
+        "/api/mcp",
+        { action: "revoke_key", project_id: projId, key_id: created.key.key_id },
+        { authorization: `Bearer ${revokerAdmin.plaintext_token}` }
+      )
+    );
     const res = await postMcp(
       makePostReq(
         "/api/mcp",

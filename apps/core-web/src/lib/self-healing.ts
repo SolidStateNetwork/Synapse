@@ -10,8 +10,7 @@ import {
   writeBrainDoc,
 } from "@/lib/vault";
 import { resolveActiveProjectId, resolveTargetNodeId } from "@/lib/runtimeResolver";
-import { CORE_GATEWAY_URL as GATEWAY_URL } from "./gatewayClient";
-import { safeFetchJson } from "./safeFetch";
+import { gatewayFetchJson } from "./gatewayClient";
 
 export * from "./self-healing/serviceMeshAndBuilder";
 
@@ -211,7 +210,7 @@ export async function executeAutonomousSelfHeal(params: {
   ];
 
   try {
-    const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+    const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -387,7 +386,7 @@ export async function executeLiveServiceProbe(params: {
   if (nodeId) {
     try {
       const probeCmd = `PROBE=$(curl -s -o /dev/null -w "%{http_code}|%{time_total}" --max-time 3 http://127.0.0.1:${port}/ 2>/dev/null || echo "000|0.001"); printf "LIVE_%s|%s\\n" "PROBE" "$PROBE"`;
-      const ptyRes = await safeFetchJson(`${GATEWAY_URL}/api/v1/rpc/pty`, {
+      const ptyRes = await gatewayFetchJson("/api/v1/rpc/pty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

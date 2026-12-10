@@ -233,7 +233,7 @@ fi
 if [ -n "$NODE_ID" ]; then
   set -- "$@" --node-id "$NODE_ID"
 fi
-"$INSTALL_DIR/axon" "$@" "$TOKEN"
+SYNAPSE_JOIN_TOKEN="$TOKEN" "$INSTALL_DIR/axon" "$@"
 
 if [ "$(id -u)" -eq 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   cat >/etc/systemd/system/axon.service <<EOF

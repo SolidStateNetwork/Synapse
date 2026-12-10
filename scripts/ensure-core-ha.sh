@@ -22,6 +22,8 @@ After=network-online.target
 Type=simple
 WorkingDirectory=${REPO_ROOT}
 Environment=SYNAPSE_DATA_DIR=${REPO_ROOT}/.synapse-data
+Environment=SYNAPSE_ENROLL_HTTP_ADDR=:8081
+Environment=SYNAPSE_GATEWAY_HTTP_ADDR=127.0.0.1:8082
 Environment=SYNAPSE_AXON_BINARY_PATH=${REPO_ROOT}/bin/axon
 ExecStart=${REPO_ROOT}/bin/core-gateway
 Restart=always
@@ -40,9 +42,10 @@ After=network-online.target synapse-core-gateway.service
 [Service]
 Type=simple
 WorkingDirectory=${REPO_ROOT}/apps/core-web
+Environment=SYNAPSE_DATA_DIR=${REPO_ROOT}/.synapse-data
 Environment=SYNAPSE_VAULT_DIR=${REPO_ROOT}/.synapse-data/projects
 Environment=SYNAPSE_CARTRIDGES_DIR=${REPO_ROOT}/cartridges
-Environment=CORE_GATEWAY_URL=http://127.0.0.1:8081
+Environment=CORE_GATEWAY_URL=http://127.0.0.1:8082
 Environment=PORT=3000
 ExecStartPre=-/usr/bin/cp -r ${REPO_ROOT}/apps/core-web/.next/static ${REPO_ROOT}/apps/core-web/.next/standalone/.next/
 ExecStart=/usr/bin/node ${REPO_ROOT}/apps/core-web/.next/standalone/server.js

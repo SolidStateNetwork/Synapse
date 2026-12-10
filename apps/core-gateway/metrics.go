@@ -12,65 +12,20 @@ import (
 	"github.com/SolidStateNetwork/Synapse/apps/core-gateway/internal/pki"
 )
 
-func registerEnterpriseRoutes(mux *http.ServeMux, authority *pki.Authority, nodeHub *hub.Hub, startedAt time.Time) {
-	// M8.1: Certificate Revocation List (CRL.json) & Instant Yamux Session Eviction
-	mux.HandleFunc("/api/v1/nodes/revoke", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
-			writeJSON(w, http.StatusOK, map[string]any{
-				"revoked": authority.ListRevokedCerts(),
-			})
-			return
-		}
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		var body struct {
-			NodeID    string `json:"node_id"`
-			SerialHex string `json:"serial_hex"`
-			Reason    string `json:"reason"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
-			return
-		}
-		serial := strings.TrimSpace(body.SerialHex)
-		if serial == "" && body.NodeID != "" && nodeHub != nil {
-			serial = nodeHub.GetNodeCertSerial(body.NodeID)
-		}
-		entry, err := authority.RevokeCertSerial(serial, body.NodeID, body.Reason)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
-			return
-		}
-		evicted := false
-		if nodeHub != nil && strings.TrimSpace(body.NodeID) != "" {
-			evicted = nodeHub.EvictNode(body.NodeID, entry.Reason)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":        true,
-			"revoked_entry":  entry,
-			"session_evicted": evicted,
-		})
-	})
-
-	mux.HandleFunc("/api/v1/crl", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"entries": authority.ListRevokedCerts(),
-			"count":   len(authority.ListRevokedCerts()),
-		})
-	})
-
-	// M8.5: OpenTelemetry / Prometheus Metrics Exporter (:8081/metrics & /api/v1/metrics)
-	metricsHandler := func(w http.ResponseWriter, r *http.Request) {
+func newMetricsHandler(authority *pki.Authority, nodeHub *hub.Hub, startedAt time.Time) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		expectedToken := strings.TrimSpace(os.Getenv("SYNAPSE_METRICS_TOKEN"))
-		if expectedToken != "" {
-			authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
-			queryTok := strings.TrimSpace(r.URL.Query().Get("token"))
-			if authHdr != "Bearer "+expectedToken && queryTok != expectedToken {
-				http.Error(w, "unauthorized metrics scrape", http.StatusUnauthorized)
-				return
-			}
+		if expectedToken == "" {
+			http.NotFound(w, r)
+			return
+		}
+		candidate := extractBearerOrHeaderToken(r, "X-Synapse-Metrics-Token")
+		if candidate == "" {
+			candidate = strings.TrimSpace(r.URL.Query().Get("token"))
+		}
+		if !constantTimeTokenEqual(expectedToken, candidate) {
+			http.Error(w, "unauthorized metrics scrape", http.StatusUnauthorized)
+			return
 		}
 
 		nodes := nodeHub.ListNodes()
@@ -83,13 +38,13 @@ func registerEnterpriseRoutes(mux *http.ServeMux, authority *pki.Authority, node
 
 		if strings.Contains(r.Header.Get("Accept"), "application/json") || r.URL.Query().Get("format") == "json" {
 			writeJSON(w, http.StatusOK, map[string]any{
-				"service":          "synapse-core-gateway",
-				"version":          "v2.5.0",
-				"uptime_sec":       int64(time.Since(startedAt).Seconds()),
-				"connected_nodes":  len(nodes),
-				"revoked_certs":    revokedCount,
-				"issued_tokens":    activeTokens,
-				"nodes":            nodes,
+				"service":         "synapse-core-gateway",
+				"version":         gatewayVersion,
+				"uptime_sec":      int64(time.Since(startedAt).Seconds()),
+				"connected_nodes": len(nodes),
+				"revoked_certs":   revokedCount,
+				"issued_tokens":   activeTokens,
+				"nodes":           nodes,
 			})
 			return
 		}
@@ -131,7 +86,63 @@ func registerEnterpriseRoutes(mux *http.ServeMux, authority *pki.Authority, node
 		}
 		_, _ = w.Write([]byte(sb.String()))
 	}
+}
 
+func registerEnterpriseRoutes(
+	mux *http.ServeMux,
+	authority *pki.Authority,
+	nodeHub *hub.Hub,
+	internalToken string,
+	startedAt time.Time,
+) {
+	mux.HandleFunc("/api/v1/nodes/revoke", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"revoked": authority.ListRevokedCerts(),
+			})
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var body struct {
+			NodeID    string `json:"node_id"`
+			SerialHex string `json:"serial_hex"`
+			Reason    string `json:"reason"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		serial := strings.TrimSpace(body.SerialHex)
+		if serial == "" && body.NodeID != "" && nodeHub != nil {
+			serial = nodeHub.GetNodeCertSerial(body.NodeID)
+		}
+		entry, err := authority.RevokeCertSerial(serial, body.NodeID, body.Reason)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		evicted := false
+		if nodeHub != nil && strings.TrimSpace(body.NodeID) != "" {
+			evicted = nodeHub.EvictNode(body.NodeID, entry.Reason)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":         true,
+			"revoked_entry":   entry,
+			"session_evicted": evicted,
+		})
+	}))
+
+	mux.HandleFunc("/api/v1/crl", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"entries": authority.ListRevokedCerts(),
+			"count":   len(authority.ListRevokedCerts()),
+		})
+	}))
+
+	metricsHandler := newMetricsHandler(authority, nodeHub, startedAt)
 	mux.HandleFunc("/metrics", metricsHandler)
 	mux.HandleFunc("/api/v1/metrics", metricsHandler)
 }
