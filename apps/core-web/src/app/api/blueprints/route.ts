@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { recordCheckpoint } from "@/lib/checkpoints";
 import { gatewayExecPty, normalizeApiParams } from "@/lib/gatewayClient";
@@ -95,7 +96,7 @@ export async function POST(req: NextRequest) {
       setSecret(
         projectId,
         bp.secret_key,
-        `syn_bp_${Math.random().toString(36).slice(2, 14)}`
+        `syn_bp_${crypto.randomBytes(16).toString("hex")}`
       );
     }
 

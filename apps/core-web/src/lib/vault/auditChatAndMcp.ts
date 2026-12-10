@@ -461,8 +461,15 @@ export function verifyMcpRequestSignature(
     const msg = "Replay guard: X-Synapse-Timestamp outside 300s replay window";
     return { valid: false, reason: msg, error: msg };
   }
-  const effectiveSecret =
-    process.env.SYNAPSE_MCP_HMAC_SECRET || secret || "synapse-mcp-hmac";
+  const effectiveSecret = (
+    process.env.SYNAPSE_MCP_HMAC_SECRET ||
+    secret ||
+    ""
+  ).trim();
+  if (!effectiveSecret) {
+    const msg = "Missing HMAC signing secret for X-Synapse-Signature verification";
+    return { valid: false, reason: msg, error: msg };
+  }
   const payload = `${timestampHeader!.trim()}.${rawBody}`;
   const expectedHex = crypto
     .createHmac("sha256", effectiveSecret)

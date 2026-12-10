@@ -26,6 +26,7 @@ import {
   VaultKeyMismatchError,
   VaultMasterKeyError,
   verifyAuditChain,
+  verifyMcpRequestSignature,
 } from "../lib/vault";
 import { formatPreRekeyUtcTimestamp } from "../lib/vault/secretsMigration";
 
@@ -406,5 +407,32 @@ describe("Synapse P1b Runtime Hardening — Vault Master Key, Strict Decryption 
       fs.readFileSync(collidingBackupPath, "utf8"),
       "existing-backup-do-not-clobber"
     );
+  });
+
+  it("68. P1b (9): Rejects X-Synapse-Signature fail-closed when no MCP HMAC secret or token is present", () => {
+    const savedHmacEnv = process.env.SYNAPSE_MCP_HMAC_SECRET;
+    delete process.env.SYNAPSE_MCP_HMAC_SECRET;
+    try {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" });
+      const forgedWithFormerConstant = crypto
+        .createHmac("sha256", "synapse-mcp-hmac")
+        .update(`${ts}.${body}`)
+        .digest("hex");
+      const check = verifyMcpRequestSignature(
+        "",
+        body,
+        forgedWithFormerConstant,
+        ts
+      );
+      assert.equal(check.valid, false);
+      assert.ok((check.reason || "").includes("Missing HMAC signing secret"));
+    } finally {
+      if (savedHmacEnv !== undefined) {
+        process.env.SYNAPSE_MCP_HMAC_SECRET = savedHmacEnv;
+      } else {
+        delete process.env.SYNAPSE_MCP_HMAC_SECRET;
+      }
+    }
   });
 });

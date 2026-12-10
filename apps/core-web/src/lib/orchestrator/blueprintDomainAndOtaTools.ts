@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import path from "path";
 import { recordCheckpoint } from "../checkpoints";
 import { gatewayExecPty } from "../gatewayClient";
@@ -118,7 +119,7 @@ export async function dispatchBlueprintDomainAndOtaTool(
       setSecret(
         projectId,
         bp.secret_key,
-        `syn_bp_${Math.random().toString(36).slice(2, 14)}`
+        `syn_bp_${crypto.randomBytes(16).toString("hex")}`
       );
     }
     const ptyJson = await gatewayExecPty({
