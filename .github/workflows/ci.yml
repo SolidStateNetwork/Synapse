@@ -75,8 +75,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y shellcheck
           fi
-          shellcheck -S warning scripts/*.sh
-          for script in scripts/*.sh; do
+          shellcheck -S warning scripts/*.sh scripts/dev/*.sh
+          for script in scripts/*.sh scripts/dev/*.sh; do
             bash -n "${script}"
             if ! head -n 1 "${script}" | grep -q bash; then
               sh -n "${script}"
@@ -133,3 +133,37 @@ jobs:
         run: |
           npm run build
           npm sbom --sbom-format cyclonedx > sbom-core-web.cdx.json
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    needs: [verify]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/core-web/package-lock.json
+
+      - name: Install Core-Web Dependencies & Chromium Browser
+        working-directory: apps/core-web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Build Production Next.js Bundle for E2E
+        working-directory: apps/core-web
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+      - name: Run Playwright E2E & WCAG 2.1 AA Axe Suite
+        working-directory: apps/core-web
+        env:
+          CI: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run e2e
