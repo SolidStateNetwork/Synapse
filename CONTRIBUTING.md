@@ -43,6 +43,14 @@ npm --prefix apps/core-web run build
 - **Coverage Gates**: Every Go package in `./proto/...`, `./agents/axon/...`, and `./apps/core-gateway/...` must maintain `>= 85%` statement coverage with `-race` enabled, and `apps/core-web` must maintain `>= 90%` overall line coverage via `node --experimental-test-coverage`.
 - **Shell Script Verification**: Installer and HA scripts (`scripts/*.sh`) must pass `bash -n`, `sh -n`, and `shellcheck -S warning`.
 
+## Workflow: branch, PR, green CI, merge commit
+
+Never commit or push directly to `main`. Every contribution follows this workflow:
+1. Create a branch `<type>/<slug>` from an up-to-date `main` and enable local hooks (`git config core.hooksPath .githooks`).
+2. Write repository files, comments, and Conventional Commits in English, and update `memory/PROJECT_STATE.md`, `memory/MILESTONES.md`, and `memory/BLACKBOX.md` (`[BB-XXX]`, newest first) in the same PR when applicable.
+3. Run the local verification gates (`python playbooks/scripts/verify-lexicon-completeness.py`, `python .agents/scripts/render-agent-files.py --check`, `python .agents/scripts/verify-skills-lock.py`, Go tests, and `apps/core-web` tests/build).
+4. Push the branch, open a pull request against `main`, wait until all CI checks are green, merge with a merge commit (no `--no-verify`, no force-push to `main`), verify CI on `main`, and delete the branch.
+
 ## Commit Message Convention
 
 We follow [Conventional Commits](https://www.conventionalcommits.org/):
