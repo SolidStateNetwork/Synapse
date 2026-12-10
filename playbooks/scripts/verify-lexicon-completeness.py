@@ -2,9 +2,10 @@
 """
 verify-lexicon-completeness.py — Single-Repo Clean-Room & Lexicon Verifier for SolidStateNetwork/Synapse
 Ensures:
-1. All mandatory streamlined governance, memory, architecture, and playbook files exist.
-2. Deleted cross-repo bloat and duplicate instruction files do not reappear.
-3. Zero leaked infrastructure IPs, internal mesh domains, local workstation paths, or cross-repo sibling references in tracked files.
+1. All mandatory streamlined governance, memory, architecture, rebuild-doc, rule, skill, and playbook files exist.
+2. memory/BLACKBOX.md stays within the 650-line ceiling before archive rotation.
+3. Deleted cross-repo bloat and duplicate instruction files do not reappear.
+4. Zero leaked infrastructure IPs, internal mesh domains, local workstation paths, or cross-repo sibling references in tracked files.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parents[2]
+MAX_BLACKBOX_LINES = 650
 
 REQUIRED_FILES = [
     "README.md",
@@ -29,6 +31,21 @@ REQUIRED_FILES = [
     ".agents/hooks.json",
     ".agents/scripts/session-start-lexicon.py",
     ".agents/scripts/stop-verify-git.py",
+    ".agents/scripts/render-agent-files.py",
+    ".agents/scripts/verify-skills-lock.py",
+    ".agents/rules/00-core-isolation-and-language.md",
+    ".agents/rules/10-quality-gates.md",
+    ".agents/rules/20-clean-room.md",
+    ".agents/rules/30-git-workflow.md",
+    ".agents/rules/40-memory-and-handover.md",
+    ".agents/rules/50-architecture-compliance.md",
+    ".agents/rules/60-skills-and-rule-precedence.md",
+    ".agents/skills/axon-safe-update/SKILL.md",
+    ".agents/skills/blackbox-entry/SKILL.md",
+    ".agents/skills/panic-runbook/SKILL.md",
+    ".agents/skills/synapse-module-contract/SKILL.md",
+    ".agents/skills/synapse-release/SKILL.md",
+    "skills-lock.json",
     ".githooks/pre-commit",
     "memory/PROJECT_STATE.md",
     "memory/MILESTONES.md",
@@ -38,6 +55,17 @@ REQUIRED_FILES = [
     "architecture/02-mtls-tunnel-and-axon-agent.md",
     "architecture/03-ai-orchestrator-and-mcp-server.md",
     "architecture/04-resilience-security-and-ota.md",
+    "docs/README.md",
+    "docs/VISION.md",
+    "docs/ARCHITECTURE.md",
+    "docs/ROADMAP.md",
+    "docs/DECISIONS.md",
+    "docs/OPEN-QUESTIONS.md",
+    "docs/TOOL-REPLACEMENT.md",
+    "docs/DEPENDENCIES.md",
+    "docs/RISKS.md",
+    "docs/contracts/module.v1.md",
+    "modules/README.md",
     "playbooks/01-feature-and-milestone-sop.md",
     "playbooks/02-container-lab-and-release-sop.md",
     "playbooks/scripts/verify-lexicon-completeness.py",
@@ -72,6 +100,15 @@ def main() -> int:
     for rel in REQUIRED_FILES:
         if not (ROOT / rel).exists():
             errors.append(f"Missing required file: {rel}")
+
+    blackbox_path = ROOT / "memory" / "BLACKBOX.md"
+    if blackbox_path.is_file():
+        bb_lines = len(blackbox_path.read_text(encoding="utf-8").splitlines())
+        if bb_lines > MAX_BLACKBOX_LINES:
+            errors.append(
+                f"memory/BLACKBOX.md has {bb_lines} lines (limit {MAX_BLACKBOX_LINES}); "
+                "rotate oldest entries to memory/archive/"
+            )
 
     for rel in FORBIDDEN_PATHS:
         if (ROOT / rel).exists():

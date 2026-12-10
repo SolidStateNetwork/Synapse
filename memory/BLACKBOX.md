@@ -1,8 +1,9 @@
 # ⬛ GLOBAL MEMORY BLACKBOX — Chronological Engineering Log & ADRs
 
-> **PURPOSE OF THIS FILE:**  
+> **PURPOSE & ORDERING CONVENTION:**  
 > `BLACKBOX.md` is the central, append-only long-term engineering log and Architecture Decision Record of **Synapse (`SolidStateNetwork/Synapse`)**.  
-> **Every AI agent and developer** implementing features, extending the architecture, or cutting releases **must** record a structured entry here (newest entries always at the **top**).
+> - **Append-Only, Newest First (Top):** Historical entries are never rewritten in place; every new `[BB-XXX]` entry (`highest existing ID + 1`) is prepended at the **top** of the Chronological Engineering Log so `.agents/scripts/session-start-lexicon.py` surfaces the top context accurately.  
+> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: none rotated).
 
 ---
 
@@ -30,10 +31,24 @@
 | **ADR-004** | **Automatic Pre-Flight Time-Machine Checkpoints (`chk-...`) Before Every Mutation** | Before every blueprint deploy, GitOps rollout/teardown, custom service deploy, live-code hot-reload, firewall update, and OTA system update, a restorable snapshot is automatically created to guarantee 1-click rollbacks. |
 | **ADR-005** | **Strict Modularization & Coverage Gates (`< 500` Lines Go, `< 600` Lines TS/TSX, `>= 90%` Go Coverage, `0` `any` Types)** | Prevents monolithic files, keeps context windows focused for AI agents, and enforces durable code quality through automated CI and pre-commit checks. |
 | **ADR-006** | **Public Clean-Room Policy, Strict Single-Repo Scope & Local 2-Container Lab (`containers/`)** | As a standalone public repository, Synapse contains zero real server IPs, zero local user paths (`/home/<user>`), zero secrets, and zero cross-repo coupling. End-to-end development and verification run inside two isolated local containers (`synapse-core` + `synapse-muscle`). |
+| **ADR-007 to ADR-018** | **Synapse Single-Binary Rebuild Decisions (`D1`–`D11`)** | ADR-007 to ADR-018: see [`docs/adr/`](../docs/adr/) and [`docs/DECISIONS.md`](../docs/DECISIONS.md). |
 
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-022] 2026-12-10 10:25 (CET) – [ARCH-LEXICON / v2.5.0] P0 Foundation for the Synapse Rebuild (Plan Docs, Single-Source Agent Rules & Skills, Module Skeleton)
+- **Actor:** Antigravity (Gemini)
+- **Type:** `ARCHITECTURE`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Establish the documentation, ADR, governance, skill-pinning, and module-skeleton foundation (`P0` + `P1a`) to rebuild Synapse into a single-binary primary operations cockpit (`Z0` build over buy, `Z8` `< 5 min` single-file zero-dependency install) without modifying any `v2.5.0` runtime code or dependencies.
+- **Completed Steps:**
+  1. **Package A (`docs/`):** Added sanitized English rebuild specs (`docs/README.md`, `VISION.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `DECISIONS.md`, `OPEN-QUESTIONS.md`, `TOOL-REPLACEMENT.md`, `DEPENDENCIES.md`, `RISKS.md`, `contracts/module.v1.md`) and `docs/adr/ADR-007` through `ADR-018` (`D1`–`D11`).
+  2. **Package B (`modules/`):** Added pure-documentation directory stubs (`README.md`) for all 15 planned `module.v1` modules (`core`, `health`, `panic`, `backup`, `security`, `edge`, `deploy`, `logs`, `notify`, `status`, `archive`, `ai`, `widgets`, `stacks`, `alerts`) plus `modules/README.md`.
+  3. **Package C (`.agents/`, CI & Governance):** Created single-source rules in `.agents/rules/00`–`60` and deterministic generator `.agents/scripts/render-agent-files.py` rendering `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`; replaced the legacy direct-to-`main` push rule across agent docs, hooks, `CONTRIBUTING.md`, and `.github/pull_request_template.md` with branch + PR + green CI + merge commit; pinned 16 audited third-party skills and 5 local Synapse skills in `.agents/skills/` + `skills-lock.json` verified by `.agents/scripts/verify-skills-lock.py` (omitting `executing-plans` due to missing external `../subagent-driven-development/` dependency); added `.gitattributes` and CI drift guards (`render-agent-files.py --check`, `verify-skills-lock.py`, and `cmp` on duplicated MCP entry files) in `.github/workflows/ci.yml`.
+  4. **Package D (`memory/` & Verifier):** Documented the newest-first `<= 650`-line Blackbox rotation convention (`memory/archive/README.md`), updated `memory/PROJECT_STATE.md` (`ARCH-LEXICON`, `RULE-CARTRIDGES`, Section `5. Rebuild Track`) and `memory/MILESTONES.md` (`Phase 9`), and extended `playbooks/scripts/verify-lexicon-completeness.py` with the new mandatory artifacts and `650`-line `BLACKBOX.md` cap.
+  5. **Package E (`README.md` & `CONTRIBUTING.md`):** Aligned documented Go statement coverage thresholds from `>= 85%` to the enforced `>= 90%` gate.
+- **Verification:** `python playbooks/scripts/verify-lexicon-completeness.py` (PASSED, 46 mandatory artifacts, `BLACKBOX.md` `<= 650` lines, 0 leaks), `python .agents/scripts/render-agent-files.py --check` (EXIT 0), `python .agents/scripts/verify-skills-lock.py` (EXIT 0, 21/21 skills), `cmp apps/core-web/mcp-stdio.mjs packages/mcp-server/index.mjs` (EXIT 0), `node --check packages/mcp-server/index.mjs` (EXIT 0), Go/TS file-size checks (0 oversized), and `apps/core-web` suite (`npm ci`, `npm audit --audit-level=high` EXIT 0, `npx tsc --noEmit` 0 errors, `npm test` `59/59` passed, `npm run build` EXIT 0). Go isn't installed locally on this Windows workstation; Go `>= 90%` race/coverage verification runs in GitHub Actions CI.
 
 ### [BB-021] 2026-12-08 20:15 (UTC) – [ARCH-LEXICON / v2.5.0] Repair GitHub Actions CI and Release Workflows
 - **Actor:** Cursor Grok 4.7
