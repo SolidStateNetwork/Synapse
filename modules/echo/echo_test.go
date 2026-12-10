@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ func TestEchoPassesModuleV1ContractSuiteUnixAndHTTP(t *testing.T) {
 	t.Setenv(modulecontract.ModuleTokenEnvVar, "tok-echo-unix-secret")
 	t.Setenv(modulecontract.ModuleVaultSubkeyEnvVar, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr syncBuffer
 	doneCh := make(chan error, 1)
 	go func() {
 		doneCh <- RunProcess(ctx, []string{"--socket", sockPath}, "v2.5.1", &stdout, &stderr)
@@ -80,7 +81,7 @@ func TestEchoPassesModuleV1ContractSuiteUnixAndHTTP(t *testing.T) {
 	// 2. Run full module.v1 contract verification over 127.0.0.1 loopback HTTP fallback.
 	ctxHTTP, cancelHTTP := context.WithCancel(context.Background())
 	defer cancelHTTP()
-	var outHTTP bytes.Buffer
+	var outHTTP syncBuffer
 	doneHTTP := make(chan error, 1)
 	go func() {
 		doneHTTP <- RunProcess(ctxHTTP, []string{"--listen", "127.0.0.1:0"}, "", &outHTTP, &stderr)
@@ -168,4 +169,21 @@ func TestEchoNegativeHandlerPathsAndFlagErrors(t *testing.T) {
 	if err := RunProcess(context.Background(), []string{}, "v2.5.1", &out, &errBuf); err == nil {
 		t.Fatal("expected error when neither --socket nor --listen is provided")
 	}
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.String()
 }
