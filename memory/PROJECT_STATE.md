@@ -48,7 +48,7 @@
 ## 4. Current Test & Verification Status
 
 - **Go Unit & Race Tests (`11` Packages):** All **11 packages** achieve **`>= 90.0%`** statement coverage (`proto` `100.0%`, `apps/core-gateway` `91.2%`, `internal/hub` `90.8%`, `internal/pki` `92.2%`, `internal/proxy` `95.9%`, `agents/axon/cmd/axon` `90.0%`, `internal/fs` `91.2%`, `internal/guard` `94.9%`, `internal/health` `91.1%`, `internal/pty` `90.2%`, `internal/tunnel` `90.2%`).
-- **GitHub Actions:** `ci.yml` (Go 1.27.5, Node.js 22, `>= 90%` Go coverage, ShellCheck on `scripts/`) runs on pushes to `main`, tags, and pull requests. `release.yml` builds multi-arch binaries and both GHCR images on pull requests without publishing; `v*.*.*` tags and `workflow_dispatch` publish with `GITHUB_TOKEN` (no extra repository secrets).
+- **GitHub Actions:** `ci.yml` (Go 1.27.5, Node.js 22, `>= 90%` Go coverage, ShellCheck on `scripts/`) runs on pushes to `main`, tags, and pull requests. `release.yml` uses a `docker-container` Buildx builder for both images, with provenance and SBOM on every run. Pull requests export OCI archives and check the attestations; `v*.*.*` tags and `workflow_dispatch` of an existing tag also push to GHCR and publish the GitHub Release with `GITHUB_TOKEN` (no extra repository secrets).
 - **TypeScript / Next.js 15 Test Suite (`8` Test Suites, `68/68` Tests Passing):**
   - `src/__tests__/synapse.test.ts` (Vault, Orchestrator, Cartridges, 4-Doc Lexicon, Clean-Room Guard)
   - `src/__tests__/fault-injection.test.ts` (Corrupted JSON self-healing, rate limiting, guardrail faults)
