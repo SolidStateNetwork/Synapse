@@ -5,6 +5,8 @@ All notable changes to **Synapse** are documented in this file.
 ## [Unreleased]
 
 ### Added & Governance (`G1` — Repo Governance, Quality Ratchets, E2E & Agent Discipline)
+- **Accessible Base UI Kit (`apps/core-web/src/ui/{theme.css,Button.tsx,ConfirmDialog.tsx,focusTrap.ts,index.ts}`, `apps/core-web/tests/confirm-dialog.test.ts`)**:
+  - Added React 19 `Button` (`primary`, `secondary`, `danger`, `ghost` variants; `:focus-visible` ring; zero `forwardRef`) and WCAG-compliant `ConfirmDialog` (`role="dialog"`, `aria-modal="true"`, `aria-labelledby`/`aria-describedby`, `Escape` dismissal, `Tab`/`Shift+Tab` focus trap, and focus restoration) styled exclusively with `--syn-*` tokens in `src/ui/theme.css`, plus `tests/confirm-dialog.test.ts` wired into `npm test`.
 - **Architecture Quality Ratchet Suite & Design Token Theme (`apps/core-web/tests/architecture.test.ts`, `apps/core-web/tests/architecture-baseline.json`, `apps/core-web/src/ui/theme.css`)**:
   - Created `apps/core-web/src/ui/theme.css` centralizing the active Synapse color system into semantic `--syn-*` CSS custom properties without altering existing runtime views.
   - Added `apps/core-web/tests/architecture.test.ts` + `apps/core-web/tests/architecture-baseline.json` (wired into `npm test`) enforcing non-increasing baselines for per-file hex color literals (`45` total across `8` legacy files; allowed unconditionally only in `src/ui/theme.css`), `window.confirm` / `confirm(` calls (`0`), `< 600`-line TypeScript/TSX file sizes, UI complexity budgets (`9` main navigation items, `8` max tabs per view), and `src/ui` primitive imports for newly added UI components.

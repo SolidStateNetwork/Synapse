@@ -2,6 +2,7 @@ import { registerHooks } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(__dirname, "..");
@@ -48,5 +49,33 @@ registerHooks({
       }
     }
     return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url.endsWith(".css")) {
+      return {
+        format: "module",
+        source: "export {};\n",
+        shortCircuit: true,
+      };
+    }
+    if (url.endsWith(".tsx")) {
+      const filePath = fileURLToPath(url);
+      const rawSource = fs.readFileSync(filePath, "utf8");
+      const transpiled = ts.transpileModule(rawSource, {
+        fileName: filePath,
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+          sourceMap: false,
+        },
+      });
+      return {
+        format: "module",
+        source: transpiled.outputText,
+        shortCircuit: true,
+      };
+    }
+    return nextLoad(url, context);
   },
 });
