@@ -31,11 +31,22 @@
 | **ADR-004** | **Automatic Pre-Flight Time-Machine Checkpoints (`chk-...`) Before Every Mutation** | Before every blueprint deploy, GitOps rollout/teardown, custom service deploy, live-code hot-reload, firewall update, and OTA system update, a restorable snapshot is automatically created to guarantee 1-click rollbacks. |
 | **ADR-005** | **Strict Modularization & Coverage Gates (`< 500` Lines Go, `< 600` Lines TS/TSX, `>= 90%` Go Coverage, `0` `any` Types)** | Prevents monolithic files, keeps context windows focused for AI agents, and enforces durable code quality through automated CI and pre-commit checks. |
 | **ADR-006** | **Public Clean-Room Policy, Strict Single-Repo Scope & Local 2-Container Lab (`containers/`)** | As a standalone public repository, Synapse contains zero real server IPs, zero local user paths (`/home/<user>`), zero secrets, and zero cross-repo coupling. End-to-end development and verification run inside two isolated local containers (`synapse-core` + `synapse-muscle`). |
-| **ADR-007 to ADR-023** | **Synapse Single-Binary Rebuild Decisions (`D1`–`D11`, `E2`, `E14`, `E17`, `E19`)** | ADR-007 to ADR-023: see [`docs/adr/`](../docs/adr/) and [`docs/DECISIONS.md`](../docs/DECISIONS.md). |
+| **ADR-007 to ADR-024** | **Synapse Single-Binary Rebuild Decisions (`D1`–`D11`, `E2`, `E14`, `E17`, `E19`, `R14`)** | ADR-007 to ADR-024: see [`docs/adr/`](../docs/adr/) and [`docs/DECISIONS.md`](../docs/DECISIONS.md). |
 
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-040] 2026-12-11 10:15 (CET) – [SYNAPSE-CORE-P2C / CORE-WEB / ARCH-LEXICON / v2.5.1] P2c Slice 2: Strangler Stage 1 Front-Door Reverse Proxy, Signed Session Bridge, Built-In TLS/ACME & `ADR-024`
+- **Actor:** Antigravity (Gemini)
+- **Type:** `ARCHITECTURE` | `FEATURE` | `SECURITY` | `TEST`
+- **Affected Modules:** `SYNAPSE-CORE-P2C` | `CORE-WEB` | `ARCH-LEXICON`
+- **Goal / Context:** Deliver Strangler Stage 1 (`ADR-016`, `ADR-024`) so `cmd/synapse` can optionally sit in front of `apps/core-web` (`:3000`) and `apps/core-gateway` (`:8081`) with single-login Go session validation, cryptographically signed `X-Synapse-FD-*` upstream headers, and built-in `file`/`acme` TLS termination without altering standalone single-binary (`ADR-010`) or default `v2.5.1` behavior.
+- **Completed Steps:**
+  1. Authored [`docs/adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md`](../docs/adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md) (`34` lines) and updated `docs/DECISIONS.md` and `docs/ARCHITECTURE.md` covering the Stage 1 routing table, `HKDF-SHA256` + `HMAC-SHA256` session bridge, `golang.org/x/crypto/acme` certificate management (`0` `go.mod`/`go.sum` changes), shared `SYNAPSE_DATA_DIR` token rules, and `502` upstream-outage isolation.
+  2. Implemented `internal/frontdoor` (`proxy.go`, `signature.go`, `tls.go`, `acme.go`, `91.1%` coverage) and wired flags/env vars in `cmd/synapse/{main,frontdoor_flags}.go` (`92.3%` coverage): `--legacy-web-url`, `--gateway-enroll-url`, `--tls-mode off|file|acme`, `--tls-cert`, `--tls-key` (`SIGHUP` hot reload), `--acme-domain` (mandatory FQDN whitelist), `--acme-email`, `--acme-cache-dir` (`0700`), `--acme-http-addr`, and `--insecure-http` non-loopback startup refusal.
+  3. Added opt-in `SYNAPSE_FRONT_DOOR=1` trust verification in `apps/core-web/src/middleware.ts` + `src/lib/frontDoorTrust.ts` (constant-time `±60 s` signature check, read-only `.synapse-internal.token` HKDF derivation, `admin`/`operator` RBAC preservation, byte-identical legacy path when unset), CSRF token forwarding in `src/lib/safeFetch.ts`, and `src/__tests__/front-door-trust.test.ts` (`94/94` `core-web` tests passing).
+- **Verification:** `internal/frontdoor` (`91.1%`) & `cmd/synapse` (`92.3%`) Go tests, `apps/core-web` `npm test` (`94/94` incl. `p1c-auth-hardening` & `front-door-trust`), live Front-Door + `core-web` + `core-gateway` single-sign-on counter-check (`/core/` setup -> `/` Control Center without second login, unauthenticated `/api/projects` -> `401`), `e2e:smoke`, `e2e`, and all clean-room/README/lexicon gates green.
 
 ### [BB-039] 2026-12-11 09:05 (CET) – [SYNAPSE-CORE-P2B / ARCH-LEXICON / v2.5.1] P2c Slice 1: Bilingual Embedded Go-Core UI (`de`/`en` Typed Catalogs, `LanguageSwitcher`, Relative Vite Base & `synapse-text` Alignment)
 - **Actor:** Antigravity (Gemini)

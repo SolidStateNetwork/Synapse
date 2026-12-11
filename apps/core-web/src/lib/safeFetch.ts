@@ -11,6 +11,29 @@ export interface SafeFetchResult<T = any> {
   text: () => Promise<string>;
 }
 
+let cachedFrontDoorCsrfToken = "";
+
+function normalizeHeadersWithOptionalCsrf(
+  url: string,
+  method: string | undefined,
+  headersInit: HeadersInit | undefined
+): HeadersInit | undefined {
+  const upper = (method || "GET").toUpperCase();
+  if (
+    !cachedFrontDoorCsrfToken ||
+    upper === "GET" ||
+    upper === "HEAD" ||
+    !url.startsWith("/api/")
+  ) {
+    return headersInit;
+  }
+  const merged = new Headers(headersInit);
+  if (!merged.has("X-CSRF-Token")) {
+    merged.set("X-CSRF-Token", cachedFrontDoorCsrfToken);
+  }
+  return merged;
+}
+
 /**
  * Executes a timeout-guarded `fetch` and safely parses the JSON response without throwing
  * on network drops, aborted requests, or non-JSON error pages (e.g. HTTP 502/504 HTML).
@@ -44,6 +67,7 @@ export async function safeFetchJson<T = any>(
   try {
     const res = await fetch(url, {
       ...rest,
+      headers: normalizeHeadersWithOptionalCsrf(url, rest.method, rest.headers),
       signal: controller.signal,
     });
     const rawText = await res.text();
@@ -55,15 +79,26 @@ export async function safeFetchJson<T = any>(
         parsed = null;
       }
     }
+    if (
+      res.ok &&
+      (url === "/api/auth" || url.startsWith("/api/auth?")) &&
+      parsed &&
+      typeof parsed === "object"
+    ) {
+      const maybeCsrf = (parsed as Record<string, unknown>).csrf_token;
+      if (typeof maybeCsrf === "string") {
+        cachedFrontDoorCsrfToken = maybeCsrf;
+      }
+    }
     const errMsg = !res.ok
       ? (parsed as Record<string, unknown> | null)?.error
         ? String((parsed as Record<string, unknown>).error)
         : parsed === null && rawText.trim()
-        ? `Non-JSON response (HTTP ${res.status})`
-        : `HTTP ${res.status}`
+          ? `Non-JSON response (HTTP ${res.status})`
+          : `HTTP ${res.status}`
       : parsed === null
-      ? "Invalid JSON response"
-      : undefined;
+        ? "Invalid JSON response"
+        : undefined;
 
     const fallbackObj = {
       ok: false,
@@ -77,7 +112,8 @@ export async function safeFetchJson<T = any>(
       data: parsed,
       error: errMsg,
       text: async () => rawText,
-      json: async <R = T>() => (parsed !== null ? (parsed as unknown as R) : (fallbackObj as unknown as R)),
+      json: async <R = T>() =>
+        parsed !== null ? (parsed as unknown as R) : (fallbackObj as unknown as R),
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Network request failed";
