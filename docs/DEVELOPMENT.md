@@ -21,7 +21,7 @@ This document lists the repository layout, the sequential local verification gat
 - `playbooks/`: Engineering Standard Operating Procedures and verification scripts (`verify-lexicon-completeness.py`, `verify-go-coverage.sh`, `verify-oci-attestations.py`).
 - `architecture/`: Active `v2.5.1` runtime architecture specifications (`00` through `04`).
 - `memory/`: Subsystem inventory (`PROJECT_STATE.md`), milestone tracker (`MILESTONES.md`), and chronological engineering log (`BLACKBOX.md`).
-- `docs/`: Single-binary rebuild specifications, ADRs (`docs/adr/`), `module.v1` contract, environments, report template, and `docs/readme/` (`social-preview.svg` plus `shots/*.png`).
+- `docs/`: Single-binary rebuild specifications, ADRs (`docs/adr/`), `module.v1` contract, environments, report template, and `docs/readme/` (`social-preview.svg`, `diagrams/*-{light,dark}.svg`, and `shots/*.png`).
 - `.agents/`: Single-source governance rules (`.agents/rules/`), generator and lock scripts (`.agents/scripts/`), and SHA-256-pinned agent skills (`.agents/skills/`).
 - `.github/`: GitHub Actions workflows, repository metadata source (`repo-settings.json`), release-note categories (`release.yml`), `CODEOWNERS`, and issue/PR templates.
 
@@ -48,8 +48,10 @@ bash playbooks/scripts/verify-go-coverage.sh
 cd ui && npm ci && npm test && npm run build && git diff --exit-code ../internal/ui/static && cd ..
 cd apps/core-web && npm audit --audit-level=high && npx tsc --noEmit && npm test && npm run build && cd ../..
 
-# 5. Deterministic social-preview SVG check, product screenshots, Playwright E2E/axe & GitHub metadata check
+# 5. Deterministic social-preview & diagram SVGs, English screenshots, Playwright E2E/axe & GitHub metadata check
 cd apps/core-web && npm run readme:svgs && git diff --exit-code ../../docs/readme/social-preview.svg
+# Local-only diagram rebuild (needs npm registry network access for scratch npm ci; verified offline via SHA-256 in CI):
+cd apps/core-web && npm run readme:diagrams && git diff --exit-code ../../docs/readme/diagrams
 cd apps/core-web && npm run readme:shots
 cd apps/core-web && npm run e2e:smoke && npm run e2e && npm run repo:check
 ```
@@ -57,6 +59,11 @@ cd apps/core-web && npm run e2e:smoke && npm run e2e && npm run repo:check
 ## CI Workflows and Release Process
 
 Every change ships on a single `<type>/<slug>` branch via pull request against `main` without `--no-verify` or parallel open PRs. Pull requests merge exclusively with a merge commit (`gh pr merge --merge --delete-branch`) once all checks pass:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./readme/diagrams/ci-release-dark.svg" />
+  <img src="./readme/diagrams/ci-release-light.svg" alt="Pull requests pass required verification checks before merge commits and owner release tags trigger attested builds" />
+</picture>
 
 1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 26 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
 2. `Build & Publish Multi-Arch Binaries + GHCR Docker Images` (`release.yml` required check): Cross-compiles release binaries in dry-run mode (`PUBLISH=false`) on pull requests. It exports multi-arch OCI container archives and verifies Buildx provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.

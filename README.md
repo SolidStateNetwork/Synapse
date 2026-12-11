@@ -7,11 +7,11 @@ Self-hosted Linux infrastructure control plane with outbound mTLS 1.3 node agent
 
 ## Product Preview
 
-The Control Center uses a dark theme interface in German and English. It combines the topology canvas, host management, project files, and an approval-gated Copilot drawer.
+The preview below shows the English dark-theme Control Center interface, which is also available in German. It combines the topology canvas, host management, project files, and an approval-gated Copilot drawer.
 
 <picture>
   <source media="(max-width: 640px)" srcset="./docs/readme/shots/dashboard-390-dark.png" />
-  <img src="./docs/readme/shots/dashboard-1440-dark.png" alt="Synapse Control Center dashboard in dark theme showing the topology canvas, sidebar navigation, and Copilot drawer" width="100%" />
+  <img src="./docs/readme/shots/dashboard-1440-dark.png" alt="Synapse Control Center dashboard in English dark theme showing the topology canvas, sidebar navigation, and Copilot drawer" width="100%" />
 </picture>
 
 ## What Synapse Does
@@ -26,20 +26,12 @@ Full capability and security details live in [Capabilities and Security](./docs/
 
 ## How It Fits Together
 
-```mermaid
-flowchart LR
-  accTitle: Synapse Architecture Overview
-  accDescr: Operators use the Control Center and Go Core while Linux node agents dial outbound to the Core Gateway
-  Op["Operator Browser"] -->|HTTPS| Web["Control Center"]
-  Op -.->|Loopback| Core["Go Core"]
-  Web -->|Internal API| Gw["Core Gateway"]
-  Core -->|Internal API| Gw
-  Web -->|Project State| Store["SQLite and Vault"]
-  Core -->|WAL Queries| Store
-  Agent["Linux Node Agent"] -->|Outbound mTLS| Gw
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/readme/diagrams/architecture-dark.svg" />
+  <img src="./docs/readme/diagrams/architecture-light.svg" alt="Operators use the Control Center and Go Core while Linux node agents dial outbound to the Core Gateway" width="100%" />
+</picture>
 
-Operators reach the Control Center (`:3000`) through an HTTPS reverse proxy. The Core Gateway (`apps/core-gateway`) serves public CSR enrollment on port 8081 and mTLS 1.3 node tunnels on port 8443. Internal control calls bind to `127.0.0.1:8082` and require `.synapse-internal.token`. Go Core listens on `127.0.0.1:8090` by default and can optionally front the web and gateway services with built-in TLS or ACME.
+Operators reach the Control Center (`:3000`) through an HTTPS reverse proxy. The Core Gateway (`apps/core-gateway`) serves public CSR enrollment on port 8081 and mTLS 1.3 node tunnels on port 8443. Internal control calls from the Control Center and Go Core bind to `127.0.0.1:8082` with `.synapse-internal.token`. Go Core listens on `127.0.0.1:8090` by default and can optionally front the web and gateway services with built-in TLS or ACME.
 
 ## Quick Start
 
@@ -67,17 +59,6 @@ See the [Installation Guide](./docs/INSTALL.md) for the local two-container lab,
 
 Active release `2.5.1` (`v2.5.1`) stays synchronized across all Go binaries, web packages, and the standalone MCP package. The Docker Compose stack remains the default production runtime during Strangler Stage 1. Completed slices `P2a` through `P2c` deliver the Go Core SQLite store (100,240 concurrent WAL writes with zero busy errors) and child-process supervision. They also add the bilingual embedded UI, opt-in Front-Door proxying, and source-built `.deb` and `.rpm` packages verified in Fresh-VM CI. Phases `P3` through `P7` port the remaining modules and transitional Next.js routes stepwise (see [Roadmap](./docs/ROADMAP.md)).
 
-```mermaid
-flowchart LR
-  accTitle: Synapse Strangler Migration Progress
-  accDescr: Slices P2a through P2c are complete and phases P3 through P7 are planned on the roadmap
-  P2a["P2a Core Store"] -->|Done| P2b["P2b Module Supervisor"]
-  P2b -->|Done| P2c["P2c Front Door"]
-  P2c -.->|Next| P34["P3 P4 Observability"]
-  P34 -.->|Planned| P56["P5 P6 AI Backup"]
-  P56 -.->|Planned| P7["P7 Retire Legacy Web"]
-```
-
 ## Security at a Glance
 
 - Default-on authentication uses a single-use `0600` setup token and separates `admin` users from read-only operators.
@@ -91,16 +72,6 @@ See [Capabilities and Security](./docs/CAPABILITIES.md) for architectural detail
 ## Development and CI
 
 Work lands one branch and one pull request at a time against `main` using a merge commit. Pull requests must pass two required workflows: `ci.yml` (at least 90.0% Go coverage across 26 packages) and `release.yml` dry-run attestation checks. The follow-up E2E, Fresh-VM, and R11-Load jobs must also turn green before merging. Only the project owner creates `vX.Y.Z` release tags.
-
-```mermaid
-flowchart LR
-  accTitle: Synapse CI and Release Workflow
-  accDescr: Pull requests pass required verification checks before merge commits and owner release tags trigger attested builds
-  PR["Branch Pull Request"] -->|Run Gates| Checks["Two Required Checks"]
-  Checks -->|Green CI| Merge["Main Merge Commit"]
-  Merge -.->|Manual Tag| Tag["Owner Release Tag"]
-  Tag -.->|Publish| Rel["Attested Release Build"]
-```
 
 Quality gate commands and the directory map live in [Development Guide](./docs/DEVELOPMENT.md); Desktop and Termux browser setups live in [Environments](./docs/ENVIRONMENTS.md).
 

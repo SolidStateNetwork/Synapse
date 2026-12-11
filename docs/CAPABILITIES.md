@@ -44,16 +44,10 @@ The internal Copilot and external Model Context Protocol clients share the same 
 
 Security rules execute deterministically in Go and TypeScript code paths rather than relying on prompt instructions.
 
-```mermaid
-flowchart LR
-  accTitle: Synapse Security and Isolation Model
-  accDescr: Authenticated sessions pass role checks, autonomy tiers, and isolated module processes
-  A["Operator Session"] -->|Role Check| B["Control Plane"]
-  B -->|Scoped Action| C["Autonomy Guard"]
-  C -->|Outbound Tunnel| D["Linux Node Agent"]
-  B -->|Unix Socket| E["Isolated Module"]
-  B -->|Hash Chain| F["Audit Store"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./readme/diagrams/security-dark.svg" />
+  <img src="./readme/diagrams/security-light.svg" alt="Authenticated sessions pass role checks, autonomy tiers, and isolated module processes" />
+</picture>
 
 ### Authentication, Sessions, and Front-Door Bridge
 

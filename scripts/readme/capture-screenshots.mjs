@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Captures authentic dark-theme product screenshots for README.md into docs/readme/shots/.
+// Captures authentic English dark-theme product screenshots for README.md into docs/readme/shots/.
 // On Termux (Android), self-delegates into proot-distro Ubuntu under the global workstation flock.
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -18,6 +18,68 @@ const OUT_DIR = path.join(REPO_ROOT, "docs", "readme", "shots");
 const START_SERVER_SCRIPT = path.join(APP_ROOT, "tests", "e2e", "start-server.mjs");
 const MAX_PNG_BYTES = 450 * 1024; // 460,800 bytes
 const FROZEN_CLOCK_ISO = "2026-12-10T12:00:00.000Z";
+const GERMAN_CHAR_RE = /[äöüÄÖÜß]/g;
+const GERMAN_WORD_RE =
+  /(?<![\p{L}\p{N}])(?:Übersicht|Einstellungen|Anmelden|Abmelden|Passwort|Speichern|Abbrechen|Hinzufügen|Löschen|Willkommen|Erststart|Einrichtung|Verbindung|Knoten|Nur-Lesen)(?![\p{L}\p{N}])/giu;
+
+async function assertEnglishUi(page, label) {
+  const domState = await page.evaluate(() => {
+    const htmlLang = document.documentElement.lang || "";
+    const storedLocale = window.localStorage.getItem("synapse_ui_locale") || "";
+    const samples = [];
+    const bodyText = document.body?.innerText || "";
+    if (bodyText) {
+      samples.push({ source: "innerText", text: bodyText });
+    }
+    for (const el of document.querySelectorAll("[placeholder], [aria-label], [title]")) {
+      for (const attr of ["placeholder", "aria-label", "title"]) {
+        const val = el.getAttribute(attr);
+        if (val) {
+          samples.push({ source: `${el.tagName.toLowerCase()}[${attr}]`, text: val });
+        }
+      }
+    }
+    return { htmlLang, storedLocale, samples };
+  });
+
+  if (domState.htmlLang !== "en") {
+    throw new Error(
+      `[${label}] Expected document.documentElement.lang === "en", got "${domState.htmlLang}"`
+    );
+  }
+  if (domState.storedLocale !== "en") {
+    throw new Error(
+      `[${label}] Expected localStorage.synapse_ui_locale === "en", got "${domState.storedLocale}"`
+    );
+  }
+
+  const hits = [];
+  for (const sample of domState.samples) {
+    for (const line of sample.text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const charMatches = trimmed.match(GERMAN_CHAR_RE) ?? [];
+      const wordMatches = trimmed.match(GERMAN_WORD_RE) ?? [];
+      if (charMatches.length > 0 || wordMatches.length > 0) {
+        const tokens = [...new Set([...charMatches, ...wordMatches])].join(", ");
+        hits.push(`${sample.source}: "${trimmed.slice(0, 120)}" (matched: ${tokens})`);
+      }
+    }
+  }
+  if (hits.length > 0) {
+    throw new Error(
+      `[${label}] Residual German UI text detected (${hits.length} hit(s)):\n  - ${hits.join("\n  - ")}`
+    );
+  }
+
+  const copilotVisible = await page.getByRole("button", { name: "AI Copilot" }).isVisible();
+  const overviewVisible = await page.getByRole("button", { name: "Overview" }).isVisible();
+  if (!copilotVisible || !overviewVisible) {
+    throw new Error(
+      `[${label}] Expected English navigation buttons visible (AI Copilot=${copilotVisible}, Overview=${overviewVisible})`
+    );
+  }
+}
 
 const isTermuxHost =
   !process.env.SYNAPSE_IN_PROOT_UBUNTU &&
@@ -302,15 +364,23 @@ async function captureAll() {
       deviceScaleFactor: 1,
       colorScheme: "dark",
       reducedMotion: "reduce",
-      locale: "de-DE",
+      locale: "en-US",
+      extraHTTPHeaders: { "Accept-Language": "en-US,en;q=0.9" },
       timezoneId: "UTC",
+    });
+
+    // apps/core-web/src/lib/i18n.tsx selects its UI locale exclusively via
+    // localStorage["synapse_ui_locale"] (default "de"); browser locale and
+    // Accept-Language headers are ignored by the app and set defensively only.
+    await context.addInitScript(() => {
+      window.localStorage.setItem("synapse_ui_locale", "en");
     });
 
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date(FROZEN_CLOCK_ISO));
 
     await page.goto("/");
-    await page.getByRole("heading", { name: "Synapse Erststart-Einrichtung" }).waitFor({
+    await page.getByRole("heading", { name: "Synapse First-Start Admin Setup" }).waitFor({
       state: "visible",
       timeout: 15_000,
     });
@@ -319,13 +389,13 @@ async function captureAll() {
     await page.getByPlaceholder("syn_setup_...").fill(setupToken);
     await page.getByPlaceholder("••••••••••••").fill("DemoAdm!n-2026-Synapse");
     await page.getByPlaceholder("Optional…").first().fill("DemoOp3r!ator-2026-Synapse");
-    await page.getByRole("button", { name: "Admin einrichten & anmelden" }).click();
+    await page.getByRole("button", { name: "Complete Setup & Sign In" }).click();
 
     await page.getByRole("button", { name: "AI Copilot" }).waitFor({
       state: "visible",
       timeout: 15_000,
     });
-    await page.getByRole("button", { name: "Übersicht" }).waitFor({
+    await page.getByRole("button", { name: "Overview" }).waitFor({
       state: "visible",
       timeout: 15_000,
     });
@@ -345,7 +415,8 @@ async function captureAll() {
 
     for (const target of targets) {
       await page.setViewportSize({ width: target.width, height: target.height });
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(200);
+      await assertEnglishUi(page, target.file);
       const outPath = path.join(OUT_DIR, target.file);
       await page.screenshot({
         path: outPath,

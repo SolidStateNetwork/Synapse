@@ -1,0 +1,8 @@
+flowchart TB
+  accTitle: Synapse Security and Isolation Model
+  accDescr: Authenticated sessions pass role checks, autonomy tiers, and isolated module processes
+  A["Operator Session"] -->|Role Check| B["Control Plane"]
+  B -->|Scoped Action| C["Autonomy Guard"]
+  C -->|Outbound Tunnel| D["Linux Node Agent"]
+  B -->|Unix Socket| E["Isolated Module"]
+  B -->|Hash Chain| F["Audit Store"]
