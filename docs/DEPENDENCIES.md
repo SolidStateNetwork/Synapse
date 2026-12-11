@@ -1,6 +1,6 @@
 # Toolchain Matrix & Dependency Inventory
 
-> **Status:** Updated `2026-12-10` (`P1b`, [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md)). Go toolchain unified on `1.27.5`; third-party module `require` blocks and npm dependencies remain unchanged.
+> **Status:** Updated `2026-12-11` (`P2c`, [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md), [`ADR-025`](./adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md)). Go toolchain unified on `1.27.5`; `nfpm` pinned at `v2.49.1` (`MIT`) as a build-time-only CLI via `GOWORK=off go run`; `go.mod` and npm dependencies remain unchanged.
 
 ## 1. Current Toolchain Matrix
 
@@ -11,6 +11,7 @@
 | `apps/core-gateway/Dockerfile`, `containers/core/Dockerfile`, `containers/muscle/Dockerfile` | `golang:1.27.5-alpine` (`alpine:3.20`) | Container Go builder stages pin the exact patch tag matching `go.mod` (`1.27.5`). |
 | `.github/workflows/ci.yml`, `apps/core-web/Dockerfile`, `containers/core/Dockerfile` | Node.js `22` (`node:22-alpine`) | `package.json` `engines.node` declares `>=20.0.0`. |
 | `ui/package.json` (`internal/ui/static/`) | Vite `^6.2.0`, `@vitejs/plugin-react` `^4.3.4`, React `19.0.0`, TypeScript `^5.7.2` | Build-time-only embedded SPA toolchain (`ADR-023`, `E2`); `0` target-host dependencies (`embed.FS`). |
+| `scripts/packaging/build-packages.sh` (`packaging/nfpm.yaml`) | `github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1` | Build-time-only `.deb` / `.rpm` packager (`MIT`, `ADR-025`); invoked via `GOWORK=off go run` without modifying `go.mod`/`go.sum`. |
 | `apps/core-web/package.json` | Next.js `^15.5.28`, React `^19.0.0`, TypeScript `^5.7.2` | Current standalone `v2.5.1` UI + API runtime prior to `P2c`–`P7` migration. |
 
 > **Unified Go `1.27.5` Toolchain (`ADR-019`):** All workspace modules, container builder stages, and GitHub Actions workflows pin the exact patch version `1.27.5` (replacing the former `1.23` vs. `1.24` split from `BB-021`). Bumping Go requires one atomic PR updating every row in this matrix and passing the `>= 90%` Go coverage gate and Docker builds in CI.
@@ -33,7 +34,7 @@ To start the rebuilt Synapse Core (`P2`+), a host requires **only**:
 | **Built-in SQL migrator** *(ref: `pressly/goose`)* | Dual-tested SQLite/PostgreSQL schema migrations (~200-line runner first) | Own (`goose`: `MIT`) | Yes | Required (Built-in) | `P2` |
 | **Built-in Go AI provider client** *(opt. `openai-go`, `anthropic-sdk-go`, `go-genai`)* | OpenAI-compatible, Anthropic Messages, Gemini, Ollama, xAI (`[UNVERIFIED]` xAI docs) | Own (SDKs: `Apache-2.0`) | Yes *(xAI `[UNVERIFIED]`)* | Required (Built-in; SDKs optional) | `P5` |
 | **Chat UI primitives** (`assistant-ui` / `LibreChat` / `vercel/chatbot`) | Permissive UI building blocks if reused (`[OPEN E12]`, zero Open WebUI code) | `MIT` / `Apache-2.0` | Yes *(re-check per file)* | Optional (Build-time UI) | `P5` |
-| **`nfpm`** | Packaging `.deb` and `.rpm` artifacts in CI | `MIT` | Yes | Build/Release tool | `P2` |
+| **`nfpm` (`v2.49.1`)** | Packaging zero-dependency `.deb` and `.rpm` artifacts (`scripts/packaging/build-packages.sh`, `ADR-025`) | `MIT` | Yes *(pinned `v2.49.1`, build-time only)* | Build/CI tool | `P2c` *(Done)* |
 | **`GoReleaser`** | Multi-arch release automation (`[UNVERIFIED]`: detailed pipeline fit) | `MIT` | Partial `[UNVERIFIED]` | Optional Build/Release tool | `P2` |
 | **`minisign` (`Ed25519`)** | Cryptographic release signature verification (`ADR-021`, rollout in `P3`) | `ISC` | Yes | Build/Release + pure-Go verifier | `P3` |
 | **`axon` node binary** | Optional outbound-mTLS Linux remote execution & telemetry agent | Repo license | Yes | Optional Add-on | Existing / `P3` (`v3`) |

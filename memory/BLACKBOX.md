@@ -31,11 +31,22 @@
 | **ADR-004** | **Automatic Pre-Flight Time-Machine Checkpoints (`chk-...`) Before Every Mutation** | Before every blueprint deploy, GitOps rollout/teardown, custom service deploy, live-code hot-reload, firewall update, and OTA system update, a restorable snapshot is automatically created to guarantee 1-click rollbacks. |
 | **ADR-005** | **Strict Modularization & Coverage Gates (`< 500` Lines Go, `< 600` Lines TS/TSX, `>= 90%` Go Coverage, `0` `any` Types)** | Prevents monolithic files, keeps context windows focused for AI agents, and enforces durable code quality through automated CI and pre-commit checks. |
 | **ADR-006** | **Public Clean-Room Policy, Strict Single-Repo Scope & Local 2-Container Lab (`containers/`)** | As a standalone public repository, Synapse contains zero real server IPs, zero local user paths (`/home/<user>`), zero secrets, and zero cross-repo coupling. End-to-end development and verification run inside two isolated local containers (`synapse-core` + `synapse-muscle`). |
-| **ADR-007 to ADR-024** | **Synapse Single-Binary Rebuild Decisions (`D1`–`D11`, `E2`, `E14`, `E17`, `E19`, `R14`)** | ADR-007 to ADR-024: see [`docs/adr/`](../docs/adr/) and [`docs/DECISIONS.md`](../docs/DECISIONS.md). |
+| **ADR-007 to ADR-025** | **Synapse Single-Binary Rebuild Decisions (`D1`–`D11`, `E2`, `E14`, `E17`, `E19`, `R14`, `Z8`)** | ADR-007 to ADR-025: see [`docs/adr/`](../docs/adr/) and [`docs/DECISIONS.md`](../docs/DECISIONS.md). |
 
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-042] 2026-12-11 11:10 (CET) – [SYNAPSE-CORE-P2C / ARCH-LEXICON / v2.5.1] P2c Slice 4: Zero-Dependency `.deb`/`.rpm` Packaging (`nfpm@v2.49.1`), `synapse install`, `< 5 min` `Fresh-VM` CI Gate & `ADR-025`
+- **Actor:** Antigravity (Gemini)
+- **Type:** `FEATURE` | `ARCHITECTURE` | `SECURITY` | `TEST`
+- **Affected Modules:** `SYNAPSE-CORE-P2C` | `ARCH-LEXICON`
+- **Goal / Context:** Deliver standalone Linux packaging (`.deb` and `.rpm` with zero runtime dependencies per `Z8` / `ADR-014`), an idempotent `synapse install` host bootstrapper, and an automated `< 300 s` `Fresh-VM` CI verification job while leaving `go.mod`/`go.sum` and `.github/workflows/release.yml` completely untouched.
+- **Completed Steps:**
+  1. Authored [`docs/adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md`](../docs/adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md) (`40` lines) and updated `docs/DECISIONS.md`, `docs/DEPENDENCIES.md` (pinning `github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1`, `MIT`, build-time only), `docs/ENVIRONMENTS.md` (Section 3 Termux/PC/CI Fresh-VM matrix), and `README.md` (`Quick Start` Section 4 + `Project Structure`).
+  2. Implemented `internal/install` (`installer.go`, `runner.go`, `91.4%` coverage) and `cmd/synapse/install_cmd.go` (`91.7%` coverage) supporting `--dry-run`, `--root <prefix>`, `--no-start`, and `--uninstall` (`--purge`), creating the `synapse` system user (`useradd`/`adduser`), `/var/lib/synapse` (`0700`), `/etc/synapse/synapse.env` (`0600`), and hardened `synapse.service` (`NoNewPrivileges=yes`, `ProtectSystem=strict`, `PrivateTmp=yes`, `ReadWritePaths=/var/lib/synapse`), polling `/healthz`, and printing only the `.synapse-setup.token` path.
+  3. Added `packaging/{nfpm.yaml,synapse.service,scripts/postinstall.sh,scripts/preremove.sh}` and `scripts/packaging/build-packages.sh` (`shellcheck -S warning` clean), extended `verify` ShellCheck coverage and added the `Fresh-VM` job (`needs: [verify]`, `permissions: contents: read`, `< 300 s` `.deb` + `systemd` + `/api/v2` setup + `ldd` + Fedora container `.rpm` check) in `.github/workflows/ci.yml`.
+- **Verification:** `internal/install` (`91.4%`) & `cmd/synapse` (`91.7%`) Go tests, `shellcheck -S warning` & `bash -n`/`sh -n` (`0` warnings), local `build-packages.sh` (`amd64` + `arm64` `.deb` & `.rpm` generated via `nfpm@v2.49.1`), `tests/readme.test.ts` (`7/7`), `verify-lexicon-completeness.py` (`155` artifacts), `repo:check`, and CI `Fresh-VM` `< 300 s` gate green.
 
 ### [BB-041] 2026-12-11 10:40 (CET) – [SYNAPSE-CORE-P2C / ARCH-LEXICON / v2.5.1] P2c Slice 3: `/api/v2/projects` Registry, `POST /api/v2/tokens` Gateway Delegation & Bilingual Projects/Enrollment UI
 - **Actor:** Antigravity (Gemini)

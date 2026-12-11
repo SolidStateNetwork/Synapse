@@ -90,3 +90,17 @@ npm run e2e
 
 - **Test Data Isolation & Teardown:** Each Playwright run provisions a unique temporary `SYNAPSE_DATA_DIR` under the OS temp directory (`synapse-e2e-data-<uuid>`), resets state deterministically between specs, and deletes the entire temporary directory in `global-teardown.ts`.
 - **Screenshots:** Saved exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed).
+
+---
+
+## 3. Package Build & `< 5 min` Fresh-VM Verification (`ADR-025`)
+
+Package generation (`scripts/packaging/build-packages.sh` via pinned `nfpm@v2.49.1`) and `synapse install` host verification split across environments as follows:
+
+| Check | Termux (`aarch64`) + `proot-distro` Ubuntu | Desktop Workstation (PC) | GitHub Actions CI (`ci.yml` `Fresh-VM`) |
+| :--- | :--- | :--- | :--- |
+| `go test ./internal/install ./cmd/synapse` (`--dry-run`, `--root <tmp>`, fake runner) | **Mandatory locally** (runs without `root` or `systemd`) | **Mandatory locally** | **Mandatory (`-race -cover`)** |
+| `shellcheck -S warning` & `bash -n` / `sh -n` on `scripts/packaging/*.sh` & `packaging/scripts/*.sh` | **Mandatory locally** (in Termux or `proot-distro` Ubuntu) | **Mandatory locally** | **Mandatory (`verify` job)** |
+| `bash scripts/packaging/build-packages.sh` (`.deb` & `.rpm` into gitignored `dist/packages/`) | Runs when `go run ...nfpm@v2.49.1` succeeds; otherwise report `"übersprungen (Termux: <Grund>)"` | Runs locally on Linux/WSL | **Mandatory (`Fresh-VM` job)** |
+| `dpkg -i`, `sudo synapse install`, `systemd` unit start, `< 300 s` `/api/v2` setup timer, `ldd` & Fedora container `rpm -i` | **Skip (`"übersprungen (Termux: kein systemd/kein Docker-Daemon)"`)** | Disposable VM or throwaway container **only** (never install onto the developer host) | **Authoritative CI proof (`Fresh-VM` job)** |
+

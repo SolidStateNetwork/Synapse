@@ -1,0 +1,23 @@
+[Unit]
+Description=Synapse Single-Binary Infrastructure Control Plane
+Documentation=https://github.com/SolidStateNetwork/Synapse
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=synapse
+Group=synapse
+WorkingDirectory=/var/lib/synapse
+EnvironmentFile=-/etc/synapse/synapse.env
+ExecStart=/usr/bin/synapse
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/synapse
+
+[Install]
+WantedBy=multi-user.target

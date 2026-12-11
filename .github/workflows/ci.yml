@@ -75,8 +75,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y shellcheck
           fi
-          shellcheck -S warning scripts/*.sh scripts/dev/*.sh
-          for script in scripts/*.sh scripts/dev/*.sh; do
+          shellcheck -S warning scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh
+          for script in scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh; do
             bash -n "${script}"
             if ! head -n 1 "${script}" | grep -q bash; then
               sh -n "${script}"
@@ -167,3 +167,134 @@ jobs:
           CI: "1"
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run e2e
+
+  fresh-vm:
+    name: Fresh-VM
+    runs-on: ubuntu-latest
+    needs: [verify]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go 1.27.5
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: |
+            go.sum
+            agents/axon/go.sum
+            apps/core-gateway/go.sum
+
+      - name: Build .deb and .rpm Packages (amd64)
+        run: |
+          BUILD_T0=$(date +%s)
+          ARCHS=amd64 bash scripts/packaging/build-packages.sh
+          BUILD_T1=$(date +%s)
+          echo "[fresh-vm] package build elapsed: $((BUILD_T1 - BUILD_T0))s"
+
+      - name: Timed Fresh-VM .deb Install, systemd Start & /api/v2 Readiness (< 300s)
+        run: |
+          set -euo pipefail
+          DEB_PKG="$(ls dist/packages/synapse_*_amd64.deb | head -n 1)"
+          test -f "$DEB_PKG"
+
+          # Verify zero runtime Depends (Z8)
+          DEB_DEPENDS="$(dpkg-deb -f "$DEB_PKG" Depends || true)"
+          if [ -n "$(printf '%s' "$DEB_DEPENDS" | tr -d '[:space:]')" ]; then
+            echo "::error::Expected empty Depends on .deb package, got: $DEB_DEPENDS"
+            exit 1
+          fi
+
+          T0=$(date +%s)
+          sudo dpkg -i "$DEB_PKG"
+          T_DPKG=$(date +%s)
+
+          sudo /usr/bin/synapse install
+          T_INSTALL=$(date +%s)
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          HDR_FILE="$TMP_DIR/headers.txt"
+          SETUP_OUT="$TMP_DIR/setup.json"
+
+          set +x
+          SETUP_TOK="$(sudo cat /var/lib/synapse/.synapse-setup.token | tr -d '\r\n ')"
+          if [ -z "$SETUP_TOK" ]; then
+            echo "::error::Setup token at /var/lib/synapse/.synapse-setup.token was empty"
+            exit 1
+          fi
+          REQ_FILE="$TMP_DIR/setup-req.json"
+          printf '{"setup_token":"%s","admin_username":"admin","admin_password":"FreshVmAdminPass!2026"}' "$SETUP_TOK" > "$REQ_FILE"
+          unset SETUP_TOK
+
+          curl -fsS -D "$HDR_FILE" -o "$SETUP_OUT" \
+            -H "Content-Type: application/json" \
+            --data-binary @"$REQ_FILE" \
+            http://127.0.0.1:8090/api/v2/auth/setup
+          rm -f "$REQ_FILE"
+
+          SESS_COOKIE="$(awk -F'[=;]' '/^[Ss]et-[Cc]ookie:[[:space:]]*__Host-synapse_session=/ { gsub(/^[[:space:]]+/, "", $2); print "__Host-synapse_session=" $2; exit }' "$HDR_FILE")"
+          rm -f "$HDR_FILE"
+          if [ -z "$SESS_COOKIE" ]; then
+            echo "::error::Missing __Host-synapse_session cookie from /api/v2/auth/setup"
+            exit 1
+          fi
+
+          STATUS_JSON="$(curl -fsS -H "Cookie: $SESS_COOKIE" http://127.0.0.1:8090/api/v2/auth/status)"
+          MODULES_JSON="$(curl -fsS -H "Cookie: $SESS_COOKIE" http://127.0.0.1:8090/api/v2/modules)"
+          unset SESS_COOKIE
+
+          printf '%s' "$STATUS_JSON" | grep -q '"authenticated":true'
+          printf '%s' "$MODULES_JSON" | grep -q '"ok":true'
+          printf '%s' "$MODULES_JSON" | grep -q '"name":"echo"'
+          T1=$(date +%s)
+
+          DPKG_SEC=$((T_DPKG - T0))
+          INSTALL_SEC=$((T_INSTALL - T_DPKG))
+          AUTH_SEC=$((T1 - T_INSTALL))
+          TOTAL_SEC=$((T1 - T0))
+
+          echo "=== Fresh-VM Timing Breakdown ==="
+          echo "| Phase | Seconds |"
+          echo "| :--- | ---: |"
+          echo "| dpkg -i | ${DPKG_SEC} |"
+          echo "| synapse install + /healthz | ${INSTALL_SEC} |"
+          echo "| POST /api/v2/auth/setup + status + modules | ${AUTH_SEC} |"
+          echo "| **Total Fresh-VM Elapsed** | **${TOTAL_SEC}** |"
+
+          if [ "$TOTAL_SEC" -gt 300 ]; then
+            echo "::error::Fresh-VM SLA exceeded 300s (actual: ${TOTAL_SEC}s)"
+            exit 1
+          fi
+
+          LDD_OUT="$(ldd /usr/bin/synapse 2>&1 || true)"
+          echo "[fresh-vm] ldd /usr/bin/synapse -> $LDD_OUT"
+          printf '%s\n' "$LDD_OUT" | grep -qi "not a dynamic executable"
+
+          MAIN_PID="$(systemctl show -p MainPID --value synapse.service)"
+          SVC_USER="$(ps -o user= -p "$MAIN_PID" | tr -d '[:space:]')"
+          echo "[fresh-vm] synapse.service MainPID=${MAIN_PID} user=${SVC_USER}"
+          test "$SVC_USER" = "synapse"
+
+          DATA_STAT="$(sudo stat -c '%a:%U:%G' /var/lib/synapse)"
+          echo "[fresh-vm] /var/lib/synapse stat -> ${DATA_STAT}"
+          test "$DATA_STAT" = "700:synapse:synapse"
+
+      - name: Verify .rpm Package in Fedora Container
+        run: |
+          set -euo pipefail
+          RPM_PKG="$(ls dist/packages/synapse-*.x86_64.rpm | head -n 1)"
+          test -f "$RPM_PKG"
+          RPM_BASENAME="$(basename "$RPM_PKG")"
+          docker run --rm -v "$PWD/dist/packages:/pkgs:ro" registry.fedoraproject.org/fedora:41 \
+            bash -euo pipefail -c "
+              rpm -qlp '/pkgs/${RPM_BASENAME}' | tee /tmp/rpm-files.txt
+              grep -Fx '/usr/bin/synapse' /tmp/rpm-files.txt
+              grep -Fx '/usr/lib/systemd/system/synapse.service' /tmp/rpm-files.txt
+              grep -Fx '/usr/share/doc/synapse/LICENSE' /tmp/rpm-files.txt
+              rpm -ivh '/pkgs/${RPM_BASENAME}'
+              /usr/bin/synapse --version
+            "
