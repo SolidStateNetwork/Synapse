@@ -159,41 +159,47 @@ func (q *Queue) Enqueue(ctx context.Context, in EnqueueInput) (*Job, bool, error
 		return nil, false, err
 	}
 
-	tx, err := q.store.WriterDB().BeginTx(ctx, nil)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if idemKey != "" {
-		existing, findErr := getJobByColumn(ctx, tx, "idempotency_key", idemKey)
-		if findErr == nil {
-			return existing, true, nil
-		}
-		if !errors.Is(findErr, sql.ErrNoRows) {
-			return nil, false, findErr
-		}
-	}
-
 	var idemArg any
 	if idemKey != "" {
 		idemArg = idemKey
 	}
-	if _, err := tx.ExecContext(
+	res, err := q.store.WriterDB().ExecContext(
 		ctx,
 		`INSERT INTO jobs (
 			id, tenant_id, queue, kind, idempotency_key, payload_json, status,
 			attempts, max_attempts, run_after, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?)
+		ON CONFLICT DO NOTHING`,
 		jobID, tenantID, queueName, kind, idemArg, string(payloadBytes), maxAttempts, runAfterStr, nowStr, nowStr,
-	); err != nil {
+	)
+	if err != nil {
 		return nil, false, fmt.Errorf("insert job: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
+	affected, err := res.RowsAffected()
+	if err != nil {
 		return nil, false, err
 	}
-	created, err := q.Get(ctx, jobID)
-	return created, false, err
+	if affected == 0 && idemKey != "" {
+		existing, findErr := getJobByColumn(ctx, q.store.ReaderDB(), "idempotency_key", idemKey)
+		if findErr != nil {
+			return nil, false, findErr
+		}
+		return existing, true, nil
+	}
+	return &Job{
+		ID:             jobID,
+		TenantID:       tenantID,
+		Queue:          queueName,
+		Kind:           kind,
+		IdempotencyKey: idemKey,
+		Payload:        json.RawMessage(payloadBytes),
+		Status:         StatusQueued,
+		Attempts:       0,
+		MaxAttempts:    maxAttempts,
+		RunAfter:       runAfterStr,
+		CreatedAt:      nowStr,
+		UpdatedAt:      nowStr,
+	}, false, nil
 }
 
 // ClaimNext atomically reaps exhausted crashed leases and claims the next ready queued or expired-lease job.

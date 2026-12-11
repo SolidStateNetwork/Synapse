@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-043] 2026-12-11 11:55 (CET) – [SYNAPSE-CORE-P2C / ARCH-LEXICON / v2.5.1] P2c Slice 5: `R11` Multi-Node & Multi-Process SQLite WAL Contention Load Test (`100,240` Writes), `R11-Load` CI Job & `P2c` Close-Out
+- **Actor:** Antigravity (Gemini)
+- **Type:** `TEST` | `ARCHITECTURE` | `SECURITY`
+- **Affected Modules:** `SYNAPSE-CORE-P2C` | `ARCH-LEXICON`
+- **Goal / Context:** Close `R11` (`docs/RISKS.md`) by proving `0` `SQLITE_BUSY` errors, `0` lost writes, intact SHA-256 audit chains, and `PRAGMA quick_check = ok` under concurrent 50-node + 4-subprocess mixed SQLite WAL load (`<= 60 s`), wire the heavy load test into CI (`R11-Load`), and finalize all `P2c` roadmap, open-question (`E19`), risk (`R9`/`R11`/`R14`/`R17`), milestone, and `README.md`/SVG documentation (`next slice: P3`).
+- **Completed Steps:**
+  1. Hardened `internal/store/store.go` (`_txlock=immediate` on writer DSN, `_busy_timeout=15000`, `cache_size(-32000)`, `temp_store(MEMORY)`, `wal_autocheckpoint(4000)`), pre-compiled `Store.UpsertNode` (`internal/store/nodes_settings_vault.go`), and streamlined idempotency inserts in `internal/events/outbox.go` and `internal/jobs/queue.go` via `ON CONFLICT DO NOTHING`.
+  2. Added `internal/store/load_r11_test.go` (`438` lines `< 500`, light `8x200` default + heavy `SYNAPSE_R11_LOAD=1` `50x2000` + `4` OS subprocesses = `100,240` mixed writes + concurrent readers) and the `R11-Load` job (`needs: [verify]`, `timeout-minutes: 5`, `permissions: contents: read`) in `.github/workflows/ci.yml`.
+  3. Closed out `P2c` in `docs/{ROADMAP,OPEN-QUESTIONS,RISKS}.md`, `memory/{PROJECT_STATE,MILESTONES}.md`, `CHANGELOG.md`, `playbooks/scripts/verify-lexicon-completeness.py`, `scripts/readme/svg-diagrams.mjs`, regenerated `docs/readme/*.svg` via `npm run readme:svgs`, and updated `README.md`.
+- **Verification:** `SYNAPSE_R11_LOAD=1` (`100,240` writes in `35.838 s` @ `2,797.0 writes/s` on `android/arm64`, `0` `SQLITE_BUSY`, `0` lost writes, `Audit.Verify valid=true`, `PRAGMA quick_check = ok`), `26/26` Go packages `>= 90.0%` coverage (`internal/store` `90.7%`, `internal/events` `91.2%`, `internal/jobs` `93.6%`), `94/94` `core-web` tests (incl. `readme.test.ts`), `11/11` `ui` tests, `verify-lexicon-completeness.py` (`156` artifacts), and `repo:check` green.
+
 ### [BB-042] 2026-12-11 11:10 (CET) – [SYNAPSE-CORE-P2C / ARCH-LEXICON / v2.5.1] P2c Slice 4: Zero-Dependency `.deb`/`.rpm` Packaging (`nfpm@v2.49.1`), `synapse install`, `< 5 min` `Fresh-VM` CI Gate & `ADR-025`
 - **Actor:** Antigravity (Gemini)
 - **Type:** `FEATURE` | `ARCHITECTURE` | `SECURITY` | `TEST`

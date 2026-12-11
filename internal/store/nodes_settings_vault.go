@@ -41,7 +41,20 @@ type VaultRecord struct {
 	UpdatedAt  string
 }
 
-// UpsertNode inserts or updates an Axon node inventory row.
+const upsertNodeSQL = `INSERT INTO nodes (node_id, tier, hostname, os_arch, remote_addr, online, cert_serial_hex, last_seen_at, metadata_json, updated_at)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT(node_id) DO UPDATE SET
+	  tier = excluded.tier,
+	  hostname = excluded.hostname,
+	  os_arch = excluded.os_arch,
+	  remote_addr = excluded.remote_addr,
+	  online = excluded.online,
+	  cert_serial_hex = excluded.cert_serial_hex,
+	  last_seen_at = excluded.last_seen_at,
+	  metadata_json = excluded.metadata_json,
+	  updated_at = excluded.updated_at`
+
+// UpsertNode inserts or updates an Axon node inventory row using a pre-compiled writer statement.
 func (s *Store) UpsertNode(ctx context.Context, n NodeRecord) error {
 	nodeID := strings.TrimSpace(n.NodeID)
 	if nodeID == "" {
@@ -56,20 +69,8 @@ func (s *Store) UpsertNode(ctx context.Context, n NodeRecord) error {
 		onlineInt = 1
 	}
 	nowUTC := time.Now().UTC().Format(time.RFC3339Nano)
-	_, err := s.writer.ExecContext(
+	_, err := s.upsertNodeStmt.ExecContext(
 		ctx,
-		`INSERT INTO nodes (node_id, tier, hostname, os_arch, remote_addr, online, cert_serial_hex, last_seen_at, metadata_json, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(node_id) DO UPDATE SET
-		   tier = excluded.tier,
-		   hostname = excluded.hostname,
-		   os_arch = excluded.os_arch,
-		   remote_addr = excluded.remote_addr,
-		   online = excluded.online,
-		   cert_serial_hex = excluded.cert_serial_hex,
-		   last_seen_at = excluded.last_seen_at,
-		   metadata_json = excluded.metadata_json,
-		   updated_at = excluded.updated_at`,
 		nodeID,
 		n.Tier,
 		n.Hostname,

@@ -128,6 +128,7 @@ REQUIRED_FILES = [
     "internal/projects/service.go",
     "internal/projects/tokens.go",
     "internal/store/store.go",
+    "internal/store/load_r11_test.go",
     "internal/store/migrations/0003_p2c_projects.sql",
     "internal/ui/ui.go",
     "internal/vault/vault.go",

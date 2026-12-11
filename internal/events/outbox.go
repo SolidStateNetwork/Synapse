@@ -231,22 +231,26 @@ func (o *Outbox) Publish(ctx context.Context, in PublishInput) (*Event, bool, er
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	existing, findErr := lookupEventByIdemKey(ctx, tx, idemKey)
-	if findErr == nil {
-		return existing, true, nil
-	}
-	if !errors.Is(findErr, sql.ErrNoRows) {
-		return nil, false, findErr
-	}
-
 	res, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO events (tenant_id, topic, idempotency_key, payload_json, created_at)
-		 VALUES (?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT(idempotency_key) DO NOTHING`,
 		tenantID, topic, idemKey, string(payloadBytes), nowStr,
 	)
 	if err != nil {
 		return nil, false, fmt.Errorf("insert event: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return nil, false, err
+	}
+	if affected == 0 {
+		existing, findErr := lookupEventByIdemKey(ctx, tx, idemKey)
+		if findErr != nil {
+			return nil, false, findErr
+		}
+		return existing, true, nil
 	}
 	eventID, err := res.LastInsertId()
 	if err != nil {
