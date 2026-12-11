@@ -32,54 +32,63 @@ Use the full 9-section structure below for all multi-step, feature, bugfix, CI, 
 # Abschlussbericht — <Kurztitel>
 
 ## 1. Auftrag
+
 <Ein Satz, was verlangt war> — **Status:** `erledigt` | `teilweise erledigt` | `STOPP`
 
 ## 2. Was gemacht wurde
+
 - **<Schritt 1>:** <1–3 präzise Sätze zu Umsetzung und Ergebnis.>
 - **<Schritt 2>:** <1–3 präzise Sätze zu Umsetzung und Ergebnis.>
 
 ## 3. PRs und Commits
-| Schritt / Branch | PR-Link | Blackbox-ID | Merge-Commit-SHA | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| `<type>/<slug>` | `<https://github.com/SolidStateNetwork/Synapse/pull/NNN>` | `[BB-XXX]` | `<40-hex-oder-kurz-sha / unbekannt>` | `gemergt` / `offen` / `keiner (STOPP)` |
+
+| Schritt / Branch | PR-Link                                                   | Blackbox-ID | Merge-Commit-SHA                     | Status                                 |
+| :--------------- | :-------------------------------------------------------- | :---------- | :----------------------------------- | :------------------------------------- |
+| `<type>/<slug>`  | `<https://github.com/SolidStateNetwork/Synapse/pull/NNN>` | `[BB-XXX]`  | `<40-hex-oder-kurz-sha / unbekannt>` | `gemergt` / `offen` / `keiner (STOPP)` |
 
 ## 4. CI
-| Workflow / Check | Kontext (`PR #NNN` / `main`) | Lauf-Link | Ergebnis |
-| :--- | :--- | :--- | :--- |
-| `<Workflow-Name>` | `PR #NNN` | `<https://github.com/SolidStateNetwork/Synapse/actions/runs/...>` | `grün` / `rot` / `unbekannt` |
-| `<Workflow-Name>` | `main` | `<https://github.com/SolidStateNetwork/Synapse/actions/runs/...>` | `grün` / `rot` / `unbekannt` |
+
+| Workflow / Check  | Kontext (`PR #NNN` / `main`) | Lauf-Link                                                         | Ergebnis                     |
+| :---------------- | :--------------------------- | :---------------------------------------------------------------- | :--------------------------- |
+| `<Workflow-Name>` | `PR #NNN`                    | `<https://github.com/SolidStateNetwork/Synapse/actions/runs/...>` | `grün` / `rot` / `unbekannt` |
+| `<Workflow-Name>` | `main`                       | `<https://github.com/SolidStateNetwork/Synapse/actions/runs/...>` | `grün` / `rot` / `unbekannt` |
 
 ## 5. STOPPs und Abweichungen
-| Annahme | Befund | Vorschlag / Begründung |
-| :--- | :--- | :--- |
+
+| Annahme                  | Befund                                             | Vorschlag / Begründung                         |
+| :----------------------- | :------------------------------------------------- | :--------------------------------------------- |
 | `<Annahme oder "Keine">` | `<Tatsächlicher Befund im Code / in der Umgebung>` | `<Vorschlag bzw. Begründung jeder Abweichung>` |
 
 ## 6. Prüfungen
-| Gate | Befehl / Bereich | Ergebnis |
-| :--- | :--- | :--- |
-| Format | `gofmt -l`, `npm run format:check` | `bestanden` / `rot` / `übersprungen (<Umgebung>: <Grund>)` |
-| Linter | `go vet ./...`, `npm run lint` | `bestanden` / `rot` / `übersprungen (<Umgebung>: <Grund>)` |
-| Lexikon & Clean-Room | `verify-lexicon-completeness.py`, `render-agent-files.py --check`, `verify-skills-lock.py` | `bestanden` / `rot` |
-| Unit & Typen | `npm test`, `npx tsc --noEmit` | `bestanden (<X/X>)` / `rot` |
-| Go Coverage | `verify-go-coverage.sh` (`>= 90%`) | `bestanden` / `übersprungen (<Umgebung>: <Grund>)` |
-| Build & UI-Drift | `npm run build`, 4-Plattform-`cmd/synapse`, `ui/`-Drift-Check | `bestanden` / `rot` |
-| Smoke / E2E | `cmd/synapse /healthz`, `npm run e2e:smoke`, `npm run e2e` | `bestanden` / `übersprungen (<Umgebung>: <Grund>)` |
-| README-Check | Abgleich `README.md` gegen `synapse-readme` (`tests/readme.test.ts`) | `aktualisiert: ja (<Grund>)` / `aktualisiert: nein (<Grund>)` |
-| GitHub-Settings-Check | `cd apps/core-web && npm run repo:check` (nur lokal) | `bestanden` / `rot (<Abweichung>)` / `übersprungen (<Grund>)` |
+
+| Gate                  | Befehl / Bereich                                                                                                                                                | Ergebnis                                                      |
+| :-------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------ |
+| Format                | `gofmt -l`, `npm run format:check`                                                                                                                              | `bestanden` / `rot` / `übersprungen (<Umgebung>: <Grund>)`    |
+| Linter                | `go vet ./...`, `npm run lint`                                                                                                                                  | `bestanden` / `rot` / `übersprungen (<Umgebung>: <Grund>)`    |
+| Lexikon & Clean-Room  | `verify-lexicon-completeness.py`, `render-agent-files.py --check`, `verify-skills-lock.py`                                                                      | `bestanden` / `rot`                                           |
+| Unit & Typen          | `npm test`, `npx tsc --noEmit`                                                                                                                                  | `bestanden (<X/X>)` / `rot`                                   |
+| Go Coverage           | `verify-go-coverage.sh` (`>= 90%`)                                                                                                                              | `bestanden` / `übersprungen (<Umgebung>: <Grund>)`            |
+| Build & UI-Drift      | `npm run build`, 4-Plattform-`cmd/synapse`, `ui/`-Drift-Check                                                                                                   | `bestanden` / `rot`                                           |
+| Smoke / E2E           | `cmd/synapse /healthz`, `npm run e2e:smoke`, `npm run e2e`                                                                                                      | `bestanden` / `übersprungen (<Umgebung>: <Grund>)`            |
+| README-Check          | Abgleich `README.md` gegen `synapse-readme` (`tests/readme.test.ts`: Text, Mermaid-Diagramme, SVG `readme:svgs` und Produkt-Screenshots `readme:shots` geprüft) | `aktualisiert: ja (<Grund>)` / `aktualisiert: nein (<Grund>)` |
+| GitHub-Settings-Check | `cd apps/core-web && npm run repo:check` (nur lokal)                                                                                                            | `bestanden` / `rot (<Abweichung>)` / `übersprungen (<Grund>)` |
 
 ## 7. Tabus und Budgets
+
 - **Tabu-Pfade:** <Bestätigung, dass Vault/Krypto, Auth/Sessions, PKI/mTLS/Installer, Audit-Kette, `release.yml`, `LICENSE`, Branch Protection, `ADR-020`–`ADR-023` und Fremd-Skills unverändert blieben — oder genaue Angabe einer Verletzung.>
 - **Budgets:** <Dateigrößen (`< 500` Go, `< 600` TS/TSX), Paketdisziplin, Coverage (`>= 90%`), Ratchets.>
 
 ## 8. Offene Punkte und nächster Schritt
+
 - <Offene Punkte oder `"Keine offenen Punkte."`>
 - **Nächster Schritt:** <Empfohlene nächste Aktion.>
 
 ## 9. Geänderte Dateien
+
 - `<pfad/zur/datei-1>` — <Kurzbeschreibung>
 - `<pfad/zur/datei-2>` — <Kurzbeschreibung>
 
-**Gespeicherter Bericht:** `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md` *(Termux-Kopie: `~/reports/YYYY-MM-DD-HHMM-<short-name>.md`)*
+**Gespeicherter Bericht:** `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md` _(Termux-Kopie: `~/reports/YYYY-MM-DD-HHMM-<short-name>.md`)_
 ```
 
 ---
@@ -92,18 +101,22 @@ For small, self-contained tasks (for example single-question inspections or triv
 # Abschlussbericht (Kurzform) — <Kurztitel>
 
 ## 1. Auftrag
+
 <Ein Satz, was verlangt war> — **Status:** `erledigt` | `teilweise erledigt` | `STOPP`
 
 ## 2. Was gemacht wurde
+
 - <1–3 Sätze zu Durchführung und Ergebnis.>
 
 ## 3. PRs und Commits
+
 - **PR / Commit:** `<PR-Link oder "kein PR (reine Analyse)">` · **Blackbox:** `<[BB-XXX] oder "entfällt">` · **Merge-SHA:** `<SHA oder "entfällt">` · **Status:** `<Status>`
-- **README-Check:** `<aktualisiert: ja (<Grund>) | aktualisiert: nein (<Grund>)>`
+- **README-Check (Text, Diagramme, SVG `readme:svgs` und Produkt-Screenshots `readme:shots` geprüft):** `<aktualisiert: ja (<Grund>) | aktualisiert: nein (<Grund>)>`
 - **GitHub-Settings-Check (`npm run repo:check`):** `<bestanden | rot (<Abweichung>) | übersprungen (<Grund>)>`
 
 ## 8. Offene Punkte und nächster Schritt
+
 - <Offene Punkte und nächster Schritt.>
 
-**Gespeicherter Bericht:** `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md` *(Termux-Kopie: `~/reports/YYYY-MM-DD-HHMM-<short-name>.md`)*
+**Gespeicherter Bericht:** `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md` _(Termux-Kopie: `~/reports/YYYY-MM-DD-HHMM-<short-name>.md`)_
 ```

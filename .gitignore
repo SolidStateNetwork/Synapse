@@ -60,6 +60,10 @@ __pycache__/
 # Test & Report Outputs
 test-results/
 
+# Local Agent Task Scratchpad (root only)
+/task.md
+/TASK.md
+
 # OS & IDE
 .DS_Store
 .idea/

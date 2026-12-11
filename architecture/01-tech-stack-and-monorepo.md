@@ -40,7 +40,7 @@ Synapse/
 │   ├── muscle/                  # Dockerfile, entrypoint & runtime for Container 2 (synapse-muscle)
 │   ├── docker-compose.yml       # 2-Container Compose stack
 │   └── manage.sh                # Orchestration script (Docker & rootless Linux namespace fallback)
-├── docs/assets/                 # SVG architecture diagrams & UI previews for README
+├── docs/                        # Single-binary rebuild specs, ADRs, environments & docs/readme/ assets
 ├── memory/                      # Persistent project memory (PROJECT_STATE, MILESTONES, BLACKBOX)
 ├── packages/mcp-server/         # Standalone Node.js Stdio/HTTP MCP Server package
 ├── playbooks/                   # Standard Operating Procedures & lexicon verifier

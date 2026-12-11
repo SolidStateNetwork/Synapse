@@ -12,6 +12,8 @@ sbom-core-web.cdx.json
 **/sbom-core-web.cdx.json
 test-results/
 **/test-results/
+/task.md
+/TASK.md
 
 # Embedded UI & generated static assets (excluded in G1)
 ui/
