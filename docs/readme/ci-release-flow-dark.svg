@@ -79,9 +79,9 @@
   <g>
     <rect x="28" y="266" width="1024" height="68" rx="10" fill="#1b1d21" stroke="#38bdf8" stroke-width="1.3" />
     <rect x="28" y="266" width="5" height="68" rx="2.5" fill="#38bdf8" />
-    <rect x="879" y="276" width="161" height="18" rx="9" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="1" />
-    <text x="959.5" y="288.5" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10" font-weight="600" fill="#bae6fd">Playwright + Axe + OCI</text>
+    <rect x="852" y="276" width="188" height="18" rx="9" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="1" />
+    <text x="946" y="288.5" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10" font-weight="600" fill="#bae6fd">E2E + Fresh-VM + R11 + OCI</text>
     <text x="44" y="290" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">Continuous Verification &amp; Supply-Chain Attestations</text>
-    <text x="44" y="312" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Post-verify E2E job runs Playwright + WCAG 2.1 AA axe ratchets · PRs export OCI archives checked by verify-oci-attestations.py without pushing to GHCR.</text>
+    <text x="44" y="312" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Post-verify E2E (Playwright + axe), Fresh-VM (&lt;300s .deb/.rpm), and R11-Load jobs run alongside dry-run OCI attestation checks.</text>
   </g>
 </svg>

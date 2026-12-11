@@ -16,7 +16,7 @@ export function renderArchitectureSvg({ palette, version }) {
     renderHeader({
       title: "Synapse System Architecture — Control Plane & Outbound Node Mesh",
       subtitle:
-        "Active v2.5.1 runtime alongside parallel Strangler Stage 1 Go Core (P2b) over outbound mTLS 1.3 + Yamux",
+        "Active v2.5.1 runtime alongside Strangler Stage 1 Go Core (P2c) over outbound mTLS 1.3 + Yamux",
       badgeText: `v${version} · Core & Muscle`,
       width,
       palette,
@@ -326,11 +326,11 @@ export function renderCiReleaseFlowSvg({ palette }) {
     w: 1024,
     h: 68,
     title: "Continuous Verification & Supply-Chain Attestations",
-    tag: "Playwright + Axe + OCI",
+    tag: "E2E + Fresh-VM + R11 + OCI",
     tone: "info",
     palette,
     lines: [
-      "Post-verify `E2E` job runs Playwright + WCAG 2.1 AA `axe` ratchets · PRs export OCI archives checked by `verify-oci-attestations.py` without pushing to GHCR.",
+      "Post-verify `E2E` (Playwright + `axe`), `Fresh-VM` (<300s `.deb`/`.rpm`), and `R11-Load` jobs run alongside dry-run OCI attestation checks.",
     ],
   });
 
@@ -385,8 +385,8 @@ export function renderStranglerMigrationSvg({ palette }) {
     },
     {
       title: "P2c — Stage 1 Cut-Over",
-      tag: "NEXT",
-      tone: "accent",
+      tag: "DONE",
+      tone: "success",
       lines: [
         "Go Core front-door proxy",
         "Shared session/CSRF + TLS",
@@ -396,8 +396,8 @@ export function renderStranglerMigrationSvg({ palette }) {
     },
     {
       title: "P3–P7 — Stages 2–6",
-      tag: "ROADMAP",
-      tone: "neutral",
+      tag: "NEXT",
+      tone: "accent",
       lines: [
         "Shadow -> active modules",
         "42-tool Go MCP in `P5`",
@@ -445,15 +445,15 @@ export function renderStranglerMigrationSvg({ palette }) {
     width,
     height,
     title: "Synapse Strangler Migration Roadmap",
-    desc: "Stepwise TypeScript-to-Go migration across completed slices P2a and P2b, upcoming front-door cut-over P2c, and module phases P3 through P7.",
+    desc: "Stepwise TypeScript-to-Go migration across completed slices P2a, P2b, and P2c (Stage 1 Front-Door), followed by module phases P3 through P7.",
     palette,
     idPrefix,
     body: [
       renderHeader({
         title: "Strangler Architecture Migration (Next.js -> Single-Binary Go Core)",
         subtitle:
-          "Derived from docs/ROADMAP.md: parallel Go Core slices (P2a/P2b) ahead of front-door cut-over (P2c–P7)",
-        badgeText: "ADR-007..023",
+          "Derived from docs/ROADMAP.md: completed Stage 1 Go Core & Front-Door (P2a–P2c) ahead of module phases (P3–P7)",
+        badgeText: "ADR-007..025",
         width,
         palette,
       }),

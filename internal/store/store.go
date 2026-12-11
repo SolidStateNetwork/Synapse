@@ -31,10 +31,11 @@ var (
 
 // Store manages the pure-Go SQLite single-writer and concurrent-reader pools (ADR-020).
 type Store struct {
-	dataDir string
-	dbPath  string
-	writer  *sql.DB
-	reader  *sql.DB
+	dataDir        string
+	dbPath         string
+	writer         *sql.DB
+	reader         *sql.DB
+	upsertNodeStmt *sql.Stmt
 }
 
 // ResolveDataDir resolves SYNAPSE_DATA_DIR (defaulting to /var/lib/synapse) and ensures 0700 permissions.
@@ -87,9 +88,10 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 	}
 
 	isMemory := cleanPath == ":memory:"
-	var dsn string
+	var writerDSN, readerDSN string
 	if isMemory {
-		dsn = "file::memory:?mode=memory&cache=shared&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)"
+		writerDSN = "file::memory:?mode=memory&cache=shared&_busy_timeout=15000&_txlock=immediate&_pragma=busy_timeout(15000)&_pragma=foreign_keys(ON)"
+		readerDSN = "file::memory:?mode=memory&cache=shared&_busy_timeout=15000&_pragma=busy_timeout(15000)&_pragma=foreign_keys(ON)"
 	} else {
 		if err := os.MkdirAll(filepath.Dir(cleanPath), 0o700); err != nil {
 			return nil, fmt.Errorf("create db parent dir: %w", err)
@@ -100,10 +102,11 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 		}
 		_ = f.Close()
 		_ = os.Chmod(cleanPath, 0o600)
-		dsn = buildFileSQLiteDSN(cleanPath)
+		writerDSN = buildFileSQLiteDSN(cleanPath, true)
+		readerDSN = buildFileSQLiteDSN(cleanPath, false)
 	}
 
-	writer, err := sql.Open("sqlite", dsn)
+	writer, err := sql.Open("sqlite", writerDSN)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite writer: %w", err)
 	}
@@ -114,7 +117,7 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 	if isMemory {
 		reader = writer
 	} else {
-		reader, err = sql.Open("sqlite", dsn)
+		reader, err = sql.Open("sqlite", readerDSN)
 		if err != nil {
 			_ = writer.Close()
 			return nil, fmt.Errorf("open sqlite reader: %w", err)
@@ -144,17 +147,30 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 		_ = s.Close()
 		return nil, err
 	}
+	stmt, err := s.writer.PrepareContext(ctx, upsertNodeSQL)
+	if err != nil {
+		_ = s.Close()
+		return nil, fmt.Errorf("prepare upsert node stmt: %w", err)
+	}
+	s.upsertNodeStmt = stmt
 
 	return s, nil
 }
 
-func buildFileSQLiteDSN(dbPath string) string {
+func buildFileSQLiteDSN(dbPath string, immediateTxLock bool) string {
 	slashPath := filepath.ToSlash(dbPath)
 	q := url.Values{}
+	q.Set("_busy_timeout", "15000")
+	if immediateTxLock {
+		q.Set("_txlock", "immediate")
+	}
 	q.Add("_pragma", "journal_mode(WAL)")
-	q.Add("_pragma", "busy_timeout(5000)")
+	q.Add("_pragma", "busy_timeout(15000)")
 	q.Add("_pragma", "foreign_keys(ON)")
 	q.Add("_pragma", "synchronous(NORMAL)")
+	q.Add("_pragma", "cache_size(-32000)")
+	q.Add("_pragma", "temp_store(MEMORY)")
+	q.Add("_pragma", "wal_autocheckpoint(4000)")
 	return "file:" + slashPath + "?" + q.Encode()
 }
 
@@ -190,11 +206,16 @@ func (s *Store) DataDir() string { return s.dataDir }
 // DBPath returns the SQLite database path.
 func (s *Store) DBPath() string { return s.dbPath }
 
-// Close closes both reader and writer database pools cleanly.
+// Close closes prepared statements and both reader and writer database pools cleanly.
 func (s *Store) Close() error {
 	var firstErr error
+	if s.upsertNodeStmt != nil {
+		if err := s.upsertNodeStmt.Close(); err != nil {
+			firstErr = err
+		}
+	}
 	if s.reader != nil && s.reader != s.writer {
-		if err := s.reader.Close(); err != nil {
+		if err := s.reader.Close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
