@@ -14,7 +14,9 @@ export const de: TranslationCatalog = {
   "app.nav_label": "Hauptnavigation",
 
   "tabs.modules": "Module ({count})",
+  "tabs.projects": "Projekte ({count})",
   "tabs.nodes": "Knoten ({count})",
+  "tabs.connect_server": "Server verbinden",
   "tabs.audit_jobs": "Audit & Jobs",
   "tabs.security_totp": "2FA / TOTP",
 
@@ -112,6 +114,60 @@ export const de: TranslationCatalog = {
   "jobs.col_status": "Status",
   "jobs.col_attempts": "Versuche",
   "jobs.empty": "Keine Hintergrund-Jobs in der Warteschlange.",
+
+  "projects.title": "Projektregister (/api/v2/projects)",
+  "projects.subtitle":
+    "SQLite-Projektverzeichnis mit idempotentem, rein lesendem Import vorhandener v2.5.1-State.json-Projekte.",
+  "projects.count_badge": "{count} Projekte",
+  "projects.col_id": "Projekt-ID",
+  "projects.col_name": "Name",
+  "projects.col_description": "Beschreibung",
+  "projects.col_source": "Herkunft",
+  "projects.col_updated": "Aktualisiert",
+  "projects.col_actions": "Aktionen",
+  "projects.empty": "Noch keine Projekte registriert.",
+  "projects.source_native": "nativ",
+  "projects.source_legacy": "importiert",
+  "projects.action_rename": "Umbenennen",
+  "projects.action_save": "Speichern",
+  "projects.action_cancel": "Abbrechen",
+  "projects.edit_name_label": "Projekt {id} umbenennen",
+  "projects.edit_desc_label": "Beschreibung für {id} anpassen",
+  "projects.create_title": "Projekt anlegen",
+  "projects.create_subtitle":
+    "Lege eine neue Go-Core-Projektkennung an ([a-z0-9][a-z0-9-]{2,63}). Löschen ist in Stage 1 deaktiviert.",
+  "projects.id_label": "Projekt-ID (Slug)",
+  "projects.id_placeholder": "prod-cluster-01",
+  "projects.name_label": "Anzeigename",
+  "projects.name_placeholder": "Produktions-Cluster",
+  "projects.desc_label": "Beschreibung (optional)",
+  "projects.desc_placeholder": "Verwaltete Linux-Server",
+  "projects.create_submit": "Projekt anlegen",
+  "projects.create_submitting": "Lege an...",
+
+  "enroll.title": "Linux-Server verbinden (/api/v2/tokens)",
+  "enroll.subtitle":
+    "Fordere ein einmaliges CSR-Beitritts-Token vom core-gateway (127.0.0.1:8082) ohne Vorschau-Fallback an.",
+  "enroll.project_label": "Ziel-Projekt-ID",
+  "enroll.tier_label": "Autonomie-Stufe des Knotens",
+  "enroll.tier_2": "TIER_2_WORKSPACE_JAIL — Auf Projekt-Workspace begrenzt (empfohlen)",
+  "enroll.tier_3": "TIER_3_SUPERVISED — Jede Änderung braucht deine ausdrückliche Freigabe",
+  "enroll.tier_1": "TIER_1_UNLEASHED — Volle Server-Verwaltung mit Selbstsperr-Schutz",
+  "enroll.generate_button": "Einmal-Token erzeugen",
+  "enroll.generating": "Fordere Token an...",
+  "enroll.confirm_title": "Einmaliges Beitritts-Token bestätigen",
+  "enroll.confirm_body":
+    "Möchtest du ein einmaliges Beitritts-Token für Projekt {project} mit Stufe {tier} ausstellen? Der Klartext wird nie im Audit-Protokoll gespeichert.",
+  "enroll.confirm_accept": "Token jetzt ausstellen",
+  "enroll.confirm_cancel": "Abbrechen",
+  "enroll.once_warning":
+    "Nur einmal sichtbar: Kopiere dein Beitritts-Token jetzt. Nach dem Schließen oder Wechsel wird es nicht erneut angezeigt.",
+  "enroll.token_meta": "Projekt: {project} · Stufe: {tier} · Ablauf: {expires}",
+  "enroll.copy_button": "Token kopieren",
+  "enroll.copied_button": "Kopiert",
+  "enroll.dismiss_button": "Token ausblenden",
+  "enroll.https_hint":
+    "Sicherheitshinweis: axon-Installationsbefehle laufen ausschließlich über https:// und übergeben SYNAPSE_JOIN_TOKEN per Umgebungsvariable.",
 
   "error.http_401":
     "Anmeldung erforderlich oder Zugangsdaten bzw. 2FA-Code ungültig (HTTP 401).",

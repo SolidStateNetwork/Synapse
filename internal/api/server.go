@@ -17,6 +17,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/jobs"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
+	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/ui"
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
@@ -39,6 +40,8 @@ type Dependencies struct {
 	Modules   *modules.Supervisor
 	Events    *events.Outbox
 	Jobs      *jobs.Queue
+	Projects  *projects.Service
+	Tokens    *projects.TokenIssuer
 	UI        http.Handler
 	Version   string
 	StartedAt time.Time
@@ -121,9 +124,17 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleModulesRoute(w, r)
 		case "/api/v2/jobs":
 			s.requireAuthenticated(w, r, auth.RoleAdmin, s.handleJobsReadOnly)
+		case "/api/v2/projects":
+			s.handleProjectsRoute(w, r)
+		case "/api/v2/tokens":
+			s.handleTokensRoute(w, r)
 		default:
 			if strings.HasPrefix(r.URL.Path, "/api/v2/modules/") {
 				s.handleModulesSubpath(w, r)
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/api/v2/projects/") {
+				s.handleProjectsSubpath(w, r)
 				return
 			}
 			if strings.HasPrefix(r.URL.Path, "/api/") {

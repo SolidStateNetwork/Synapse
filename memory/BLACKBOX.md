@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-041] 2026-12-11 10:40 (CET) – [SYNAPSE-CORE-P2C / ARCH-LEXICON / v2.5.1] P2c Slice 3: `/api/v2/projects` Registry, `POST /api/v2/tokens` Gateway Delegation & Bilingual Projects/Enrollment UI
+- **Actor:** Antigravity (Gemini)
+- **Type:** `FEATURE` | `SECURITY` | `UI` | `TEST`
+- **Affected Modules:** `SYNAPSE-CORE-P2C` | `ARCH-LEXICON`
+- **Goal / Context:** Port the Stage 1 project registry (`/api/v2/projects`) and one-time node enrollment token issuance (`/api/v2/tokens`) to Go Core (`cmd/synapse`) without Split-Brain writes (`ADR-016`, `ADR-024`) or fallback preview tokens, and expose both workflows in the embedded bilingual `ui/`.
+- **Completed Steps:**
+  1. Extended [`docs/adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md`](../docs/adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md) (`35` lines) documenting Stage 1 SQLite `projects` data ownership vs. legacy Next.js `/api/projects`, added forward-only migration `internal/store/migrations/0003_p2c_projects.sql` (`v3`), and implemented `internal/projects` (`service.go`, `tokens.go`, `90.3%` coverage) with one-time idempotent read-only startup import of `<data-dir>/projects/*/State.json`.
+  2. Wired `GET/POST /api/v2/projects`, `GET/PATCH /api/v2/projects/{id}` (`DELETE` `405`), and `POST /api/v2/tokens` (`--gateway-control-url` / `CORE_GATEWAY_URL` -> `127.0.0.1:8082` `/api/v1/tokens` via read-only `.synapse-internal.token`, `502` on upstream failure with zero fallback tokens, zero plaintext token logging/auditing) in `internal/api` (`92.4%` coverage) and `cmd/synapse` (`91.0%` coverage).
+  3. Added bilingual `de`/`en` (`156` keys) `ProjectsPanel`, `ConnectServerPanel`, and accessible `ConfirmModal` (`role="dialog"`, `aria-modal="true"`, `Escape` & focus trap, `0` `window.confirm`) in `ui/`, rebuilt `internal/ui/static/` (`UI-Drift-Check` `0` diff), and updated `memory/PROJECT_STATE.md`, `CHANGELOG.md`, `README.md`, and `verify-lexicon-completeness.py`.
+- **Verification:** Go tests across all packages `>= 90.0%` (`internal/projects` `90.3%`, `internal/api` `92.4%`, `internal/store` `91.1%`, `cmd/synapse` `91.0%`), `ui` `npm test` (`11/11`, `98.89%`), `UI-Drift-Check` (`0` diff), `390`/`1440` DE/EN Playwright + WCAG 2.1 AA `axe` (`0` violations), `apps/core-web` tests/E2E, and lexicon/README/repo checks green.
+
 ### [BB-040] 2026-12-11 10:15 (CET) – [SYNAPSE-CORE-P2C / CORE-WEB / ARCH-LEXICON / v2.5.1] P2c Slice 2: Strangler Stage 1 Front-Door Reverse Proxy, Signed Session Bridge, Built-In TLS/ACME & `ADR-024`
 - **Actor:** Antigravity (Gemini)
 - **Type:** `ARCHITECTURE` | `FEATURE` | `SECURITY` | `TEST`
