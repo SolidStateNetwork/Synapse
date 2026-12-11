@@ -114,6 +114,29 @@ export interface JobStats {
   dead_letter: number;
 }
 
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  description: string;
+  source: "native" | "legacy";
+  created_at: string;
+  updated_at: string;
+}
+
+export type AutonomyTierID =
+  | "TIER_1_UNLEASHED"
+  | "TIER_2_WORKSPACE_JAIL"
+  | "TIER_3_SUPERVISED";
+
+export interface IssuedTokenResponse {
+  ok: boolean;
+  token: string;
+  project_id: string;
+  tier: AutonomyTierID;
+  expires_at: string;
+  enrollment_notice: string;
+}
+
 export class ApiV2Error extends Error {
   readonly status: number;
   readonly serverError?: string;

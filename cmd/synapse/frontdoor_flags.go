@@ -17,6 +17,7 @@ import (
 
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/frontdoor"
+	"github.com/SolidStateNetwork/Synapse/internal/projects"
 )
 
 const (
@@ -49,16 +50,17 @@ func (m *multiStringFlag) Set(val string) error {
 }
 
 type frontDoorCLIFlags struct {
-	legacyWebURL     string
-	gatewayEnrollURL string
-	tlsMode          string
-	tlsCert          string
-	tlsKey           string
-	acmeDomains      multiStringFlag
-	acmeEmail        string
-	acmeCacheDir     string
-	acmeHTTPAddr     string
-	insecureHTTP     bool
+	legacyWebURL      string
+	gatewayEnrollURL  string
+	gatewayControlURL string
+	tlsMode           string
+	tlsCert           string
+	tlsKey            string
+	acmeDomains       multiStringFlag
+	acmeEmail         string
+	acmeCacheDir      string
+	acmeHTTPAddr      string
+	insecureHTTP      bool
 }
 
 func registerFrontDoorFlags(fs *flag.FlagSet) *frontDoorCLIFlags {
@@ -73,8 +75,14 @@ func registerFrontDoorFlags(fs *flag.FlagSet) *frontDoorCLIFlags {
 	defaultInsecure := strings.EqualFold(strings.TrimSpace(os.Getenv(InsecureHTTPEnvVar)), "1") ||
 		strings.EqualFold(strings.TrimSpace(os.Getenv(InsecureHTTPEnvVar)), "true")
 
+	defaultControl := strings.TrimSpace(os.Getenv(projects.CoreGatewayURLEnvVar))
+	if defaultControl == "" {
+		defaultControl = projects.DefaultGatewayControlURL
+	}
+
 	fs.StringVar(&cfg.legacyWebURL, "legacy-web-url", strings.TrimSpace(os.Getenv(LegacyWebURLEnvVar)), "Optional transitional Next.js upstream URL (e.g. http://127.0.0.1:3000)")
 	fs.StringVar(&cfg.gatewayEnrollURL, "gateway-enroll-url", strings.TrimSpace(os.Getenv(GatewayEnrollURLEnvVar)), "Optional core-gateway :8081 enrollment upstream URL")
+	fs.StringVar(&cfg.gatewayControlURL, "gateway-control-url", defaultControl, "core-gateway control-plane URL for /api/v2/tokens (env CORE_GATEWAY_URL)")
 	fs.StringVar(&cfg.tlsMode, "tls-mode", defaultTLS, "TLS mode: off | file | acme")
 	fs.StringVar(&cfg.tlsCert, "tls-cert", strings.TrimSpace(os.Getenv(TLSCertEnvVar)), "Path to TLS server certificate PEM (for --tls-mode=file)")
 	fs.StringVar(&cfg.tlsKey, "tls-key", strings.TrimSpace(os.Getenv(TLSKeyEnvVar)), "Path to TLS private key PEM (for --tls-mode=file)")

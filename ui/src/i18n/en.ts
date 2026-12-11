@@ -12,7 +12,9 @@ export const en = {
   "app.nav_label": "Primary navigation",
 
   "tabs.modules": "Modules ({count})",
+  "tabs.projects": "Projects ({count})",
   "tabs.nodes": "Nodes ({count})",
+  "tabs.connect_server": "Connect Server",
   "tabs.audit_jobs": "Audit & Jobs",
   "tabs.security_totp": "2FA / TOTP",
 
@@ -109,6 +111,60 @@ export const en = {
   "jobs.col_status": "Status",
   "jobs.col_attempts": "Attempts",
   "jobs.empty": "No background jobs queued.",
+
+  "projects.title": "Project Registry (/api/v2/projects)",
+  "projects.subtitle":
+    "SQLite project catalog with idempotent read-only import of existing v2.5.1 State.json workspaces.",
+  "projects.count_badge": "{count} projects",
+  "projects.col_id": "Project ID",
+  "projects.col_name": "Name",
+  "projects.col_description": "Description",
+  "projects.col_source": "Source",
+  "projects.col_updated": "Updated",
+  "projects.col_actions": "Actions",
+  "projects.empty": "No projects registered yet.",
+  "projects.source_native": "native",
+  "projects.source_legacy": "legacy",
+  "projects.action_rename": "Rename",
+  "projects.action_save": "Save",
+  "projects.action_cancel": "Cancel",
+  "projects.edit_name_label": "Rename project {id}",
+  "projects.edit_desc_label": "Update description for {id}",
+  "projects.create_title": "Create Project",
+  "projects.create_subtitle":
+    "Register a new Go Core project slug ([a-z0-9][a-z0-9-]{2,63}). Deletion is disabled in Stage 1.",
+  "projects.id_label": "Project ID Slug",
+  "projects.id_placeholder": "prod-cluster-01",
+  "projects.name_label": "Display Name",
+  "projects.name_placeholder": "Production Cluster",
+  "projects.desc_label": "Description (optional)",
+  "projects.desc_placeholder": "Primary managed Linux hosts",
+  "projects.create_submit": "Create Project",
+  "projects.create_submitting": "Creating...",
+
+  "enroll.title": "Connect Linux Server (/api/v2/tokens)",
+  "enroll.subtitle":
+    "Request a single-use CSR enrollment token from core-gateway (127.0.0.1:8082) without fallback tokens.",
+  "enroll.project_label": "Target Project ID",
+  "enroll.tier_label": "Node Autonomy Tier",
+  "enroll.tier_2": "TIER_2_WORKSPACE_JAIL — Confined to project workspace (recommended)",
+  "enroll.tier_3": "TIER_3_SUPERVISED — Every mutation requires your explicit approval",
+  "enroll.tier_1": "TIER_1_UNLEASHED — Full host administration with Self-Lockout Guard",
+  "enroll.generate_button": "Generate One-Time Token",
+  "enroll.generating": "Requesting Token...",
+  "enroll.confirm_title": "Confirm One-Time Join Token",
+  "enroll.confirm_body":
+    "Issue a single-use join token for project {project} with autonomy tier {tier}? The plaintext value is never stored in audit logs.",
+  "enroll.confirm_accept": "Issue Token Now",
+  "enroll.confirm_cancel": "Cancel",
+  "enroll.once_warning":
+    "Visible only once: copy your join token now. It will not be shown again after you leave or dismiss this card.",
+  "enroll.token_meta": "Project: {project} · Tier: {tier} · Expires: {expires}",
+  "enroll.copy_button": "Copy Token",
+  "enroll.copied_button": "Copied",
+  "enroll.dismiss_button": "Dismiss Token",
+  "enroll.https_hint":
+    "Security note: axon installer commands stay strictly https:// and read SYNAPSE_JOIN_TOKEN from the environment.",
 
   "error.http_401":
     "Authentication required or invalid credentials / 2FA code (HTTP 401).",

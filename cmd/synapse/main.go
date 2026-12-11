@@ -26,6 +26,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/jobs"
 	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
+	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
@@ -165,6 +166,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	outbox.Start(ctx)
 
 	nodeHub := hub.NewHub(filepath.Join(dataDir, "projects"))
+	projSvc, err := projects.NewService(st, aud)
+	if err != nil {
+		return fmt.Errorf("init project registry: %w", err)
+	}
+	if projRep, projImpErr := projSvc.ImportLegacyStateFiles(ctx, dataDir); projImpErr != nil {
+		_, _ = fmt.Fprintf(stderr, "[synapse] legacy State.json import warning: %v\n", projImpErr)
+	} else if projRep.Imported > 0 || projRep.Skipped > 0 {
+		_, _ = fmt.Fprintf(stderr, "[synapse] legacy project import: imported=%d existing=%d skipped=%d\n", projRep.Imported, projRep.Existing, projRep.Skipped)
+	}
+	tokIssuer, err := projects.NewTokenIssuer(projects.TokenIssuerConfig{
+		GatewayControlURL: fdFlags.gatewayControlURL,
+		DataDir:           dataDir,
+		Audit:             aud,
+	})
+	if err != nil {
+		return fmt.Errorf("init token issuer: %w", err)
+	}
+
 	srvAPI, err := api.NewServer(api.Dependencies{
 		Store:     st,
 		Audit:     aud,
@@ -173,6 +192,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Modules:   sup,
 		Events:    outbox,
 		Jobs:      jobQueue,
+		Projects:  projSvc,
+		Tokens:    tokIssuer,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
 	})

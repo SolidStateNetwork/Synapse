@@ -7,6 +7,7 @@ import {
   type JobStats,
   type ModuleStatusRecord,
   type NodeSummary,
+  type ProjectRecord,
   type PublicUser,
   requestApiV2,
 } from "./api";
@@ -16,10 +17,11 @@ import {
   ModulesPanel,
   NodesReadOnlyPanel,
 } from "./components/DashboardViews";
+import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 
-type TabID = "modules" | "nodes" | "audit" | "security";
+type TabID = "modules" | "projects" | "nodes" | "enroll" | "audit" | "security";
 
 export default function App(): React.ReactElement {
   const { t, formatNumber, localizeError } = useI18n();
@@ -30,6 +32,7 @@ export default function App(): React.ReactElement {
   const [activeTab, setActiveTab] = useState<TabID>("modules");
 
   const [modules, setModules] = useState<ModuleStatusRecord[]>([]);
+  const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [nodes, setNodes] = useState<NodeSummary[]>([]);
   const [auditIntegrity, setAuditIntegrity] = useState<AuditIntegrityReport | null>(null);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
@@ -40,11 +43,13 @@ export default function App(): React.ReactElement {
 
   const loadDashboardData = useCallback(async (currentUser: PublicUser) => {
     try {
-      const [modRes, nodeRes] = await Promise.all([
+      const [modRes, projRes, nodeRes] = await Promise.all([
         requestApiV2<{ ok: boolean; modules: ModuleStatusRecord[] }>("/modules"),
+        requestApiV2<{ ok: boolean; projects: ProjectRecord[] }>("/projects"),
         requestApiV2<{ ok: boolean; nodes: NodeSummary[] }>("/nodes"),
       ]);
       setModules(modRes.modules || []);
+      setProjects(projRes.projects || []);
       setNodes(nodeRes.nodes || []);
 
       if (currentUser.role === "admin") {
@@ -200,11 +205,27 @@ export default function App(): React.ReactElement {
         </button>
         <button
           type="button"
+          className={activeTab === "projects" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("projects")}
+        >
+          {t("tabs.projects", { count: formatNumber(projects.length) })}
+        </button>
+        <button
+          type="button"
           className={activeTab === "nodes" ? "syn-btn syn-btn-active" : "syn-btn"}
           onClick={() => setActiveTab("nodes")}
         >
           {t("tabs.nodes", { count: formatNumber(nodes.length) })}
         </button>
+        {isAdmin ? (
+          <button
+            type="button"
+            className={activeTab === "enroll" ? "syn-btn syn-btn-active" : "syn-btn"}
+            onClick={() => setActiveTab("enroll")}
+          >
+            {t("tabs.connect_server")}
+          </button>
+        ) : null}
         {isAdmin ? (
           <button
             type="button"
@@ -233,7 +254,23 @@ export default function App(): React.ReactElement {
           onAction={handleModuleAction}
         />
       ) : null}
+      {activeTab === "projects" ? (
+        <ProjectsPanel
+          projects={projects}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onRefresh={() => loadDashboardData(user)}
+          onError={setRawError}
+        />
+      ) : null}
       {activeTab === "nodes" ? <NodesReadOnlyPanel nodes={nodes} /> : null}
+      {activeTab === "enroll" && isAdmin ? (
+        <ConnectServerPanel
+          projects={projects}
+          csrfToken={csrfToken}
+          onError={setRawError}
+        />
+      ) : null}
       {activeTab === "audit" && isAdmin ? (
         <AuditAndJobsAdminPanel
           integrity={auditIntegrity}
