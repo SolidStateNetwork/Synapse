@@ -1,0 +1,34 @@
+# GitHub automatic release notes configuration (distinct from .github/workflows/release.yml)
+changelog:
+  categories:
+    - title: Security & Cryptography
+      labels:
+        - security
+    - title: Go Core & Modules (module.v1)
+      labels:
+        - core
+    - title: Core Gateway & mTLS Mesh
+      labels:
+        - gateway
+    - title: Axon Node Agent
+      labels:
+        - axon
+    - title: WebUI & Embedded Cockpit
+      labels:
+        - ui
+    - title: CI, Release & Governance
+      labels:
+        - ci
+        - release
+        - governance
+    - title: Documentation
+      labels:
+        - docs
+        - documentation
+    - title: Bug Fixes & Enhancements
+      labels:
+        - bug
+        - enhancement
+    - title: Other Changes
+      labels:
+        - "*"

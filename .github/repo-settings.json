@@ -1,0 +1,89 @@
+{
+  "description": "Self-hosted Linux infrastructure control plane with outbound mTLS 1.3 node agents, a 42-tool Model Context Protocol server, and a supervised Go core.",
+  "homepage": "",
+  "topics": [
+    "control-plane",
+    "devops",
+    "go",
+    "infrastructure",
+    "linux-server",
+    "mcp",
+    "mtls",
+    "nextjs",
+    "react",
+    "self-hosted",
+    "sqlite",
+    "typescript"
+  ],
+  "has_issues": true,
+  "has_wiki": false,
+  "has_projects": false,
+  "has_discussions": false,
+  "allow_merge_commit": true,
+  "allow_squash_merge": false,
+  "allow_rebase_merge": false,
+  "delete_branch_on_merge": true,
+  "security": {
+    "secret_scanning": true,
+    "secret_scanning_push_protection": true,
+    "dependabot_alerts": true,
+    "dependabot_security_updates": false,
+    "private_vulnerability_reporting": true
+  },
+  "labels": [
+    {
+      "name": "security",
+      "color": "ef4444",
+      "token": "--syn-danger-hover",
+      "description": "Security hardening, cryptography, auth, PKI, or vulnerability remediation"
+    },
+    {
+      "name": "core",
+      "color": "f68330",
+      "token": "--syn-accent",
+      "description": "Go Core (cmd/synapse, internal/*, SQLite store, supervisor, outbox/jobs)"
+    },
+    {
+      "name": "ui",
+      "color": "38bdf8",
+      "token": "--syn-info",
+      "description": "Control Center WebUI (apps/core-web) and embedded Go Core SPA (ui/)"
+    },
+    {
+      "name": "gateway",
+      "color": "31e4f5",
+      "token": "--syn-cyan",
+      "description": "mTLS 1.3 Hub, ECDSA P-256 PKI, CRL, enrollment, and reverse proxy"
+    },
+    {
+      "name": "axon",
+      "color": "34d399",
+      "token": "--syn-success",
+      "description": "Static Linux Axon node agent (agents/axon), PTY, FS jail, and guardrails"
+    },
+    {
+      "name": "ci",
+      "color": "474e57",
+      "token": "--syn-border-strong",
+      "description": "GitHub Actions workflows, test suites, linters, and verification gates"
+    },
+    {
+      "name": "docs",
+      "color": "bae6fd",
+      "token": "--syn-info-soft",
+      "description": "Architecture, ADRs, README, generated diagrams, and technical documentation"
+    },
+    {
+      "name": "release",
+      "color": "e55311",
+      "token": "--syn-accent-active",
+      "description": "Release engineering, multi-arch packaging, GHCR images, and attestations"
+    },
+    {
+      "name": "governance",
+      "color": "a3adb5",
+      "token": "--syn-text-secondary",
+      "description": "Repository rules, clean-room guardrails, agent skills, and project memory"
+    }
+  ]
+}

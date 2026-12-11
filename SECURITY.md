@@ -19,11 +19,11 @@ Currently supported versions of **Synapse** receiving security updates:
 Please **do not** report security vulnerabilities through public GitHub issues, discussions, or pull requests.
 
 Instead, please report them privately via:
-- **GitHub Security Advisories:** Use the ["Report a vulnerability"](https://github.com/SolidStateNetwork/Synapse/security/advisories/new) button in the **Security** tab of this repository.
+- **GitHub Private Vulnerability Reporting:** Open **Security -> Report a vulnerability** ([`https://github.com/SolidStateNetwork/Synapse/security/advisories/new`](https://github.com/SolidStateNetwork/Synapse/security/advisories/new)) in this repository.
 
 Please include:
 1. Type of issue (e.g., Autonomy Tier bypass, mTLS handshake issue, secret redaction bypass, SSRF, or command injection).
-2. Full paths of the source file(s) related to the manifestation of the issue (`apps/core-gateway`, `apps/core-web`, `agents/axon`, or `packages/mcp-server`).
+2. Full paths of the source file(s) related to the manifestation of the issue (`cmd/synapse`, `internal/*`, `modules/*`, `ui/`, `apps/core-gateway`, `apps/core-web`, `agents/axon`, or `packages/mcp-server`).
 3. Step-by-step instructions to reproduce the issue.
 
 We will acknowledge receipt of your vulnerability report within **48 hours** and strive to release a verified patch within **7 days**.

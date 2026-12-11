@@ -206,6 +206,14 @@
       "computedHash": "sha256:f18c4a4ac7311db9dd42283f73afb9c8ab58a099c17722b4d1f81eedc6b115b3"
     },
     {
+      "name": "synapse-readme",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/synapse-readme",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:c018faa27be71d341f288a42b2fd9748b0f2c317ef2aac83e71dd52afef0c6f4"
+    },
+    {
       "name": "synapse-release",
       "source": "local",
       "sourceType": "local",

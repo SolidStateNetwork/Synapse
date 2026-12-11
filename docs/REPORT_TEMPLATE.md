@@ -64,6 +64,8 @@ Use the full 9-section structure below for all multi-step, feature, bugfix, CI, 
 | Go Coverage | `verify-go-coverage.sh` (`>= 90%`) | `bestanden` / `übersprungen (<Umgebung>: <Grund>)` |
 | Build & UI-Drift | `npm run build`, 4-Plattform-`cmd/synapse`, `ui/`-Drift-Check | `bestanden` / `rot` |
 | Smoke / E2E | `cmd/synapse /healthz`, `npm run e2e:smoke`, `npm run e2e` | `bestanden` / `übersprungen (<Umgebung>: <Grund>)` |
+| README-Check | Abgleich `README.md` gegen `synapse-readme` (`tests/readme.test.ts`) | `aktualisiert: ja (<Grund>)` / `aktualisiert: nein (<Grund>)` |
+| GitHub-Settings-Check | `cd apps/core-web && npm run repo:check` (nur lokal) | `bestanden` / `rot (<Abweichung>)` / `übersprungen (<Grund>)` |
 
 ## 7. Tabus und Budgets
 - **Tabu-Pfade:** <Bestätigung, dass Vault/Krypto, Auth/Sessions, PKI/mTLS/Installer, Audit-Kette, `release.yml`, `LICENSE`, Branch Protection, `ADR-020`–`ADR-023` und Fremd-Skills unverändert blieben — oder genaue Angabe einer Verletzung.>
@@ -97,6 +99,8 @@ For small, self-contained tasks (for example single-question inspections or triv
 
 ## 3. PRs und Commits
 - **PR / Commit:** `<PR-Link oder "kein PR (reine Analyse)">` · **Blackbox:** `<[BB-XXX] oder "entfällt">` · **Merge-SHA:** `<SHA oder "entfällt">` · **Status:** `<Status>`
+- **README-Check:** `<aktualisiert: ja (<Grund>) | aktualisiert: nein (<Grund>)>`
+- **GitHub-Settings-Check (`npm run repo:check`):** `<bestanden | rot (<Abweichung>) | übersprungen (<Grund>)>`
 
 ## 8. Offene Punkte und nächster Schritt
 - <Offene Punkte und nächster Schritt.>
