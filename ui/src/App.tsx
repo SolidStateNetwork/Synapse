@@ -16,10 +16,13 @@ import {
   ModulesPanel,
   NodesReadOnlyPanel,
 } from "./components/DashboardViews";
+import { useI18n } from "./i18n";
+import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 
 type TabID = "modules" | "nodes" | "audit" | "security";
 
 export default function App(): React.ReactElement {
+  const { t, formatNumber, localizeError } = useI18n();
   const [loading, setLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -33,7 +36,7 @@ export default function App(): React.ReactElement {
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [jobStats, setJobStats] = useState<JobStats | null>(null);
   const [busyModule, setBusyModule] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<unknown>(null);
 
   const loadDashboardData = useCallback(async (currentUser: PublicUser) => {
     try {
@@ -46,7 +49,9 @@ export default function App(): React.ReactElement {
 
       if (currentUser.role === "admin") {
         const [audRes, jobRes] = await Promise.all([
-          requestApiV2<{ ok: boolean; integrity: AuditIntegrityReport; entries: AuditEntry[] }>("/audit?limit=30"),
+          requestApiV2<{ ok: boolean; integrity: AuditIntegrityReport; entries: AuditEntry[] }>(
+            "/audit?limit=30"
+          ),
           requestApiV2<{ ok: boolean; jobs: JobRecord[]; stats: JobStats }>("/jobs?limit=30"),
         ]);
         setAuditIntegrity(audRes.integrity);
@@ -55,12 +60,12 @@ export default function App(): React.ReactElement {
         setJobStats(jobRes.stats);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     }
   }, []);
 
   const refreshAuthState = useCallback(async () => {
-    setError(null);
+    setRawError(null);
     try {
       const status = await requestApiV2<AuthStatusResponse>("/auth/status");
       setSetupRequired(status.setup_required);
@@ -73,7 +78,7 @@ export default function App(): React.ReactElement {
         setCsrfToken("");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     } finally {
       setLoading(false);
     }
@@ -111,7 +116,7 @@ export default function App(): React.ReactElement {
   ): Promise<void> {
     if (!user) return;
     setBusyModule(name);
-    setError(null);
+    setRawError(null);
     try {
       await requestApiV2<{ ok: boolean }>("/modules", {
         method: "POST",
@@ -120,7 +125,7 @@ export default function App(): React.ReactElement {
       });
       await loadDashboardData(user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     } finally {
       setBusyModule(null);
     }
@@ -129,7 +134,7 @@ export default function App(): React.ReactElement {
   if (loading) {
     return (
       <div className="syn-auth-wrap">
-        <div className="syn-card">Checking Synapse Core /api/v2 session...</div>
+        <div className="syn-card">{t("app.checking_session")}</div>
       </div>
     );
   }
@@ -155,6 +160,7 @@ export default function App(): React.ReactElement {
   }
 
   const isAdmin = user.role === "admin";
+  const errorMessage = rawError !== null ? localizeError(rawError) : null;
 
   return (
     <div className="syn-shell">
@@ -162,85 +168,87 @@ export default function App(): React.ReactElement {
         <div className="syn-brand">
           <span className="syn-dot" />
           <div>
-            <h1 className="syn-title">Synapse Core Cockpit</h1>
+            <h1 className="syn-title">{t("app.title")}</h1>
             <p className="syn-subtitle">
-              Signed in as <strong>{user.username}</strong> ({user.role}) · /api/v2 + __Host- session + CSRF
+              {t("app.signed_in_prefix")} <strong>{user.username}</strong>{" "}
+              {t("app.signed_in_suffix", { role: user.role })}
             </p>
           </div>
         </div>
         <div className="syn-actions">
+          <LanguageSwitcher />
           <button
             className="syn-btn"
             type="button"
             onClick={() => void loadDashboardData(user)}
           >
-            Refresh
+            {t("app.refresh")}
           </button>
           <button className="syn-btn" type="button" onClick={() => void handleLogout()}>
-            Sign Out
+            {t("app.sign_out")}
           </button>
         </div>
       </header>
 
-      <nav className="syn-tabs">
+      <nav className="syn-tabs" aria-label={t("app.nav_label")}>
         <button
           type="button"
           className={activeTab === "modules" ? "syn-btn syn-btn-active" : "syn-btn"}
           onClick={() => setActiveTab("modules")}
         >
-          Modules ({modules.length})
+          {t("tabs.modules", { count: formatNumber(modules.length) })}
         </button>
         <button
           type="button"
           className={activeTab === "nodes" ? "syn-btn syn-btn-active" : "syn-btn"}
           onClick={() => setActiveTab("nodes")}
         >
-          Nodes ({nodes.length})
+          {t("tabs.nodes", { count: formatNumber(nodes.length) })}
         </button>
-        {isAdmin && (
+        {isAdmin ? (
           <button
             type="button"
             className={activeTab === "audit" ? "syn-btn syn-btn-active" : "syn-btn"}
             onClick={() => setActiveTab("audit")}
           >
-            Audit & Jobs
+            {t("tabs.audit_jobs")}
           </button>
-        )}
+        ) : null}
         <button
           type="button"
           className={activeTab === "security" ? "syn-btn syn-btn-active" : "syn-btn"}
           onClick={() => setActiveTab("security")}
         >
-          2FA / TOTP
+          {t("tabs.security_totp")}
         </button>
       </nav>
 
-      {error && <div className="syn-alert syn-alert-err">{error}</div>}
+      {errorMessage ? <div className="syn-alert syn-alert-err">{errorMessage}</div> : null}
 
-      {activeTab === "modules" && (
+      {activeTab === "modules" ? (
         <ModulesPanel
           modules={modules}
           isAdmin={isAdmin}
           busyModule={busyModule}
           onAction={handleModuleAction}
         />
-      )}
-      {activeTab === "nodes" && <NodesReadOnlyPanel nodes={nodes} />}
-      {activeTab === "audit" && isAdmin && (
+      ) : null}
+      {activeTab === "nodes" ? <NodesReadOnlyPanel nodes={nodes} /> : null}
+      {activeTab === "audit" && isAdmin ? (
         <AuditAndJobsAdminPanel
           integrity={auditIntegrity}
           entries={auditEntries}
           jobs={jobs}
           jobStats={jobStats}
         />
-      )}
-      {activeTab === "security" && (
+      ) : null}
+      {activeTab === "security" ? (
         <TOTPManagementCard
           user={user}
           csrfToken={csrfToken}
           onRefreshAuth={refreshAuthState}
         />
-      )}
+      ) : null}
     </div>
   );
 }

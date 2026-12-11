@@ -12,7 +12,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test --experimental-test-coverage src/__tests__/api.test.ts"
+    "test": "node --experimental-strip-types --test --experimental-test-coverage src/__tests__/api.test.ts src/__tests__/i18n.test.ts"
   },
   "dependencies": {
     "react": "19.0.0",

@@ -1,0 +1,159 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ApiV2Error } from "../api.ts";
+import { de } from "../i18n/de.ts";
+import { en } from "../i18n/en.ts";
+import {
+  CORE_WEB_LOCALE_STORAGE_KEY,
+  DEFAULT_LOCALE,
+  UI_LANG_STORAGE_KEY,
+  extractPlaceholders,
+  formatDateTime,
+  formatNumber,
+  localizeApiError,
+  readStoredLocale,
+  translate,
+  writeStoredLocale,
+} from "../i18n/runtime.ts";
+
+class MemoryStorage {
+  private readonly data = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+test("(a) de and en catalogs have identical key sets and matching {placeholder} tokens", () => {
+  const enKeys = Object.keys(en).sort();
+  const deKeys = Object.keys(de).sort();
+  assert.ok(enKeys.length >= 45, `expected comprehensive UI catalog, found ${enKeys.length} keys`);
+  assert.deepEqual(deKeys, enKeys, "de and en key sets must match 1:1");
+
+  for (const key of enKeys) {
+    const k = key as keyof typeof en;
+    const enPlaceholders = extractPlaceholders(en[k]);
+    const dePlaceholders = extractPlaceholders(de[k]);
+    assert.deepEqual(
+      dePlaceholders,
+      enPlaceholders,
+      `placeholder mismatch for key '${key}': de=${JSON.stringify(dePlaceholders)} vs en=${JSON.stringify(enPlaceholders)}`
+    );
+  }
+});
+
+test("(b) de catalog uses informal 'du/dein' and contains zero formal 'Sie/Ihr/Ihnen' salutations", () => {
+  const formalSalutationRe = /\b(?:Sie|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres|Ihnen)\b/;
+  let informalHits = 0;
+
+  for (const [key, value] of Object.entries(de)) {
+    assert.equal(
+      formalSalutationRe.test(value),
+      false,
+      `formal German salutation prohibited in de['${key}']: "${value}"`
+    );
+    if (/\b(?:du|dein|deine|deinem|deinen|deiner|deines|dich|dir)\b/i.test(value)) {
+      informalHits++;
+    }
+  }
+  assert.ok(informalHits >= 4, "expected informal 'du/dein/dich' forms across German catalog");
+});
+
+test("(c) neither en nor de contains empty or whitespace-only values", () => {
+  for (const [key, value] of Object.entries(en)) {
+    assert.ok(value.trim().length > 0, `en['${key}'] must not be empty`);
+  }
+  for (const [key, value] of Object.entries(de)) {
+    assert.ok(value.trim().length > 0, `de['${key}'] must not be empty`);
+  }
+});
+
+test("(d) translate substitutes {name} parameters and visibly falls back to the key when unknown", () => {
+  assert.equal(
+    translate("de", "modules.registered_count", { count: "3" }),
+    "3 registriert"
+  );
+  assert.equal(
+    translate("en", "modules.registered_count", { count: 3 }),
+    "3 registered"
+  );
+  const unknownKey = "nonexistent.catalog.key";
+  assert.equal(translate("de", unknownKey), unknownKey);
+  assert.equal(translate("en", unknownKey), unknownKey);
+});
+
+test("(e) readStoredLocale and writeStoredLocale persist to synapse_ui_lang with default 'de'", () => {
+  const storage = new MemoryStorage();
+  assert.equal(DEFAULT_LOCALE, "de");
+  assert.equal(UI_LANG_STORAGE_KEY, "synapse_ui_lang");
+  assert.equal(readStoredLocale(storage), "de");
+
+  writeStoredLocale(storage, "en");
+  assert.equal(storage.getItem(UI_LANG_STORAGE_KEY), "en");
+  assert.equal(storage.getItem(CORE_WEB_LOCALE_STORAGE_KEY), "en");
+  assert.equal(readStoredLocale(storage), "en");
+
+  // Invalid stored value falls back safely to default "de".
+  storage.setItem(UI_LANG_STORAGE_KEY, "fr");
+  storage.setItem(CORE_WEB_LOCALE_STORAGE_KEY, "fr");
+  assert.equal(readStoredLocale(storage), "de");
+
+  // Missing storage (SSR / pre-mount) returns default "de" without throwing.
+  assert.equal(readStoredLocale(null), "de");
+});
+
+test("localizeApiError maps 401, 403, 429, and network failures to catalog copy while keeping other /api/v2 errors intact", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  assert.equal(
+    localizeApiError(new ApiV2Error("authentication required", { status: 401 }), tDe),
+    de["error.http_401"]
+  );
+  assert.equal(
+    localizeApiError(new ApiV2Error("insufficient role permissions", { status: 403 }), tEn),
+    en["error.http_403"]
+  );
+  assert.equal(
+    localizeApiError(new ApiV2Error("too many failed login attempts", { status: 429 }), tDe),
+    de["error.http_429"]
+  );
+  assert.equal(
+    localizeApiError(
+      new ApiV2Error("Failed to fetch", { status: 0, isNetworkError: true }),
+      tDe
+    ),
+    de["error.network"]
+  );
+
+  // Domain/validation server messages (e.g. 400, 404, 409, 502) stay untouched in English.
+  assert.equal(
+    localizeApiError(
+      new ApiV2Error("auth: username must match [a-zA-Z0-9._-]{3,64}", {
+        status: 400,
+        serverError: "auth: username must match [a-zA-Z0-9._-]{3,64}",
+      }),
+      tDe
+    ),
+    "auth: username must match [a-zA-Z0-9._-]{3,64}"
+  );
+});
+
+test("formatNumber and formatDateTime format values with Intl using the active locale", () => {
+  const numDe = formatNumber(12345, "de");
+  const numEn = formatNumber(12345, "en");
+  assert.ok(numDe.includes("12") && numDe.includes("345"));
+  assert.ok(numEn.includes("12,345"));
+  assert.notEqual(numDe, numEn);
+
+  const iso = "2026-12-11T08:30:00Z";
+  const dateDe = formatDateTime(iso, "de");
+  const dateEn = formatDateTime(iso, "en");
+  assert.ok(dateDe.length > 0 && dateEn.length > 0);
+  assert.notEqual(dateDe, dateEn);
+  assert.equal(formatDateTime("not-a-valid-date", "de"), "not-a-valid-date");
+});

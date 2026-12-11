@@ -8,6 +8,7 @@ import {
   type NodeSummary,
   badgeClassForStatus,
 } from "../api";
+import { useI18n } from "../i18n";
 
 export interface ModulesPanelProps {
   modules: ModuleStatusRecord[];
@@ -22,43 +23,45 @@ export function ModulesPanel({
   busyModule,
   onAction,
 }: ModulesPanelProps): React.ReactElement {
+  const { t, formatNumber } = useI18n();
+
   return (
     <div className="syn-card">
       <div className="syn-section-head">
         <div>
-          <h2 className="syn-title">Supervised Modules (module.v1)</h2>
-          <p className="syn-subtitle">
-            Isolated child processes supervised over local Unix domain sockets (with 127.0.0.1 HTTP fallback).
-          </p>
+          <h2 className="syn-title">{t("modules.title")}</h2>
+          <p className="syn-subtitle">{t("modules.subtitle")}</p>
         </div>
-        <span className="syn-badge">{modules.length} registered</span>
+        <span className="syn-badge">
+          {t("modules.registered_count", { count: formatNumber(modules.length) })}
+        </span>
       </div>
       <div className="syn-table-wrap">
         <table className="syn-table">
           <thead>
             <tr>
-              <th>Module</th>
-              <th>Status</th>
-              <th>Contract</th>
-              <th>Transport</th>
-              <th>Circuit</th>
-              <th>Restarts</th>
-              <th>Rights</th>
-              {isAdmin && <th>Actions</th>}
+              <th>{t("modules.col_module")}</th>
+              <th>{t("modules.col_status")}</th>
+              <th>{t("modules.col_contract")}</th>
+              <th>{t("modules.col_transport")}</th>
+              <th>{t("modules.col_circuit")}</th>
+              <th>{t("modules.col_restarts")}</th>
+              <th>{t("modules.col_rights")}</th>
+              {isAdmin ? <th>{t("modules.col_actions")}</th> : null}
             </tr>
           </thead>
           <tbody>
             {modules.length === 0 ? (
               <tr>
-                <td colSpan={isAdmin ? 8 : 7}>No supervised modules registered.</td>
+                <td colSpan={isAdmin ? 8 : 7}>{t("modules.empty")}</td>
               </tr>
             ) : (
               modules.map((m) => (
                 <tr key={m.name}>
                   <td>
                     <strong>{m.name}</strong>
-                    {m.version && <div className="syn-subtitle syn-mono">{m.version}</div>}
-                    {m.last_error && <div className="syn-subtitle">{m.last_error}</div>}
+                    {m.version ? <div className="syn-subtitle syn-mono">{m.version}</div> : null}
+                    {m.last_error ? <div className="syn-subtitle">{m.last_error}</div> : null}
                   </td>
                   <td>
                     <span className={badgeClassForStatus(m.status)}>{m.status}</span>
@@ -68,9 +71,11 @@ export function ModulesPanel({
                   <td>
                     <span className={badgeClassForStatus(m.circuit_state)}>{m.circuit_state}</span>
                   </td>
-                  <td className="syn-mono">{m.restart_count}</td>
-                  <td className="syn-mono">{(m.rights || []).join(", ") || "none"}</td>
-                  {isAdmin && (
+                  <td className="syn-mono">{formatNumber(m.restart_count)}</td>
+                  <td className="syn-mono">
+                    {(m.rights || []).join(", ") || t("modules.rights_none")}
+                  </td>
+                  {isAdmin ? (
                     <td>
                       <div className="syn-actions">
                         <button
@@ -79,7 +84,7 @@ export function ModulesPanel({
                           disabled={busyModule === m.name}
                           onClick={() => void onAction(m.name, "start")}
                         >
-                          Start
+                          {t("modules.action_start")}
                         </button>
                         <button
                           className="syn-btn syn-btn-sm"
@@ -87,7 +92,7 @@ export function ModulesPanel({
                           disabled={busyModule === m.name}
                           onClick={() => void onAction(m.name, "restart")}
                         >
-                          Restart
+                          {t("modules.action_restart")}
                         </button>
                         <button
                           className="syn-btn syn-btn-sm"
@@ -95,11 +100,11 @@ export function ModulesPanel({
                           disabled={busyModule === m.name}
                           onClick={() => void onAction(m.name, "stop")}
                         >
-                          Stop
+                          {t("modules.action_stop")}
                         </button>
                       </div>
                     </td>
-                  )}
+                  ) : null}
                 </tr>
               ))
             )}
@@ -111,37 +116,45 @@ export function ModulesPanel({
 }
 
 export function NodesReadOnlyPanel({ nodes }: { nodes: NodeSummary[] }): React.ReactElement {
+  const { t, formatNumber } = useI18n();
+
   return (
     <div className="syn-card">
       <div className="syn-section-head">
         <div>
-          <h2 className="syn-title">Enrolled Muscle Nodes (Read-Only)</h2>
-          <p className="syn-subtitle">Outbound mTLS 1.3 + Yamux node snapshot via /api/v2/nodes.</p>
+          <h2 className="syn-title">{t("nodes.title")}</h2>
+          <p className="syn-subtitle">{t("nodes.subtitle")}</p>
         </div>
-        <span className="syn-badge">{nodes.length} nodes</span>
+        <span className="syn-badge">
+          {t("nodes.count_badge", { count: formatNumber(nodes.length) })}
+        </span>
       </div>
       <div className="syn-table-wrap">
         <table className="syn-table">
           <thead>
             <tr>
-              <th>Node ID</th>
-              <th>Connectivity</th>
-              <th>Autonomy Tier</th>
-              <th>Remote Address</th>
+              <th>{t("nodes.col_id")}</th>
+              <th>{t("nodes.col_connectivity")}</th>
+              <th>{t("nodes.col_tier")}</th>
+              <th>{t("nodes.col_remote_addr")}</th>
             </tr>
           </thead>
           <tbody>
             {nodes.length === 0 ? (
               <tr>
-                <td colSpan={4}>No enrolled Muscle nodes detected in the current store snapshot.</td>
+                <td colSpan={4}>{t("nodes.empty")}</td>
               </tr>
             ) : (
               nodes.map((n) => (
                 <tr key={n.node_id}>
                   <td className="syn-mono">{n.node_id}</td>
                   <td>
-                    <span className={n.online ? "syn-badge syn-badge-ok" : "syn-badge syn-badge-warn"}>
-                      {n.online ? "online" : "offline"}
+                    <span
+                      className={
+                        n.online ? "syn-badge syn-badge-ok" : "syn-badge syn-badge-warn"
+                      }
+                    >
+                      {n.online ? t("nodes.status_online") : t("nodes.status_offline")}
                     </span>
                   </td>
                   <td className="syn-mono">{n.tier}</td>
@@ -169,50 +182,62 @@ export function AuditAndJobsAdminPanel({
   jobs,
   jobStats,
 }: AuditAndJobsPanelProps): React.ReactElement {
+  const { t, formatNumber, formatDateTime } = useI18n();
+
   return (
     <div className="syn-grid">
       <div className="syn-card">
         <div className="syn-section-head">
           <div>
-            <h2 className="syn-title">SHA-256 Hash-Chained Audit Trail</h2>
-            <p className="syn-subtitle">Admin-only verification across SQLite audit_logs.</p>
+            <h2 className="syn-title">{t("audit.title")}</h2>
+            <p className="syn-subtitle">{t("audit.subtitle")}</p>
           </div>
-          {integrity && (
-            <span className={integrity.valid ? "syn-badge syn-badge-ok" : "syn-badge syn-badge-err"}>
-              {integrity.valid ? `CHAIN VALID (${integrity.total_entries})` : "CHAIN BROKEN"}
+          {integrity ? (
+            <span
+              className={integrity.valid ? "syn-badge syn-badge-ok" : "syn-badge syn-badge-err"}
+            >
+              {integrity.valid
+                ? t("audit.chain_valid", { count: formatNumber(integrity.total_entries) })
+                : t("audit.chain_broken")}
             </span>
-          )}
+          ) : null}
         </div>
-        {integrity && (
+        {integrity ? (
           <div className="syn-alert syn-mono">
-            Tip Hash: {integrity.last_hash}
+            {t("audit.tip_hash", { hash: integrity.last_hash })}
           </div>
-        )}
+        ) : null}
         <div className="syn-table-wrap">
           <table className="syn-table">
             <thead>
               <tr>
-                <th>#</th>
-                <th>Timestamp</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Status</th>
-                <th>Summary</th>
+                <th>{t("audit.col_seq")}</th>
+                <th>{t("audit.col_timestamp")}</th>
+                <th>{t("audit.col_actor")}</th>
+                <th>{t("audit.col_action")}</th>
+                <th>{t("audit.col_status")}</th>
+                <th>{t("audit.col_summary")}</th>
               </tr>
             </thead>
             <tbody>
-              {entries.map((e) => (
-                <tr key={e.seq}>
-                  <td className="syn-mono">{e.seq}</td>
-                  <td className="syn-mono">{e.timestamp}</td>
-                  <td className="syn-mono">{e.actor}</td>
-                  <td className="syn-mono">{e.action}</td>
-                  <td>
-                    <span className={badgeClassForStatus(e.status)}>{e.status}</span>
-                  </td>
-                  <td>{e.summary}</td>
+              {entries.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>{t("audit.empty")}</td>
                 </tr>
-              ))}
+              ) : (
+                entries.map((e) => (
+                  <tr key={e.seq}>
+                    <td className="syn-mono">{formatNumber(e.seq)}</td>
+                    <td className="syn-mono">{formatDateTime(e.timestamp)}</td>
+                    <td className="syn-mono">{e.actor}</td>
+                    <td className="syn-mono">{e.action}</td>
+                    <td>
+                      <span className={badgeClassForStatus(e.status)}>{e.status}</span>
+                    </td>
+                    <td>{e.summary}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -221,29 +246,34 @@ export function AuditAndJobsAdminPanel({
       <div className="syn-card">
         <div className="syn-section-head">
           <div>
-            <h2 className="syn-title">Durable Job Queue (Read-Only)</h2>
-            <p className="syn-subtitle">SQLite leased background jobs (/api/v2/jobs).</p>
+            <h2 className="syn-title">{t("jobs.title")}</h2>
+            <p className="syn-subtitle">{t("jobs.subtitle")}</p>
           </div>
-          {jobStats && (
+          {jobStats ? (
             <span className="syn-badge">
-              queued {jobStats.queued} · leased {jobStats.leased} · ok {jobStats.succeeded} · dlq {jobStats.dead_letter}
+              {t("jobs.stats_summary", {
+                queued: formatNumber(jobStats.queued),
+                leased: formatNumber(jobStats.leased),
+                succeeded: formatNumber(jobStats.succeeded),
+                dead_letter: formatNumber(jobStats.dead_letter),
+              })}
             </span>
-          )}
+          ) : null}
         </div>
         <div className="syn-table-wrap">
           <table className="syn-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Queue / Kind</th>
-                <th>Status</th>
-                <th>Attempts</th>
+                <th>{t("jobs.col_id")}</th>
+                <th>{t("jobs.col_queue_kind")}</th>
+                <th>{t("jobs.col_status")}</th>
+                <th>{t("jobs.col_attempts")}</th>
               </tr>
             </thead>
             <tbody>
               {jobs.length === 0 ? (
                 <tr>
-                  <td colSpan={4}>No background jobs queued.</td>
+                  <td colSpan={4}>{t("jobs.empty")}</td>
                 </tr>
               ) : (
                 jobs.map((j) => (
@@ -256,7 +286,7 @@ export function AuditAndJobsAdminPanel({
                       <span className={badgeClassForStatus(j.status)}>{j.status}</span>
                     </td>
                     <td className="syn-mono">
-                      {j.attempts}/{j.max_attempts}
+                      {formatNumber(j.attempts)}/{formatNumber(j.max_attempts)}
                     </td>
                   </tr>
                 ))

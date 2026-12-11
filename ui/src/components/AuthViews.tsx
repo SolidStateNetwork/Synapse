@@ -6,24 +6,27 @@ import {
   type TOTPVerifyResponse,
   requestApiV2,
 } from "../api";
+import { type TranslationKey, useI18n } from "../i18n";
+import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 
 export interface SetupWizardProps {
   onSuccess: (user: PublicUser, csrfToken: string) => void;
 }
 
 export function FirstStartSetupWizard({ onSuccess }: SetupWizardProps): React.ReactElement {
+  const { t, localizeError } = useI18n();
   const [setupToken, setSetupToken] = useState("");
   const [adminUsername, setAdminUsername] = useState("admin");
   const [adminPassword, setAdminPassword] = useState("");
   const [operatorUsername, setOperatorUsername] = useState("");
   const [operatorPassword, setOperatorPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<unknown>(null);
 
   async function handleSubmit(e: React.FormEvent): Promise<void> {
     e.preventDefault();
     setBusy(true);
-    setError(null);
+    setRawError(null);
     try {
       const payload: Record<string, unknown> = {
         setup_token: setupToken.trim(),
@@ -43,29 +46,32 @@ export function FirstStartSetupWizard({ onSuccess }: SetupWizardProps): React.Re
       setOperatorPassword("");
       onSuccess(res.user, res.csrf_token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     } finally {
       setBusy(false);
     }
   }
 
+  const errorMessage = rawError !== null ? localizeError(rawError) : null;
+
   return (
     <div className="syn-auth-wrap">
       <form className="syn-card syn-auth-card" onSubmit={handleSubmit}>
-        <div className="syn-brand">
-          <span className="syn-dot" />
-          <div>
-            <h1 className="syn-title">Synapse Core — First-Start Setup</h1>
-            <p className="syn-subtitle">
-              Bootstrap the initial Argon2id administrator account using your one-time 0600 setup token.
-            </p>
+        <div className="syn-auth-head">
+          <div className="syn-brand">
+            <span className="syn-dot" />
+            <div>
+              <h1 className="syn-title">{t("setup.title")}</h1>
+              <p className="syn-subtitle">{t("setup.subtitle")}</p>
+            </div>
           </div>
+          <LanguageSwitcher />
         </div>
         <hr className="syn-field" />
-        {error && <div className="syn-alert syn-alert-err">{error}</div>}
+        {errorMessage ? <div className="syn-alert syn-alert-err">{errorMessage}</div> : null}
         <div className="syn-field">
           <label className="syn-label" htmlFor="setup-token">
-            One-Time Setup Token (.synapse-setup.token)
+            {t("setup.token_label")}
           </label>
           <input
             id="setup-token"
@@ -75,12 +81,12 @@ export function FirstStartSetupWizard({ onSuccess }: SetupWizardProps): React.Re
             autoComplete="off"
             value={setupToken}
             onChange={(e) => setSetupToken(e.target.value)}
-            placeholder="syn_setup_..."
+            placeholder={t("setup.token_placeholder")}
           />
         </div>
         <div className="syn-field">
           <label className="syn-label" htmlFor="admin-user">
-            Admin Username
+            {t("setup.admin_user_label")}
           </label>
           <input
             id="admin-user"
@@ -93,7 +99,7 @@ export function FirstStartSetupWizard({ onSuccess }: SetupWizardProps): React.Re
         </div>
         <div className="syn-field">
           <label className="syn-label" htmlFor="admin-pass">
-            Admin Password (minimum 12 characters)
+            {t("setup.admin_pass_label")}
           </label>
           <input
             id="admin-pass"
@@ -108,7 +114,7 @@ export function FirstStartSetupWizard({ onSuccess }: SetupWizardProps): React.Re
         </div>
         <div className="syn-field">
           <label className="syn-label" htmlFor="op-user">
-            Optional Read-Only Operator Username
+            {t("setup.operator_user_label")}
           </label>
           <input
             id="op-user"
@@ -116,13 +122,13 @@ export function FirstStartSetupWizard({ onSuccess }: SetupWizardProps): React.Re
             type="text"
             value={operatorUsername}
             onChange={(e) => setOperatorUsername(e.target.value)}
-            placeholder="operator (optional)"
+            placeholder={t("setup.operator_user_placeholder")}
           />
         </div>
-        {operatorUsername.trim() !== "" && (
+        {operatorUsername.trim() !== "" ? (
           <div className="syn-field">
             <label className="syn-label" htmlFor="op-pass">
-              Operator Password (minimum 12 characters)
+              {t("setup.operator_pass_label")}
             </label>
             <input
               id="op-pass"
@@ -134,9 +140,9 @@ export function FirstStartSetupWizard({ onSuccess }: SetupWizardProps): React.Re
               onChange={(e) => setOperatorPassword(e.target.value)}
             />
           </div>
-        )}
+        ) : null}
         <button className="syn-btn syn-btn-primary" type="submit" disabled={busy}>
-          {busy ? "Initializing Vault & Admin..." : "Complete First-Start Setup"}
+          {busy ? t("setup.submitting") : t("setup.submit")}
         </button>
       </form>
     </div>
@@ -148,18 +154,19 @@ export interface LoginViewProps {
 }
 
 export function LoginView({ onSuccess }: LoginViewProps): React.ReactElement {
+  const { t, localizeError } = useI18n();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [useRecovery, setUseRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<unknown>(null);
 
   async function handleSubmit(e: React.FormEvent): Promise<void> {
     e.preventDefault();
     setBusy(true);
-    setError(null);
+    setRawError(null);
     try {
       const res = await requestApiV2<AuthSessionResponse>("/auth/login", {
         method: "POST",
@@ -175,27 +182,32 @@ export function LoginView({ onSuccess }: LoginViewProps): React.ReactElement {
       setRecoveryCode("");
       onSuccess(res.user, res.csrf_token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     } finally {
       setBusy(false);
     }
   }
 
+  const errorMessage = rawError !== null ? localizeError(rawError) : null;
+
   return (
     <div className="syn-auth-wrap">
       <form className="syn-card syn-auth-card" onSubmit={handleSubmit}>
-        <div className="syn-brand">
-          <span className="syn-dot" />
-          <div>
-            <h1 className="syn-title">Synapse Core Sign-In</h1>
-            <p className="syn-subtitle">Authenticate via /api/v2 (__Host- session + CSRF + optional RFC 6238 TOTP).</p>
+        <div className="syn-auth-head">
+          <div className="syn-brand">
+            <span className="syn-dot" />
+            <div>
+              <h1 className="syn-title">{t("login.title")}</h1>
+              <p className="syn-subtitle">{t("login.subtitle")}</p>
+            </div>
           </div>
+          <LanguageSwitcher />
         </div>
         <hr className="syn-field" />
-        {error && <div className="syn-alert syn-alert-err">{error}</div>}
+        {errorMessage ? <div className="syn-alert syn-alert-err">{errorMessage}</div> : null}
         <div className="syn-field">
           <label className="syn-label" htmlFor="login-user">
-            Username
+            {t("login.username_label")}
           </label>
           <input
             id="login-user"
@@ -209,7 +221,7 @@ export function LoginView({ onSuccess }: LoginViewProps): React.ReactElement {
         </div>
         <div className="syn-field">
           <label className="syn-label" htmlFor="login-pass">
-            Password
+            {t("login.password_label")}
           </label>
           <input
             id="login-pass"
@@ -224,7 +236,7 @@ export function LoginView({ onSuccess }: LoginViewProps): React.ReactElement {
         {!useRecovery ? (
           <div className="syn-field">
             <label className="syn-label" htmlFor="login-totp">
-              6-Digit TOTP Code (if 2FA is enabled)
+              {t("login.totp_label")}
             </label>
             <input
               id="login-totp"
@@ -234,13 +246,13 @@ export function LoginView({ onSuccess }: LoginViewProps): React.ReactElement {
               autoComplete="one-time-code"
               value={totpCode}
               onChange={(e) => setTotpCode(e.target.value)}
-              placeholder="123456"
+              placeholder={t("login.totp_placeholder")}
             />
           </div>
         ) : (
           <div className="syn-field">
             <label className="syn-label" htmlFor="login-recovery">
-              Single-Use Recovery Code
+              {t("login.recovery_label")}
             </label>
             <input
               id="login-recovery"
@@ -249,20 +261,20 @@ export function LoginView({ onSuccess }: LoginViewProps): React.ReactElement {
               autoComplete="off"
               value={recoveryCode}
               onChange={(e) => setRecoveryCode(e.target.value)}
-              placeholder="XXXX-XXXX-XXXX"
+              placeholder={t("login.recovery_placeholder")}
             />
           </div>
         )}
         <div className="syn-actions">
           <button className="syn-btn syn-btn-primary" type="submit" disabled={busy}>
-            {busy ? "Signing In..." : "Sign In"}
+            {busy ? t("login.submitting") : t("login.submit")}
           </button>
           <button
             className="syn-btn"
             type="button"
             onClick={() => setUseRecovery((prev) => !prev)}
           >
-            {useRecovery ? "Use TOTP Code" : "Use Recovery Code"}
+            {useRecovery ? t("login.use_totp") : t("login.use_recovery")}
           </button>
         </div>
       </form>
@@ -276,18 +288,23 @@ export interface TOTPCardProps {
   onRefreshAuth: () => Promise<void>;
 }
 
-export function TOTPManagementCard({ user, csrfToken, onRefreshAuth }: TOTPCardProps): React.ReactElement {
+export function TOTPManagementCard({
+  user,
+  csrfToken,
+  onRefreshAuth,
+}: TOTPCardProps): React.ReactElement {
+  const { t, localizeError } = useI18n();
   const [pendingSecret, setPendingSecret] = useState<string | null>(null);
   const [otpauthURI, setOtpauthURI] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [disablePassword, setDisablePassword] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [noticeKey, setNoticeKey] = useState<TranslationKey | null>(null);
+  const [rawError, setRawError] = useState<unknown>(null);
 
   async function handleEnroll(): Promise<void> {
-    setError(null);
-    setNotice(null);
+    setRawError(null);
+    setNoticeKey(null);
     try {
       const res = await requestApiV2<TOTPEnrollResponse>("/auth/totp/enroll", {
         method: "POST",
@@ -297,13 +314,13 @@ export function TOTPManagementCard({ user, csrfToken, onRefreshAuth }: TOTPCardP
       setPendingSecret(res.secret);
       setOtpauthURI(res.otpauth_uri);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     }
   }
 
   async function handleActivate(e: React.FormEvent): Promise<void> {
     e.preventDefault();
-    setError(null);
+    setRawError(null);
     try {
       const res = await requestApiV2<TOTPVerifyResponse>("/auth/totp/verify", {
         method: "POST",
@@ -313,16 +330,16 @@ export function TOTPManagementCard({ user, csrfToken, onRefreshAuth }: TOTPCardP
       setRecoveryCodes(res.recovery_codes);
       setPendingSecret(null);
       setCode("");
-      setNotice("RFC 6238 TOTP enabled. Save your 8 single-use recovery codes offline.");
+      setNoticeKey("totp.notice_enabled");
       await onRefreshAuth();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     }
   }
 
   async function handleDisable(e: React.FormEvent): Promise<void> {
     e.preventDefault();
-    setError(null);
+    setRawError(null);
     try {
       await requestApiV2<{ ok: boolean }>("/auth/totp/disable", {
         method: "POST",
@@ -332,42 +349,48 @@ export function TOTPManagementCard({ user, csrfToken, onRefreshAuth }: TOTPCardP
       setDisablePassword("");
       setCode("");
       setRecoveryCodes(null);
-      setNotice("TOTP two-factor authentication disabled.");
+      setNoticeKey("totp.notice_disabled");
       await onRefreshAuth();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setRawError(err);
     }
   }
+
+  const errorMessage = rawError !== null ? localizeError(rawError) : null;
 
   return (
     <div className="syn-card">
       <div className="syn-section-head">
-        <h2 className="syn-title">Vault-Encrypted TOTP Two-Factor Security</h2>
+        <h2 className="syn-title">{t("totp.title")}</h2>
         <span className={user.totp_enabled ? "syn-badge syn-badge-ok" : "syn-badge"}>
-          {user.totp_enabled ? "TOTP Active" : "TOTP Disabled"}
+          {user.totp_enabled ? t("totp.badge_active") : t("totp.badge_disabled")}
         </span>
       </div>
-      {error && <div className="syn-alert syn-alert-err">{error}</div>}
-      {notice && <div className="syn-alert syn-alert-ok">{notice}</div>}
-      {recoveryCodes && (
+      {errorMessage ? <div className="syn-alert syn-alert-err">{errorMessage}</div> : null}
+      {noticeKey ? <div className="syn-alert syn-alert-ok">{t(noticeKey)}</div> : null}
+      {recoveryCodes ? (
         <div className="syn-alert">
-          <strong>Single-Use Recovery Codes:</strong>
+          <strong>{t("totp.recovery_codes_heading")}</strong>
           <div className="syn-mono">{recoveryCodes.join(" · ")}</div>
         </div>
-      )}
-      {!user.totp_enabled && !pendingSecret && (
+      ) : null}
+      {!user.totp_enabled && !pendingSecret ? (
         <button className="syn-btn syn-btn-primary" type="button" onClick={handleEnroll}>
-          Enroll RFC 6238 TOTP
+          {t("totp.enroll_button")}
         </button>
-      )}
-      {!user.totp_enabled && pendingSecret && (
+      ) : null}
+      {!user.totp_enabled && pendingSecret ? (
         <form onSubmit={handleActivate}>
           <div className="syn-alert">
-            <div>Base32 Secret: <span className="syn-mono">{pendingSecret}</span></div>
-            {otpauthURI && <div className="syn-mono">{otpauthURI}</div>}
+            <div>
+              {t("totp.base32_secret")} <span className="syn-mono">{pendingSecret}</span>
+            </div>
+            {otpauthURI ? <div className="syn-mono">{otpauthURI}</div> : null}
           </div>
           <div className="syn-field">
-            <label className="syn-label" htmlFor="totp-verify-code">Confirm 6-Digit Code</label>
+            <label className="syn-label" htmlFor="totp-verify-code">
+              {t("totp.confirm_code_label")}
+            </label>
             <input
               id="totp-verify-code"
               className="syn-input syn-mono"
@@ -377,13 +400,17 @@ export function TOTPManagementCard({ user, csrfToken, onRefreshAuth }: TOTPCardP
               onChange={(e) => setCode(e.target.value)}
             />
           </div>
-          <button className="syn-btn syn-btn-primary" type="submit">Activate TOTP</button>
+          <button className="syn-btn syn-btn-primary" type="submit">
+            {t("totp.activate_button")}
+          </button>
         </form>
-      )}
-      {user.totp_enabled && (
+      ) : null}
+      {user.totp_enabled ? (
         <form onSubmit={handleDisable}>
           <div className="syn-field">
-            <label className="syn-label" htmlFor="totp-dis-pw">Current Password</label>
+            <label className="syn-label" htmlFor="totp-dis-pw">
+              {t("totp.current_password_label")}
+            </label>
             <input
               id="totp-dis-pw"
               className="syn-input"
@@ -394,7 +421,9 @@ export function TOTPManagementCard({ user, csrfToken, onRefreshAuth }: TOTPCardP
             />
           </div>
           <div className="syn-field">
-            <label className="syn-label" htmlFor="totp-dis-code">6-Digit TOTP Code</label>
+            <label className="syn-label" htmlFor="totp-dis-code">
+              {t("totp.code_label")}
+            </label>
             <input
               id="totp-dis-code"
               className="syn-input syn-mono"
@@ -404,9 +433,11 @@ export function TOTPManagementCard({ user, csrfToken, onRefreshAuth }: TOTPCardP
               onChange={(e) => setCode(e.target.value)}
             />
           </div>
-          <button className="syn-btn" type="submit">Disable TOTP</button>
+          <button className="syn-btn" type="submit">
+            {t("totp.disable_button")}
+          </button>
         </form>
-      )}
+      ) : null}
     </div>
   );
 }
