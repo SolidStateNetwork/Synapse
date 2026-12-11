@@ -38,7 +38,10 @@
     "start": "next start -p 3000",
     "lint": "eslint --max-warnings 7 .",
     "format:check": "prettier --config ../../.prettierrc --ignore-path ../../.prettierignore --check .",
-    "test": "node --no-warnings=MODULE_TYPELESS_PACKAGE_JSON --import ./src/__tests__/register-hooks.mjs --test tests/architecture.test.ts tests/confirm-dialog.test.ts src/__tests__/synapse.test.ts src/__tests__/fault-injection.test.ts src/__tests__/api-routes.test.ts src/__tests__/core-deep.test.ts src/__tests__/llm-and-ota.test.ts src/__tests__/v240-security.test.ts src/__tests__/v250-enterprise.test.ts src/__tests__/p1b-hardening.test.ts src/__tests__/p1c-auth-hardening.test.ts",
+    "test": "node --no-warnings=MODULE_TYPELESS_PACKAGE_JSON --import ./src/__tests__/register-hooks.mjs --test tests/architecture.test.ts tests/confirm-dialog.test.ts tests/readme.test.ts src/__tests__/synapse.test.ts src/__tests__/fault-injection.test.ts src/__tests__/api-routes.test.ts src/__tests__/core-deep.test.ts src/__tests__/llm-and-ota.test.ts src/__tests__/v240-security.test.ts src/__tests__/v250-enterprise.test.ts src/__tests__/p1b-hardening.test.ts src/__tests__/p1c-auth-hardening.test.ts",
+    "readme:svgs": "node ../../scripts/readme/build-svgs.mjs",
+    "repo:check": "node ../../scripts/repo/github-settings.mjs --check",
+    "repo:apply": "node ../../scripts/repo/github-settings.mjs --apply",
     "e2e": "node ./tests/e2e/run-e2e.mjs e2e",
     "e2e:smoke": "node ./tests/e2e/run-e2e.mjs smoke"
   },

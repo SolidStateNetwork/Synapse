@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a defect, regression, or unexpected behavior in Synapse Core, Core Gateway, or Axon.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Concise description of the defect.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Synapse Version / Commit
+      description: Semantic version or Git commit SHA (for example, v2.5.1).
+      placeholder: "v2.5.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Go Core (cmd/synapse, internal/*, modules/*)
+        - Control Center WebUI & MCP (apps/core-web, packages/mcp-server)
+        - Embedded Minimal UI (ui/)
+        - Core Gateway (apps/core-gateway)
+        - Axon Node Agent (agents/axon)
+        - Deployment / CI / Docs
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal reproducible steps, expected behavior, and actual behavior (redact any IPs, domains, or tokens).
+    validations:
+      required: true

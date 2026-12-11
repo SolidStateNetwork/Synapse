@@ -1,0 +1,19 @@
+name: Engineering Task
+description: Propose a scoped engineering slice, module.v1 addition, or governance/documentation task.
+title: "[Task]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal & Context
+      description: What engineering outcome is needed and how does it align with docs/ROADMAP.md or active v2.5.x?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Scope & Verification Criteria
+      description: Target directories, architectural/security constraints, and verification gates.
+    validations:
+      required: true

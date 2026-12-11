@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 446" width="1080" height="446" role="img" aria-labelledby="sec-dark-title sec-dark-desc">
+  <title id="sec-dark-title">Synapse Security, RBAC, and module.v1 Isolation Model</title>
+  <desc id="sec-dark-desc">Three-layer security architecture covering RBAC admin/operator sessions with CSRF and TOTP, TIER_1 to TIER_3 node autonomy guardrails, and isolated module.v1 child-process supervision.</desc>
+  <defs>
+    <pattern id="sec-dark-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#2c3037" stroke-width="1" stroke-opacity="0.35" />
+    </pattern>
+    <marker id="sec-dark-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#a3adb5" />
+    </marker>
+    <marker id="sec-dark-arrow-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#f68330" />
+    </marker>
+    <marker id="sec-dark-arrow-success" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399" />
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1078" height="444" rx="14" fill="#14161a" stroke="#363b42" stroke-width="1.5" />
+  <rect x="2" y="2" width="1076" height="442" rx="13" fill="url(#sec-dark-grid)" />
+  <text x="28" y="38" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">Security, RBAC &amp; Isolated module.v1 Supervisor Model</text>
+  <text x="28" y="58" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" fill="#a3adb5">Defense-in-depth across authenticated operator sessions, deterministic node tiers, and isolated child processes</text>
+  <rect x="872.6" y="22" width="179.4" height="26" rx="13" fill="#421308" fill-opacity="0.85" stroke="#f68330" stroke-width="1.2" />
+  <text x="962.3000000000001" y="39" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="600" fill="#f68330">Zero-Trust Guardrails</text>
+  <line x1="28" y1="72" x2="1052" y2="72" stroke="#363b42" stroke-width="1" stroke-opacity="0.6" />
+  <g>
+    <rect x="28" y="96" width="326" height="324" rx="10" fill="#1b1d21" stroke="#38bdf8" stroke-width="1.3" />
+    <rect x="28" y="96" width="5" height="324" rx="2.5" fill="#38bdf8" />
+    <rect x="44" y="105" width="102" height="18" rx="9" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="1" />
+    <text x="95" y="117.5" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10" font-weight="600" fill="#bae6fd">ADR-022 / P1c</text>
+    <text x="44" y="139" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">1. Identity, Sessions &amp; RBAC</text>
+    <text x="44" y="159" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Default-on auth with one-time 0600</text>
+    <text x="44" y="175.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">.synapse-setup.token console bootstrap</text>
+    <text x="44" y="192" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Argon2id passwords + Vault RFC 6238 TOTP</text>
+    <text x="44" y="208.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">8 single-use recovery codes + rate limit</text>
+    <text x="44" y="225" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10.8" fill="#e2e4e8">__Host-synapse_session + X-CSRF-Token</text>
+    <text x="44" y="241.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Roles:</text>
+    <text x="44" y="258" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">• admin — full config, mutations &amp; tokens</text>
+    <text x="44" y="274.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">• operator — strictly read-only GET/HEAD</text>
+    <text x="44" y="291" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">MCP keys (syn_mcp_*): read | execute | admin</text>
+    <text x="44" y="307.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Optional HMAC-SHA256 300s replay guard</text>
+  </g>
+  <g>
+    <rect x="377" y="96" width="326" height="324" rx="10" fill="#1b1d21" stroke="#f68330" stroke-width="1.3" />
+    <rect x="377" y="96" width="5" height="324" rx="2.5" fill="#f68330" />
+    <rect x="629" y="106" width="62" height="18" rx="9" fill="#421308" fill-opacity="0.85" stroke="#f68330" stroke-width="1" />
+    <text x="660" y="118.5" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10" font-weight="600" fill="#f68330">ADR-002</text>
+    <text x="393" y="120" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">2. Node Autonomy &amp; Guardrails</text>
+    <text x="393" y="142" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Enforced in Core Interceptor &amp; axon binary:</text>
+    <text x="393" y="159.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">• TIER_3_SUPERVISED — reads immediate;</text>
+    <text x="393" y="177" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">  every mutation pauses for approval</text>
+    <text x="393" y="194.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">• TIER_2_WORKSPACE_JAIL (Default) —</text>
+    <text x="393" y="212" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">  recursive symlink check in project dir</text>
+    <text x="393" y="229.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">• TIER_1_UNLEASHED — full host admin under</text>
+    <text x="393" y="247" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">  deterministic Self-Lockout Guardrail</text>
+    <text x="393" y="264.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Blocks stopping axon/sshd or tunnel drop</text>
+    <text x="393" y="282" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Automatic Pre-Flight Checkpoints (chk-*)</text>
+    <text x="393" y="299.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Secrets scrubbed ([REDACTED_SECRET:KEY])</text>
+  </g>
+  <g>
+    <rect x="726" y="96" width="326" height="324" rx="10" fill="#1b1d21" stroke="#34d399" stroke-width="1.3" />
+    <rect x="726" y="96" width="5" height="324" rx="2.5" fill="#34d399" />
+    <rect x="742" y="105" width="115" height="18" rx="9" fill="#064e3b" fill-opacity="0.85" stroke="#34d399" stroke-width="1" />
+    <text x="799.5" y="117.5" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10" font-weight="600" fill="#6ee7b7">P2b / Section 8</text>
+    <text x="742" y="139" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">3. module.v1 Supervisor</text>
+    <text x="742" y="159" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Separate OS child processes (modules/echo)</text>
+    <text x="742" y="175.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Local 0600 Unix domain socket transport</text>
+    <text x="742" y="192" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Master, internal &amp; join tokens scrubbed</text>
+    <text x="742" y="208.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Per-spawn 256-bit SYNAPSE_MODULE_TOKEN</text>
+    <text x="742" y="225" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">/manifest (N / N-1) &amp; /healthz probes</text>
+    <text x="742" y="241.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Allowlisted rights (vault:subkey:&lt;module&gt;)</text>
+    <text x="742" y="258" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Domain-separated HKDF-SHA256 subkeys</text>
+    <text x="742" y="274.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Cross-module right request -&gt; instant kill</text>
+    <text x="742" y="291" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Per-call timeout, circuit breaker &amp; backoff</text>
+    <text x="742" y="307.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.4" fill="#a3adb5">Crash quarantine + hash-chained audit</text>
+  </g>
+</svg>

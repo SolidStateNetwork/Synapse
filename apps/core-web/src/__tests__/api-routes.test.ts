@@ -544,8 +544,9 @@ describe("Synapse Next.js API-Route Integration & v0.5.0 Release Readiness Suite
     assert.ok(securityMd.includes("2.5.x"), "SECURITY.md must list 2.5.x");
     assert.ok(privacyMd.includes("Zero-Telemetry"), "PRIVACY.md must document Zero-Telemetry policy");
     assert.ok(
-      readmeEn.includes("https://m8ven.ai/badge/mcp/solidstatenetwork-synapse-rv3on4?variant=verified"),
-      "README.md must include verified M8ven badge slug"
+      readmeEn.includes("actions/workflows/ci.yml/badge.svg") &&
+        readmeEn.includes("actions/workflows/release.yml/badge.svg"),
+      "README.md must include GitHub-native CI and Release workflow badges (G2)"
     );
     assert.ok(
       agentsMd.includes("Strict Single-Repository Isolation") &&

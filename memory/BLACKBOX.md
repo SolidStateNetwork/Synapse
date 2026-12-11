@@ -37,6 +37,18 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-038] 2026-12-11 06:55 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] Governance G2: Enterprise README, Deterministic `--syn-*` SVGs, `synapse-readme` Skill, `readme.test.ts` & GitHub Repository Metadata
+- **Actor:** Antigravity (Gemini)
+- **Type:** `ARCHITECTURE` | `UI` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON` | `CORE-WEB`
+- **Goal / Context:** Replace the legacy marketing `README.md` with a code-verified enterprise README backed by deterministic `--syn-*` theme-token SVG diagrams (`light`/`dark` + `1280x640` social preview), codify README and GitHub metadata rules in `.agents/skills/synapse-readme/SKILL.md`, enforce offline invariants in `apps/core-web/tests/readme.test.ts`, and manage GitHub repository settings declaratively from `.github/repo-settings.json`.
+- **Completed Steps:**
+  1. Created `.agents/skills/synapse-readme/SKILL.md` (structure/tone, single-source forbidden buzzword list, `--syn-*` SVG rules, mandatory README update triggers, and `.github/repo-settings.json` metadata workflow + GitHub taboo list), pinned it in `skills-lock.json` (`33` locked skills), added `README-Check` and `GitHub-Settings-Check` (`npm run repo:check`) to `docs/REPORT_TEMPLATE.md` (long & short forms) and `.agents/rules/70-final-report.md`, and regenerated `AGENTS.md` (`41` lines `<= 70`), `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`.
+  2. Implemented `scripts/readme/{build-svgs,svg-primitives,svg-diagrams}.mjs` (`npm run readme:svgs`, Node built-ins only, `0` hardcoded hex literals, reading `--syn-*` tokens from `apps/core-web/src/ui/theme.css`), generating `docs/readme/{architecture,security-model,ci-release-flow,strangler-migration}-{light,dark}.svg` and `docs/readme/social-preview.svg` (`1280x640`, rendered via Ubuntu Playwright Chromium to gitignored `test-results/social-preview.png`).
+  3. Rewrote `README.md` in calm enterprise prose (2 GitHub workflow badges, `<picture>` light/dark diagrams, verified `v2.5.1` & `P2b` Strangler status, Quick Start, 1-line Project Structure, Tests & Gates, CI/Release Flow, `docs/` links, and `LICENSE` reference) while preserving legacy `docs/assets/*.svg` untouched on disk.
+  4. Added `apps/core-web/tests/readme.test.ts` (wired into `npm test`, verified Red-Green on buzzword injection and manual SVG tampering), `.github/repo-settings.json` + `scripts/repo/github-settings.mjs` (`repo:check` / `repo:apply`), `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/{bug.yml,task.yml,config.yml}` (removing stale `v0.7.0` `bug_report.md` and `feature_request.md`), `.github/release.yml`, `.github/CODEOWNERS`, aligned `SECURITY.md` Private Vulnerability Reporting guidance, registered all 22 new artifacts in `playbooks/scripts/verify-lexicon-completeness.py`, and updated `CHANGELOG.md` and `memory/PROJECT_STATE.md`.
+- **Verification:** `tests/readme.test.ts` (`7/7` pass + Red-Green verified); `AGENTS.md` = `41` lines (`<= 70`); `render-agent-files.py --check` (`EXIT 0`); `verify-skills-lock.py` (`33/33` skills verified); `verify-lexicon-completeness.py` (`128` artifacts, `0` leaks); `npm run lint`, `npm run format:check`, `npx tsc --noEmit`, `npm test` (`91/91` under glibc), `npm run build`, `UI-Drift-Check`, and Go coverage gates green.
+
 ### [BB-037] 2026-12-11 00:40 (CET) – [ARCH-LEXICON / v2.5.1] Governance G1 Step 8: Local `synapse-ui` & `synapse-text` Skills, Skill Load Policy & Compact `<= 70`-Line `AGENTS.md`
 - **Actor:** Antigravity (Gemini)
 - **Type:** `ARCHITECTURE` | `UI`
