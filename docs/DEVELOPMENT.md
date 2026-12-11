@@ -21,7 +21,7 @@ This document lists the repository layout, the sequential local verification gat
 - `playbooks/`: Engineering Standard Operating Procedures and verification scripts (`verify-lexicon-completeness.py`, `verify-go-coverage.sh`, `verify-oci-attestations.py`).
 - `architecture/`: Active `v2.5.1` runtime architecture specifications (`00` through `04`).
 - `memory/`: Subsystem inventory (`PROJECT_STATE.md`), milestone tracker (`MILESTONES.md`), and chronological engineering log (`BLACKBOX.md`).
-- `docs/`: Single-binary rebuild specifications, ADRs (`docs/adr/`), `module.v1` contract, environments, report template, and `docs/readme/` (`social-preview.svg`, `diagrams/*-{light,dark}.svg`, and `shots/*.png`).
+- `docs/`: Single-binary rebuild specifications, ADRs (`docs/adr/`), `module.v1` contract, environments, report template, and `docs/readme/` (`hero-banner-{light,dark}.svg`, `social-preview.svg`, `diagrams/*-{light,dark}.svg`, and `shots/*.png`).
 - `.agents/`: Single-source governance rules (`.agents/rules/`), generator and lock scripts (`.agents/scripts/`), and SHA-256-pinned agent skills (`.agents/skills/`).
 - `.github/`: GitHub Actions workflows, repository metadata source (`repo-settings.json`), release-note categories (`release.yml`), `CODEOWNERS`, and issue/PR templates.
 
@@ -48,13 +48,22 @@ bash playbooks/scripts/verify-go-coverage.sh
 cd ui && npm ci && npm test && npm run build && git diff --exit-code ../internal/ui/static && cd ..
 cd apps/core-web && npm audit --audit-level=high && npx tsc --noEmit && npm test && npm run build && cd ../..
 
-# 5. Deterministic social-preview & diagram SVGs, English screenshots, Playwright E2E/axe & GitHub metadata check
-cd apps/core-web && npm run readme:svgs && git diff --exit-code ../../docs/readme/social-preview.svg
+# 5. Deterministic hero-banner/social-preview & diagram SVGs, docs UI screenshots, Playwright E2E/axe & GitHub metadata check
+cd apps/core-web && npm run readme:svgs && git diff --exit-code ../../docs/readme/hero-banner-light.svg ../../docs/readme/hero-banner-dark.svg ../../docs/readme/social-preview.svg
 # Local-only diagram rebuild (needs npm registry network access for scratch npm ci; verified offline via SHA-256 in CI):
-cd apps/core-web && npm run readme:diagrams && git diff --exit-code ../../docs/readme/diagrams
+cd apps/core-web && npm run readme:diagrams && npm run readme:diagrams:check
 cd apps/core-web && npm run readme:shots
 cd apps/core-web && npm run e2e:smoke && npm run e2e && npm run repo:check
 ```
+
+## Control Center UI Baseline Captures
+
+While `README.md` uses exclusively `--syn-*` Light/Dark vector SVGs, reproducible English dark-theme Control Center captures (`1440x900` desktop and `390x844` mobile, generated via `cd apps/core-web && npm run readme:shots`) are tracked under `docs/readme/shots/` as an internal UI verification reference:
+
+<picture>
+  <source media="(max-width: 640px)" srcset="./readme/shots/dashboard-390-dark.png" />
+  <img src="./readme/shots/dashboard-1440-dark.png" alt="Synapse Control Center dashboard in English dark theme showing the topology canvas, sidebar navigation, and Copilot drawer" width="100%" />
+</picture>
 
 ## CI Workflows and Release Process
 

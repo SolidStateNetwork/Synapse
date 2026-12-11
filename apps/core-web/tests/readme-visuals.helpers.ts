@@ -328,24 +328,26 @@ export function computeWcagContrast(hexA: string, hexB: string, ctx: string): nu
 export function validateScreenshotPictureBlock(
   block: string,
   shotsDir: string,
-  ctx: string
+  ctx: string,
+  expectedPrefix = "./docs/readme/shots/"
 ): string {
+  const escPrefix = escapeRegExp(expectedPrefix);
   const mobileMatch = block.match(
-    /<source\s+media="\(max-width:\s*640px\)"\s+srcset="\.\/docs\/readme\/shots\/([a-z0-9-]+)-390-dark\.png"\s*\/?>/
-  );
-  assert.ok(
-    mobileMatch,
-    `${ctx}: screenshot <picture> must declare a mobile (max-width: 640px) source pointing to ./docs/readme/shots/<view>-390-dark.png`
-  );
-  const viewName = mobileMatch[1];
-  const imgMatch = block.match(
     new RegExp(
-      `<img\\s+[^>]*src="\\.\\/docs\\/readme\\/shots\\/${escapeRegExp(viewName)}-1440-dark\\.png"[^>]*>`
+      `<source\\s+media="\\(max-width:\\s*640px\\)"\\s+srcset="${escPrefix}([a-z0-9-]+)-390-dark\\.png"\\s*\\/?>`
     )
   );
   assert.ok(
+    mobileMatch,
+    `${ctx}: screenshot <picture> must declare a mobile (max-width: 640px) source pointing to ${expectedPrefix}<view>-390-dark.png`
+  );
+  const viewName = mobileMatch[1];
+  const imgMatch = block.match(
+    new RegExp(`<img\\s+[^>]*src="${escPrefix}${escapeRegExp(viewName)}-1440-dark\\.png"[^>]*>`)
+  );
+  assert.ok(
     imgMatch,
-    `${ctx}: screenshot <picture> for '${viewName}' must include <img src="./docs/readme/shots/${viewName}-1440-dark.png">`
+    `${ctx}: screenshot <picture> for '${viewName}' must include <img src="${expectedPrefix}${viewName}-1440-dark.png">`
   );
   const altMatch = imgMatch[0].match(/alt="([^"]+)"/);
   assert.ok(
@@ -421,28 +423,24 @@ export function extractDiagramPicturesFromMarkdown(
   return names;
 }
 
-export function assertDiagramSvg(options: {
+export function assertSvgPresentationHygiene(options: {
   svgPath: string;
-  name: string;
-  variant: "light" | "dark";
-  expectedMmdSha256: string;
+  label: string;
   allowedHexSet: Set<string>;
-}): { width: number; height: number; sizeBytes: number } {
-  const { svgPath, name, variant, expectedMmdSha256, allowedHexSet } = options;
-  const label = `docs/readme/diagrams/${name}-${variant}.svg`;
+  maxBytes?: number;
+}): { svg: string; width: number; height: number; sizeBytes: number } {
+  const { svgPath, label, allowedHexSet, maxBytes = MAX_DIAGRAM_SVG_BYTES } = options;
   const rawBytes = fs.readFileSync(svgPath);
   assert.ok(
-    rawBytes.length <= MAX_DIAGRAM_SVG_BYTES,
-    `${label} (${rawBytes.length} bytes) exceeds 30 KB limit (${MAX_DIAGRAM_SVG_BYTES} bytes)`
+    rawBytes.length <= maxBytes,
+    `${label} (${rawBytes.length} bytes) exceeds ${maxBytes} byte limit`
   );
-
   const svg = rawBytes.toString("utf8");
   assert.equal(svg.includes("\r"), false, `${label}: CRLF line endings prohibited in SVG`);
   assert.ok(svg.startsWith("<svg "), `${label}: must start with '<svg '`);
   assert.ok(/\brole="img"/.test(svg), `${label}: root <svg> must declare role="img"`);
   assert.ok(/<title\b[^>]*>[^<]+<\/title>/.test(svg), `${label}: must include non-empty <title>`);
   assert.ok(/<desc\b[^>]*>[^<]+<\/desc>/.test(svg), `${label}: must include non-empty <desc>`);
-
   assert.equal(/@import\b/i.test(svg), false, `${label}: external @import rules are prohibited`);
   assert.equal(/<script\b/i.test(svg), false, `${label}: <script> elements are prohibited`);
   assert.equal(/<image\b/i.test(svg), false, `${label}: raster <image> embeds are prohibited`);
@@ -456,36 +454,26 @@ export function assertDiagramSvg(options: {
     false,
     `${label}: inline event handlers are prohibited`
   );
-
   for (const urlMatch of svg.matchAll(/https?:\/\/[^\s"'<>)]+/gi)) {
     assert.equal(
       urlMatch[0],
       "http://www.w3.org/2000/svg",
-      `${label}: external URL '${urlMatch[0]}' is prohibited in diagram SVG`
+      `${label}: external URL '${urlMatch[0]}' is prohibited in SVG`
     );
   }
-
   for (const hex of svg.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []) {
     assert.ok(
       allowedHexSet.has(hex.toLowerCase()),
       `${label}: color ${hex} is not a --syn-* token from apps/core-web/src/ui/theme.css`
     );
   }
-
   const vbMatch = svg.match(/\bviewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/);
   assert.ok(vbMatch, `${label}: missing or malformed viewBox="0 0 <w> <h>"`);
   const width = Number(vbMatch[1]);
   const height = Number(vbMatch[2]);
-  assert.ok(
-    width >= 150 && width <= 900,
-    `${label}: viewBox width (${width}) must stay within 150..900 px`
-  );
+  assert.ok(width >= 150 && width <= 900, `${label}: viewBox width (${width}) must stay 150..900`);
   assert.ok(height > 0, `${label}: invalid viewBox height (${height})`);
-
-  assert.ok(
-    /\brx="8"/.test(svg),
-    `${label}: expected rounded node corners (rx="8") rather than unstyled square boxes`
-  );
+  assert.ok(/\brx="8"/.test(svg), `${label}: expected rounded corners (rx="8")`);
 
   const openTag = svg.match(/^<svg\b[^>]*>/)?.[0] ?? "";
   const styleAttr = openTag.match(/\bstyle="([^"]+)"/)?.[1] ?? "";
@@ -499,18 +487,58 @@ export function assertDiagramSvg(options: {
   const fg = cssVars.get("--fg") ?? "";
   const muted = cssVars.get("--muted") ?? "";
   assert.ok(bg && fg && muted, `${label}: root style must declare --bg, --fg, and --muted`);
-
   const fgContrast = computeWcagContrast(fg, bg, `${label} --fg/--bg`);
-  assert.ok(
-    fgContrast >= 4.5,
-    `${label}: --fg (${fg}) on --bg (${bg}) WCAG contrast ${fgContrast.toFixed(2)} < 4.5`
-  );
+  assert.ok(fgContrast >= 4.5, `${label}: --fg/--bg WCAG contrast ${fgContrast.toFixed(2)} < 4.5`);
   const mutedContrast = computeWcagContrast(muted, bg, `${label} --muted/--bg`);
   assert.ok(
     mutedContrast >= 4.5,
-    `${label}: --muted (${muted}) on --bg (${bg}) WCAG contrast ${mutedContrast.toFixed(2)} < 4.5`
+    `${label}: --muted/--bg WCAG contrast ${mutedContrast.toFixed(2)} < 4.5`
   );
+  return { svg, width, height, sizeBytes: rawBytes.length };
+}
 
+export function assertHeroBannerSvg(options: {
+  svgPath: string;
+  variant: "light" | "dark";
+  expectedSourceSha256: string;
+  allowedHexSet: Set<string>;
+}): { width: number; height: number; sizeBytes: number } {
+  const { svgPath, variant, expectedSourceSha256, allowedHexSet } = options;
+  const label = `docs/readme/hero-banner-${variant}.svg`;
+  const { svg, width, height, sizeBytes } = assertSvgPresentationHygiene({
+    svgPath,
+    label,
+    allowedHexSet,
+  });
+  assert.equal(width, 900, `${label}: expected viewBox width 900, got ${width}`);
+  assert.equal(height, 220, `${label}: expected viewBox height 220, got ${height}`);
+  const stampRe = new RegExp(
+    `<!-- source: svg-diagrams\\.mjs sha256:([0-9a-f]{64}) generator: build-svgs\\.mjs variant: ${variant} -->\\s*$`
+  );
+  const stampMatch = svg.match(stampRe);
+  assert.ok(stampMatch, `${label}: missing or invalid trailing source/sha256 stamp comment`);
+  assert.equal(
+    stampMatch[1],
+    expectedSourceSha256,
+    `${label}: source stamp sha256 (${stampMatch[1]}) does not match svg-diagrams.mjs (${expectedSourceSha256}). Run 'cd apps/core-web && npm run readme:svgs'.`
+  );
+  return { width, height, sizeBytes };
+}
+
+export function assertDiagramSvg(options: {
+  svgPath: string;
+  name: string;
+  variant: "light" | "dark";
+  expectedMmdSha256: string;
+  allowedHexSet: Set<string>;
+}): { width: number; height: number; sizeBytes: number } {
+  const { svgPath, name, variant, expectedMmdSha256, allowedHexSet } = options;
+  const label = `docs/readme/diagrams/${name}-${variant}.svg`;
+  const { svg, width, height, sizeBytes } = assertSvgPresentationHygiene({
+    svgPath,
+    label,
+    allowedHexSet,
+  });
   const stampRe = new RegExp(
     `<!-- source: ${escapeRegExp(name)}\\.mmd sha256:([0-9a-f]{64}) renderer: beautiful-mermaid@1\\.1\\.3 variant: ${variant} -->\\s*$`
   );
@@ -521,8 +549,7 @@ export function assertDiagramSvg(options: {
     expectedMmdSha256,
     `${label}: source stamp sha256 (${stampMatch[1]}) does not match ${name}.mmd (${expectedMmdSha256}). Run 'cd apps/core-web && npm run readme:diagrams'.`
   );
-
-  return { width, height, sizeBytes: rawBytes.length };
+  return { width, height, sizeBytes };
 }
 
 export function computeNormalizedFileSha256(filePath: string): string {

@@ -1,4 +1,4 @@
-// Deterministic SVG theme-token loader and shell primitive for social-preview.svg (Node built-ins only, zero hex literals).
+// Deterministic SVG theme-token loader and shell primitives for hero-banner and social-preview SVGs (Node built-ins only, zero hex literals).
 import fs from "node:fs";
 
 const TOKEN_DECL_RE = /(--syn-[a-z0-9-]+)\s*:\s*([^;]+);/g;
@@ -12,14 +12,18 @@ export function loadThemeTokens(themeCssPath) {
   const required = [
     "--syn-bg-void",
     "--syn-bg-canvas",
+    "--syn-bg-card",
     "--syn-bg-elevated",
     "--syn-border-grid",
     "--syn-border-default",
     "--syn-border-strong",
     "--syn-text-white",
+    "--syn-text-bright",
     "--syn-text-primary",
     "--syn-text-secondary",
+    "--syn-text-muted",
     "--syn-accent",
+    "--syn-accent-active",
     "--syn-accent-surface",
     "--syn-success",
     "--syn-success-soft",
@@ -40,16 +44,25 @@ export function createDarkPalette(tokens) {
     mode: "dark",
     canvasBg: tokens["--syn-bg-canvas"],
     frameBorder: tokens["--syn-border-default"],
+    dividerStroke: tokens["--syn-border-grid"],
     gridStroke: tokens["--syn-border-grid"],
     gridOpacity: "0.35",
     cardAltBg: tokens["--syn-bg-elevated"],
     cardBorder: tokens["--syn-border-strong"],
+    brandTileBg: tokens["--syn-bg-card"],
+    brandTileBorder: tokens["--syn-border-strong"],
+    brandMarkAccent: tokens["--syn-accent"],
+    brandMarkNode: tokens["--syn-info-soft"],
     textStrong: tokens["--syn-text-white"],
     textPrimary: tokens["--syn-text-primary"],
+    textSecondary: tokens["--syn-text-secondary"],
     accent: tokens["--syn-accent"],
     accentStroke: tokens["--syn-accent"],
     accentFill: tokens["--syn-accent-surface"],
     accentText: tokens["--syn-accent"],
+    badgeBg: tokens["--syn-accent-surface"],
+    badgeBorder: tokens["--syn-accent"],
+    badgeText: tokens["--syn-accent"],
     infoStroke: tokens["--syn-info"],
     infoFill: tokens["--syn-info"],
     infoFillOpacity: "0.14",
@@ -60,6 +73,44 @@ export function createDarkPalette(tokens) {
     successText: tokens["--syn-success-soft"],
     connector: tokens["--syn-text-secondary"],
     voidBg: tokens["--syn-bg-void"],
+  };
+}
+
+export function createLightPalette(tokens) {
+  return {
+    mode: "light",
+    canvasBg: tokens["--syn-text-white"],
+    frameBorder: tokens["--syn-text-muted"],
+    dividerStroke: tokens["--syn-text-muted"],
+    dividerOpacity: "0.3",
+    gridStroke: tokens["--syn-text-muted"],
+    gridOpacity: "0.12",
+    cardAltBg: tokens["--syn-text-bright"],
+    cardBorder: tokens["--syn-text-muted"],
+    brandTileBg: tokens["--syn-text-bright"],
+    brandTileBorder: tokens["--syn-text-muted"],
+    brandMarkAccent: tokens["--syn-accent-active"],
+    brandMarkNode: tokens["--syn-border-default"],
+    textStrong: tokens["--syn-bg-void"],
+    textPrimary: tokens["--syn-bg-card"],
+    textSecondary: tokens["--syn-border-strong"],
+    accent: tokens["--syn-accent-active"],
+    accentStroke: tokens["--syn-accent-active"],
+    accentFill: tokens["--syn-text-bright"],
+    accentText: tokens["--syn-accent-surface"],
+    badgeBg: tokens["--syn-text-bright"],
+    badgeBorder: tokens["--syn-text-muted"],
+    badgeText: tokens["--syn-accent-surface"],
+    infoStroke: tokens["--syn-border-strong"],
+    infoFill: tokens["--syn-text-bright"],
+    infoFillOpacity: "1",
+    infoText: tokens["--syn-bg-card"],
+    success: tokens["--syn-success-surface"],
+    successStroke: tokens["--syn-success-surface"],
+    successFill: tokens["--syn-text-bright"],
+    successText: tokens["--syn-success-surface"],
+    connector: tokens["--syn-border-strong"],
+    voidBg: tokens["--syn-text-bright"],
   };
 }
 
@@ -75,9 +126,24 @@ export const FONT_SANS =
   "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 export const FONT_MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace";
 
-export function svgShell({ width, height, title, desc, palette, idPrefix, body }) {
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-labelledby="${idPrefix}-title ${idPrefix}-desc">`,
+export function svgShell({
+  width,
+  height,
+  title,
+  desc,
+  palette,
+  idPrefix,
+  body,
+  frameRx = 14,
+  styleVars = false,
+  stamp = "",
+}) {
+  const styleAttr = styleVars
+    ? ` style="--bg:${palette.canvasBg};--fg:${palette.textPrimary};--muted:${palette.textSecondary};background:var(--bg)"`
+    : "";
+  const innerRx = Math.max(frameRx - 1, 7);
+  const lines = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"${styleAttr} role="img" aria-labelledby="${idPrefix}-title ${idPrefix}-desc">`,
     `  <title id="${idPrefix}-title">${esc(title)}</title>`,
     `  <desc id="${idPrefix}-desc">${esc(desc)}</desc>`,
     `  <defs>`,
@@ -94,10 +160,14 @@ export function svgShell({ width, height, title, desc, palette, idPrefix, body }
     `      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${palette.success}" />`,
     `    </marker>`,
     `  </defs>`,
-    `  <rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="14" fill="${palette.canvasBg}" stroke="${palette.frameBorder}" stroke-width="1.5" />`,
-    `  <rect x="2" y="2" width="${width - 4}" height="${height - 4}" rx="13" fill="url(#${idPrefix}-grid)" />`,
+    `  <rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="${frameRx}" fill="${palette.canvasBg}" stroke="${palette.frameBorder}" stroke-width="1.5" />`,
+    `  <rect x="2" y="2" width="${width - 4}" height="${height - 4}" rx="${innerRx}" fill="url(#${idPrefix}-grid)" />`,
     body,
     `</svg>`,
-    "",
-  ].join("\n");
+  ];
+  if (stamp) {
+    lines.push(stamp);
+  }
+  lines.push("");
+  return lines.join("\n");
 }

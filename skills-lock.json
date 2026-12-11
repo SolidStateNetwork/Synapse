@@ -46,6 +46,15 @@
       "computedHash": "sha256:b87f4ba02c128076935fce31ce18344d472df280a0bd3f523b0359c1b76b782e"
     },
     {
+      "name": "copywriting",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "ref": "64d38bd2457a813a7c8db1f2f7d0a0cd87bdecb1",
+      "skillPath": "skills/copywriting",
+      "license": "MIT (see bundled LICENSE & THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:fe83d0f36320ca9c80ef20c35c5760ad81dde821bace64dad6eb73384903f15d"
+    },
+    {
       "name": "differential-review",
       "source": "trailofbits/skills",
       "sourceType": "github",
@@ -229,7 +238,7 @@
       "sourceType": "local",
       "skillPath": ".agents/skills/synapse-readme",
       "license": "Repository License (see LICENSE)",
-      "computedHash": "sha256:3e3a55cb7bbbb83dd39cd7f808bfa9ecec2da7afc014851076c9389178287dbb"
+      "computedHash": "sha256:25ccdf0acd39727910c7eb0ec32d92ecebe2e3afb8bf553177a5330d4e86cfb4"
     },
     {
       "name": "synapse-release",
