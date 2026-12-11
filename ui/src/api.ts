@@ -114,6 +114,23 @@ export interface JobStats {
   dead_letter: number;
 }
 
+export class ApiV2Error extends Error {
+  readonly status: number;
+  readonly serverError?: string;
+  readonly isNetworkError: boolean;
+
+  constructor(
+    message: string,
+    opts: { status: number; serverError?: string; isNetworkError?: boolean }
+  ) {
+    super(message);
+    this.name = "ApiV2Error";
+    this.status = opts.status;
+    this.serverError = opts.serverError;
+    this.isNetworkError = Boolean(opts.isNetworkError);
+  }
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export function assertApiV2Path(subPath: string): string {
@@ -127,7 +144,7 @@ export function assertApiV2Path(subPath: string): string {
 export async function requestApiV2<T>(
   subPath: string,
   options: {
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "PATCH";
     csrfToken?: string;
     body?: Record<string, unknown>;
     fetchImpl?: FetchLike;
@@ -146,12 +163,20 @@ export async function requestApiV2<T>(
   }
 
   const doFetch: FetchLike = options.fetchImpl ?? ((u, i) => fetch(u, i));
-  const res = await doFetch(url, {
-    method,
-    credentials: "same-origin",
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await doFetch(url, {
+      method,
+      credentials: "same-origin",
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (err) {
+    throw new ApiV2Error(
+      err instanceof Error ? err.message : "Network request failed",
+      { status: 0, isNetworkError: true }
+    );
+  }
 
   const payload = (await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }))) as {
     ok?: boolean;
@@ -159,7 +184,10 @@ export async function requestApiV2<T>(
   } & T;
 
   if (!res.ok || payload.ok === false) {
-    throw new Error(payload.error || `Request failed with HTTP ${res.status}`);
+    throw new ApiV2Error(payload.error || `Request failed with HTTP ${res.status}`, {
+      status: res.status,
+      serverError: payload.error,
+    });
   }
   return payload;
 }

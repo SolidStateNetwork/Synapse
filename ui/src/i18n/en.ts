@@ -1,0 +1,123 @@
+export const en = {
+  "lang.group_label": "Choose language",
+  "lang.switch_de": "DE — German",
+  "lang.switch_en": "EN — English",
+
+  "app.checking_session": "Checking your Synapse Core /api/v2 session...",
+  "app.title": "Synapse Core Cockpit",
+  "app.signed_in_prefix": "Signed in as",
+  "app.signed_in_suffix": "({role}) · /api/v2 + __Host- session + CSRF",
+  "app.refresh": "Refresh",
+  "app.sign_out": "Sign Out",
+  "app.nav_label": "Primary navigation",
+
+  "tabs.modules": "Modules ({count})",
+  "tabs.nodes": "Nodes ({count})",
+  "tabs.audit_jobs": "Audit & Jobs",
+  "tabs.security_totp": "2FA / TOTP",
+
+  "setup.title": "Synapse Core — First-Start Setup",
+  "setup.subtitle":
+    "Enter the one-time 0600 setup token from the server log to create your Argon2id administrator account.",
+  "setup.token_label": "One-Time Setup Token (.synapse-setup.token)",
+  "setup.token_placeholder": "syn_setup_...",
+  "setup.admin_user_label": "Admin Username",
+  "setup.admin_pass_label": "Admin Password (minimum 12 characters)",
+  "setup.operator_user_label": "Optional Read-Only Operator Username",
+  "setup.operator_user_placeholder": "operator (optional)",
+  "setup.operator_pass_label": "Operator Password (minimum 12 characters)",
+  "setup.submit": "Complete First-Start Setup",
+  "setup.submitting": "Initializing Vault & Admin...",
+
+  "login.title": "Synapse Core Sign-In",
+  "login.subtitle":
+    "Sign in via /api/v2 (__Host- session, CSRF protection, and optional RFC 6238 TOTP).",
+  "login.username_label": "Username",
+  "login.password_label": "Password",
+  "login.totp_label": "6-Digit TOTP Code (if 2FA is enabled)",
+  "login.totp_placeholder": "123456",
+  "login.recovery_label": "Single-Use Recovery Code",
+  "login.recovery_placeholder": "XXXX-XXXX-XXXX",
+  "login.submit": "Sign In",
+  "login.submitting": "Signing In...",
+  "login.use_recovery": "Use Recovery Code",
+  "login.use_totp": "Use TOTP Code",
+
+  "totp.title": "Vault-Encrypted TOTP Two-Factor Security",
+  "totp.badge_active": "TOTP Active",
+  "totp.badge_disabled": "TOTP Disabled",
+  "totp.notice_enabled":
+    "RFC 6238 TOTP enabled. Save your 8 single-use recovery codes offline.",
+  "totp.notice_disabled": "TOTP two-factor authentication disabled for your account.",
+  "totp.recovery_codes_heading": "Single-Use Recovery Codes:",
+  "totp.enroll_button": "Enroll RFC 6238 TOTP",
+  "totp.base32_secret": "Base32 Secret:",
+  "totp.confirm_code_label": "Confirm 6-Digit Code",
+  "totp.activate_button": "Activate TOTP",
+  "totp.current_password_label": "Your Current Password",
+  "totp.code_label": "6-Digit TOTP Code",
+  "totp.disable_button": "Disable TOTP",
+
+  "modules.title": "Supervised Modules (module.v1)",
+  "modules.subtitle":
+    "Isolated child processes supervised over local Unix domain sockets (with 127.0.0.1 HTTP fallback).",
+  "modules.registered_count": "{count} registered",
+  "modules.col_module": "Module",
+  "modules.col_status": "Status",
+  "modules.col_contract": "Contract",
+  "modules.col_transport": "Transport",
+  "modules.col_circuit": "Circuit",
+  "modules.col_restarts": "Restarts",
+  "modules.col_rights": "Rights",
+  "modules.col_actions": "Actions",
+  "modules.empty": "No supervised modules registered.",
+  "modules.rights_none": "none",
+  "modules.action_start": "Start",
+  "modules.action_restart": "Restart",
+  "modules.action_stop": "Stop",
+
+  "nodes.title": "Enrolled Muscle Nodes (Read-Only)",
+  "nodes.subtitle": "Outbound mTLS 1.3 + Yamux node snapshot via /api/v2/nodes.",
+  "nodes.count_badge": "{count} nodes",
+  "nodes.col_id": "Node ID",
+  "nodes.col_connectivity": "Connectivity",
+  "nodes.col_tier": "Autonomy Tier",
+  "nodes.col_remote_addr": "Remote Address",
+  "nodes.empty": "No enrolled Muscle nodes detected in your current store snapshot.",
+  "nodes.status_online": "online",
+  "nodes.status_offline": "offline",
+
+  "audit.title": "SHA-256 Hash-Chained Audit Trail",
+  "audit.subtitle": "Admin-only integrity verification across your SQLite audit_logs.",
+  "audit.chain_valid": "CHAIN VALID ({count})",
+  "audit.chain_broken": "CHAIN BROKEN",
+  "audit.tip_hash": "Tip Hash: {hash}",
+  "audit.col_seq": "#",
+  "audit.col_timestamp": "Timestamp",
+  "audit.col_actor": "Actor",
+  "audit.col_action": "Action",
+  "audit.col_status": "Status",
+  "audit.col_summary": "Summary",
+  "audit.empty": "No audit entries recorded.",
+
+  "jobs.title": "Durable Job Queue (Read-Only)",
+  "jobs.subtitle": "SQLite leased background jobs (/api/v2/jobs).",
+  "jobs.stats_summary":
+    "queued {queued} · leased {leased} · ok {succeeded} · dlq {dead_letter}",
+  "jobs.col_id": "ID",
+  "jobs.col_queue_kind": "Queue / Kind",
+  "jobs.col_status": "Status",
+  "jobs.col_attempts": "Attempts",
+  "jobs.empty": "No background jobs queued.",
+
+  "error.http_401":
+    "Authentication required or invalid credentials / 2FA code (HTTP 401).",
+  "error.http_403":
+    "Access denied: insufficient permissions or invalid token (HTTP 403).",
+  "error.http_429":
+    "Too many requests. Wait a moment before trying again (HTTP 429).",
+  "error.network": "Network error: unable to reach your Synapse Core server.",
+} as const;
+
+export type TranslationKey = keyof typeof en;
+export type TranslationCatalog = { readonly [K in TranslationKey]: string };

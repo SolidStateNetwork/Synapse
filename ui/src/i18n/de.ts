@@ -1,0 +1,123 @@
+import type { TranslationCatalog } from "./en.ts";
+
+export const de: TranslationCatalog = {
+  "lang.group_label": "Sprache wählen",
+  "lang.switch_de": "DE — Deutsch",
+  "lang.switch_en": "EN — Englisch",
+
+  "app.checking_session": "Prüfe deine Synapse-Core-Sitzung (/api/v2)...",
+  "app.title": "Synapse Core Cockpit",
+  "app.signed_in_prefix": "Angemeldet als",
+  "app.signed_in_suffix": "({role}) · /api/v2 + __Host--Sitzung + CSRF",
+  "app.refresh": "Aktualisieren",
+  "app.sign_out": "Abmelden",
+  "app.nav_label": "Hauptnavigation",
+
+  "tabs.modules": "Module ({count})",
+  "tabs.nodes": "Knoten ({count})",
+  "tabs.audit_jobs": "Audit & Jobs",
+  "tabs.security_totp": "2FA / TOTP",
+
+  "setup.title": "Synapse Core — Ersteinrichtung",
+  "setup.subtitle":
+    "Gib das einmalige 0600-Setup-Token aus dem Server-Log ein und richte dein Argon2id-Admin-Konto ein.",
+  "setup.token_label": "Einmaliges Setup-Token (.synapse-setup.token)",
+  "setup.token_placeholder": "syn_setup_...",
+  "setup.admin_user_label": "Admin-Benutzername",
+  "setup.admin_pass_label": "Admin-Passwort (mindestens 12 Zeichen)",
+  "setup.operator_user_label": "Optionaler Nur-Lese-Operator-Benutzername",
+  "setup.operator_user_placeholder": "operator (optional)",
+  "setup.operator_pass_label": "Operator-Passwort (mindestens 12 Zeichen)",
+  "setup.submit": "Ersteinrichtung abschließen",
+  "setup.submitting": "Initialisiere Tresor & Admin-Konto...",
+
+  "login.title": "Synapse Core — Anmeldung",
+  "login.subtitle":
+    "Melde dich über /api/v2 an (__Host--Sitzung, CSRF-Schutz und optionaler RFC-6238-TOTP-Code).",
+  "login.username_label": "Benutzername",
+  "login.password_label": "Passwort",
+  "login.totp_label": "6-stelliger TOTP-Code (falls 2FA aktiv ist)",
+  "login.totp_placeholder": "123456",
+  "login.recovery_label": "Einmaliger Wiederherstellungscode",
+  "login.recovery_placeholder": "XXXX-XXXX-XXXX",
+  "login.submit": "Anmelden",
+  "login.submitting": "Melde dich an...",
+  "login.use_recovery": "Wiederherstellungscode nutzen",
+  "login.use_totp": "TOTP-Code nutzen",
+
+  "totp.title": "Tresor-verschlüsselte Zwei-Faktor-Sicherheit (TOTP)",
+  "totp.badge_active": "TOTP aktiv",
+  "totp.badge_disabled": "TOTP deaktiviert",
+  "totp.notice_enabled":
+    "RFC-6238-TOTP ist aktiviert. Speichere deine 8 einmaligen Wiederherstellungscodes sicher offline.",
+  "totp.notice_disabled":
+    "Die TOTP-Zwei-Faktor-Anmeldung wurde für dein Konto deaktiviert.",
+  "totp.recovery_codes_heading": "Einmalige Wiederherstellungscodes:",
+  "totp.enroll_button": "RFC-6238-TOTP einrichten",
+  "totp.base32_secret": "Base32-Schlüssel:",
+  "totp.confirm_code_label": "6-stelligen Code bestätigen",
+  "totp.activate_button": "TOTP aktivieren",
+  "totp.current_password_label": "Dein aktuelles Passwort",
+  "totp.code_label": "6-stelliger TOTP-Code",
+  "totp.disable_button": "TOTP deaktivieren",
+
+  "modules.title": "Überwachte Module (module.v1)",
+  "modules.subtitle":
+    "Isolierte Kindprozesse über lokale Unix-Domain-Sockets (mit 127.0.0.1-HTTP-Fallback).",
+  "modules.registered_count": "{count} registriert",
+  "modules.col_module": "Modul",
+  "modules.col_status": "Status",
+  "modules.col_contract": "Vertrag",
+  "modules.col_transport": "Transport",
+  "modules.col_circuit": "Schutzschalter",
+  "modules.col_restarts": "Neustarts",
+  "modules.col_rights": "Rechte",
+  "modules.col_actions": "Aktionen",
+  "modules.empty": "Keine überwachten Module registriert.",
+  "modules.rights_none": "keine",
+  "modules.action_start": "Starten",
+  "modules.action_restart": "Neu starten",
+  "modules.action_stop": "Stoppen",
+
+  "nodes.title": "Verbundene Muscle-Knoten (Nur-Lese-Ansicht)",
+  "nodes.subtitle": "Ausgehende mTLS-1.3- und Yamux-Knotenübersicht über /api/v2/nodes.",
+  "nodes.count_badge": "{count} Knoten",
+  "nodes.col_id": "Knoten-ID",
+  "nodes.col_connectivity": "Verbindung",
+  "nodes.col_tier": "Autonomie-Stufe",
+  "nodes.col_remote_addr": "Gegenstelle",
+  "nodes.empty": "Noch keine verbundenen Muscle-Knoten in deinem aktuellen Speicherstand.",
+  "nodes.status_online": "online",
+  "nodes.status_offline": "offline",
+
+  "audit.title": "SHA-256-verkettetes Audit-Protokoll",
+  "audit.subtitle": "Integritätsprüfung deiner SQLite-Tabelle audit_logs (nur Admin).",
+  "audit.chain_valid": "KETTE GÜLTIG ({count})",
+  "audit.chain_broken": "KETTE BESCHÄDIGT",
+  "audit.tip_hash": "Aktueller Hash: {hash}",
+  "audit.col_seq": "#",
+  "audit.col_timestamp": "Zeitpunkt",
+  "audit.col_actor": "Akteur",
+  "audit.col_action": "Aktion",
+  "audit.col_status": "Status",
+  "audit.col_summary": "Zusammenfassung",
+  "audit.empty": "Keine Audit-Einträge vorhanden.",
+
+  "jobs.title": "Dauerhafte Job-Warteschlange (Nur-Lese-Ansicht)",
+  "jobs.subtitle": "SQLite-gestützte Hintergrund-Jobs mit Lease-Schutz (/api/v2/jobs).",
+  "jobs.stats_summary":
+    "wartend {queued} · aktiv {leased} · ok {succeeded} · dlq {dead_letter}",
+  "jobs.col_id": "ID",
+  "jobs.col_queue_kind": "Queue / Typ",
+  "jobs.col_status": "Status",
+  "jobs.col_attempts": "Versuche",
+  "jobs.empty": "Keine Hintergrund-Jobs in der Warteschlange.",
+
+  "error.http_401":
+    "Anmeldung erforderlich oder Zugangsdaten bzw. 2FA-Code ungültig (HTTP 401).",
+  "error.http_403":
+    "Zugriff verweigert: unzureichende Berechtigung oder ungültiges Token (HTTP 403).",
+  "error.http_429":
+    "Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut (HTTP 429).",
+  "error.network": "Netzwerkfehler: Dein Synapse-Core-Server ist momentan nicht erreichbar.",
+};

@@ -25,8 +25,8 @@ func TestEmbeddedUIHandlerCSPAssetsAndSPAFallback(t *testing.T) {
 		t.Fatalf("unexpected or weak CSP header: %q", csp)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "/assets/app.js") || strings.Contains(body, "https://") || strings.Contains(body, "http://") {
-		t.Fatalf("embedded index.html must reference /assets/app.js without external CDN URLs: %s", body)
+	if !strings.Contains(body, "./assets/app.js") || strings.Contains(body, `"/assets/`) || strings.Contains(body, "https://") || strings.Contains(body, "http://") {
+		t.Fatalf("embedded index.html must reference relative ./assets/app.js without root-absolute /assets/ or external CDN URLs: %s", body)
 	}
 
 	// 2. Compiled JS and CSS assets are served with exact MIME types and strict CSP.
@@ -77,9 +77,9 @@ func TestEmbeddedUIHandlerCSPAssetsAndSPAFallback(t *testing.T) {
 
 	// 4. Test custom fs.FS and remaining contentTypeForPath branches.
 	emptyHandler := NewHandlerFromFS(fstest.MapFS{
-		"logo.svg": &fstest.MapFile{Data: []byte("<svg/>")},
+		"logo.svg":  &fstest.MapFile{Data: []byte("<svg/>")},
 		"meta.json": &fstest.MapFile{Data: []byte("{}")},
-		"raw.bin":  &fstest.MapFile{Data: []byte{0x01}},
+		"raw.bin":   &fstest.MapFile{Data: []byte{0x01}},
 	})
 	for _, p := range []string{"/logo.svg", "/meta.json", "/raw.bin"} {
 		r := httptest.NewRecorder()

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   API_V2_BASE,
+  ApiV2Error,
   CSRF_HEADER,
   assertApiV2Path,
   badgeClassForStatus,
@@ -43,7 +44,7 @@ test("requestApiV2 attaches same-origin credentials and X-CSRF-Token on POST", a
   assert.equal(hdrs["Content-Type"], "application/json");
 });
 
-test("requestApiV2 surfaces structured API errors and non-JSON HTTP failures", async () => {
+test("requestApiV2 surfaces structured API errors, non-JSON HTTP failures, and network errors", async () => {
   await assert.rejects(
     () =>
       requestApiV2("/audit", {
@@ -52,7 +53,11 @@ test("requestApiV2 surfaces structured API errors and non-JSON HTTP failures", a
             status: 403,
           }),
       }),
-    /insufficient role permissions/
+    (err: unknown) =>
+      err instanceof ApiV2Error &&
+      err.status === 403 &&
+      err.isNetworkError === false &&
+      /insufficient role permissions/.test(err.message)
   );
 
   await assert.rejects(
@@ -60,7 +65,18 @@ test("requestApiV2 surfaces structured API errors and non-JSON HTTP failures", a
       requestApiV2("/jobs", {
         fetchImpl: async () => new Response("bad gateway", { status: 502 }),
       }),
-    /HTTP 502/
+    (err: unknown) => err instanceof ApiV2Error && err.status === 502 && /HTTP 502/.test(err.message)
+  );
+
+  await assert.rejects(
+    () =>
+      requestApiV2("/nodes", {
+        fetchImpl: async () => {
+          throw new TypeError("Failed to fetch");
+        },
+      }),
+    (err: unknown) =>
+      err instanceof ApiV2Error && err.status === 0 && err.isNetworkError === true
   );
 });
 

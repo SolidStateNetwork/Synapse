@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added & UI (`P2c` Slice 1 — Bilingual Embedded Go-Core UI `de`/`en` & Relative Asset Base)
+- **Compile-Time-Typed Bilingual Catalogs, `LanguageSwitcher` & Relative Vite Asset Base (`ui/src/i18n/{en.ts,de.ts,runtime.ts,index.tsx,LanguageSwitcher.tsx}`, `ui/src/{api.ts,App.tsx,main.tsx,styles.css}`, `ui/src/components/{AuthViews,DashboardViews}.tsx`, `ui/vite.config.ts`, `internal/ui/static/*`, `.agents/skills/synapse-text/SKILL.md`)**:
+  - Added explicit `100`-key English (`en.ts` `as const`) and informal German (`de.ts`, `"du"`/`"dein"`, singular imperative) catalogs without DOM `TreeWalker`/`MutationObserver` translation, `I18nProvider` + `useI18n()` persisting `localStorage["synapse_ui_lang"]` (synchronized with `synapse_ui_locale`, default `"de"`) and setting `document.documentElement.lang` on mount, `Intl` number/timestamp formatting, localized `401`/`403`/`429`/network error catalog copy, and an accessible `DE | EN` `<button>` group (`aria-pressed`).
+  - Switched `ui/vite.config.ts` to `base: "./"` so `internal/ui/static/index.html` loads relative `./assets/*` paths under both `/` and `/core/`, added `ui/src/__tests__/i18n.test.ts` (`11/11` `ui` tests passing), and updated `.agents/skills/synapse-text/SKILL.md` and `skills-lock.json` per the project owner's `2026-12-11` bilingual decision.
+
 ### Added & Governance (`G2` — Enterprise README, Generated Theme-Token SVGs, `synapse-readme` Skill & GitHub Repository Metadata)
 - **Enterprise `README.md`, Deterministic `--syn-*` SVG Generator & Offline `readme.test.ts` (`README.md`, `scripts/readme/{build-svgs,svg-primitives,svg-diagrams}.mjs`, `docs/readme/*.svg`, `apps/core-web/tests/readme.test.ts`)**:
   - Replaced the legacy marketing `README.md` with a calm, code-verified 10-section enterprise specification using exclusively GitHub Actions workflow badges (`ci.yml`, `release.yml`) and `<picture>` light/dark vector diagrams (`architecture`, `security-model`, `ci-release-flow`, `strangler-migration`), while keeping legacy `docs/assets/*.svg` untouched on disk.
