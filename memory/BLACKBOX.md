@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-044] 2026-12-11 13:45 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] Termux/`proot` Global `flock` Browser Serialization & Slim Chromium Subprocess Profile
+- **Actor:** Antigravity (Gemini)
+- **Type:** `TEST` | `ARCHITECTURE`
+- **Affected Modules:** `ARCH-LEXICON` | `CORE-WEB`
+- **Goal / Context:** Prevent Android `PhantomProcessKiller` (`32`-child-process cap) crashes and `127.0.0.1` loopback port collisions when multiple AI agents run headless Chromium inside `proot-distro` concurrently across repositories on the same Termux workstation.
+- **Completed Steps:**
+  1. Updated [`scripts/dev/synapse-browser.sh`](../scripts/dev/synapse-browser.sh) (and synced `~/bin/synapse-browser` with mode `0700`) to acquire the shared global workstation lock `${TERMUX_BROWSER_LOCK:-$HOME/.cache/termux-proot-browser.lock}` via `exec flock -w 900 -E 75 -o "$LOCK_FILE"` before launching `proot-distro login ubuntu --bind "$HOME:/termux-home"`, export `PROOT_BROWSER=1` (with `unset CI`), sync `/root/synapse-browser` via `git checkout -f -B "$branch" FETCH_HEAD`, and pass direct commands (`node`, `bash`, `sh`, `--`) cleanly through the locked workspace.
+  2. Updated [`apps/core-web/playwright.config.ts`](../apps/core-web/playwright.config.ts) to detect `isProotBrowser` (`!process.env.CI && (process.env.PROOT_BROWSER === "1" || existsSync("/termux-home"))`), append the 6 slim Chromium flags (`--disable-gpu`, `--no-zygote`, `--renderer-process-limit=1`, `--disable-extensions`, `--disable-background-networking`, `--mute-audio`; zero `--single-process`), set `reuseExistingServer: !process.env.CI && !isProotBrowser`, and accept `SYNAPSE_E2E_PORT` or `E2E_PORT`.
+  3. Documented the `~/.cache/termux-proot-browser.lock` contract and slim `proot` profile in [`docs/ENVIRONMENTS.md`](../docs/ENVIRONMENTS.md), `memory/PROJECT_STATE.md`, and `CHANGELOG.md`.
+- **Verification:** `bash -n` & `shellcheck -S warning` (`0` warnings), overlapping live verification (`~/bin/synapse-browser smoke` concurrent with a 2s-delayed `~/bin/synapse-browser node -e 'console.log("QUEUED_SECOND_AGENT_OK")'` both exiting `0` after lock wait notice), `npx tsc --noEmit`, `npm run lint`, `npm test` (`94/94`), `verify-lexicon-completeness.py` (`156` artifacts), and `repo:check` green.
+
 ### [BB-043] 2026-12-11 11:55 (CET) – [SYNAPSE-CORE-P2C / ARCH-LEXICON / v2.5.1] P2c Slice 5: `R11` Multi-Node & Multi-Process SQLite WAL Contention Load Test (`100,240` Writes), `R11-Load` CI Job & `P2c` Close-Out
 - **Actor:** Antigravity (Gemini)
 - **Type:** `TEST` | `ARCHITECTURE` | `SECURITY`

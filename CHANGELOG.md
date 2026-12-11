@@ -4,6 +4,12 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed & Developer Tooling (Termux/`proot` Global Browser Lock & Slim Chromium Profile)
+- **Workstation-Wide `flock` Serialization & Clean `proot` Branch Sync (`scripts/dev/synapse-browser.sh`, `docs/ENVIRONMENTS.md`)**:
+  - Guarded `proot-distro` Playwright execution with the shared workstation lock `${TERMUX_BROWSER_LOCK:-$HOME/.cache/termux-proot-browser.lock}` (`exec flock -w 900 -E 75 -o`, `--bind "$HOME:/termux-home"`, `PROOT_BROWSER=1`) so concurrent AI agents across repositories never trip Android's 32-child-process `PhantomProcessKiller` or collide on `127.0.0.1`, switched `/root/synapse-browser` synchronization to `git checkout -f -B "$branch" FETCH_HEAD`, and enabled direct command passthrough inside the locked workspace.
+- **Slim `proot` Chromium Subprocess Profile & Loopback Reuse Guard (`apps/core-web/playwright.config.ts`)**:
+  - Detected `isProotBrowser` (`!process.env.CI && (process.env.PROOT_BROWSER === "1" || existsSync("/termux-home"))`) to append `--disable-gpu`, `--no-zygote`, `--renderer-process-limit=1`, `--disable-extensions`, `--disable-background-networking`, and `--mute-audio` only under `proot` (without `--single-process`), set `reuseExistingServer: !process.env.CI && !isProotBrowser`, and allowed overriding the E2E port via `SYNAPSE_E2E_PORT` or `E2E_PORT`.
+
 ### Added & Verification (`P2c` Slice 5 — `R11` Multi-Node SQLite Contention Load Test & `P2c` Close-Out)
 - **`R11` Multi-Node & Multi-Process SQLite WAL Load Test & Store Hot-Path Hardening (`internal/store/{store,nodes_settings_vault,load_r11_test}.go`, `internal/events/outbox.go`, `internal/jobs/queue.go`, `.github/workflows/ci.yml`)**:
   - Separated writer vs. reader SQLite DSNs (`_txlock=immediate` on the single-connection writer pool, `_busy_timeout=15000`, `cache_size(-32000)`, `temp_store(MEMORY)`, `wal_autocheckpoint(4000)`), pre-compiled `Store.UpsertNode` prepared statements, and eliminated redundant pre-insert `SELECT` queries in `events.Publish` and `jobs.Enqueue` via `ON CONFLICT DO NOTHING`.
