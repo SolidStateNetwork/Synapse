@@ -1,11 +1,14 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
+import fs, { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
 
-const e2ePort = process.env.SYNAPSE_E2E_PORT || "3100";
+const e2ePort = process.env.SYNAPSE_E2E_PORT || process.env.E2E_PORT || "3100";
 const baseURL = `http://127.0.0.1:${e2ePort}`;
+
+const isProotBrowser =
+  !process.env.CI && (process.env.PROOT_BROWSER === "1" || existsSync("/termux-home"));
 
 const dataDir =
   process.env.SYNAPSE_E2E_DATA_DIR ||
@@ -18,10 +21,22 @@ process.env.SYNAPSE_DATA_DIR = dataDir;
 process.env.SYNAPSE_VAULT_DIR = vaultDir;
 process.env.SYNAPSE_GATEWAY_URL = "http://127.0.0.1:59999";
 
-const chromiumArgs =
-  process.env.SYNAPSE_CHROMIUM_NO_SANDBOX === "1"
-    ? ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
-    : ["--disable-dev-shm-usage"];
+const chromiumArgs = [
+  "--disable-dev-shm-usage",
+  ...(isProotBrowser || process.env.SYNAPSE_CHROMIUM_NO_SANDBOX === "1"
+    ? ["--no-sandbox", "--disable-setuid-sandbox"]
+    : []),
+  ...(isProotBrowser
+    ? [
+        "--disable-gpu",
+        "--no-zygote",
+        "--renderer-process-limit=1",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--mute-audio",
+      ]
+    : []),
+];
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -51,7 +66,7 @@ export default defineConfig({
     timeout: 300_000,
     stdout: "pipe",
     stderr: "pipe",
-    reuseExistingServer: false,
+    reuseExistingServer: !process.env.CI && !isProotBrowser,
     env: {
       ...process.env,
       SYNAPSE_E2E_PORT: e2ePort,

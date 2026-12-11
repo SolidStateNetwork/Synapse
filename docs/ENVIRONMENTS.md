@@ -1,6 +1,7 @@
 # Development & Verification Environments (`ENVIRONMENTS.md`)
 
 > **Scope:** Documents the two supported local developer and AI-agent execution environments for **Synapse (`SolidStateNetwork/Synapse`)** alongside GitHub Actions Linux CI:
+>
 > 1. **Environment A — Termux on Android (`aarch64`) + `proot-distro` Ubuntu (`aarch64`)**
 > 2. **Environment B — Windows Workstation (Antigravity 2.0 / Desktop OS)**
 
@@ -33,25 +34,31 @@
    ```bash
    mkdir -p ~/bin ~/synapse-shots ~/reports
    cp scripts/dev/synapse-browser.sh ~/bin/synapse-browser
-   chmod +x ~/bin/synapse-browser
+   chmod 700 ~/bin/synapse-browser
    ```
 
 ### 1.3 How `~/bin/synapse-browser` Works
 
-1. **Exact `HEAD` Commit Transfer (`git fetch` + `--detach`):**
-   - Resolves `HEAD_SHA=$(git -C ~/projects/Synapse rev-parse HEAD)` from the Termux working copy.
-   - If `git status --porcelain` in Termux is non-empty, prints an explicit warning that only committed states are tested.
-   - Inside Ubuntu, fetches `HEAD_SHA` directly from `~/projects/Synapse` into `/root/synapse-browser` and checks out `git checkout --detach --force "$HEAD_SHA"` (never hardcoded to `main`).
-2. **SHA-256 Lockfile Stamp (Zero Redundant `npm ci`):**
+1. **Global Cross-Repository Workstation Lock (`~/.cache/termux-proot-browser.lock`):**
+   - Multiple AI agents operating concurrently across repositories on the same Android/Termux device can otherwise exceed Android's 32-child-process ceiling (`PhantomProcessKiller` / `lmkd`) or collide on `127.0.0.1` ports when launching `proot-distro` + headless Chromium simultaneously.
+   - Before entering `proot-distro`, `~/bin/synapse-browser` coordinates with all repositories on the workstation via a single shared lock file `${TERMUX_BROWSER_LOCK:-$HOME/.cache/termux-proot-browser.lock}` (`TERMUX_BROWSER_LOCK_TIMEOUT`, default `900` seconds, timeout exit code `75`), logging a wait notice to `stderr` if another browser run holds the lock and invoking `exec flock -w "$LOCK_TIMEOUT" -E 75 -o "$LOCK_FILE" proot-distro login ubuntu --bind "$HOME:/termux-home" -- ...` (`-o` closes the lock file descriptor inside child processes so background descendants cannot inherit the lock while `flock` holds it until `proot-distro` terminates).
+2. **Exact `HEAD` Commit & Clean Branch Sync (`git fetch` + `checkout -f -B`):**
+   - Resolves `HEAD_SHA` and the current branch name from `~/projects/Synapse` in Termux (printing an explicit warning when `git status --porcelain` is dirty, because only committed `HEAD` state is synced into `/root/synapse-browser`).
+   - Inside Ubuntu, fetches `HEAD_SHA` from `~/projects/Synapse` into `/root/synapse-browser`, runs `git checkout -f -B "$branch" FETCH_HEAD`, and cleans untracked leftovers (`git clean -fdx` while preserving `node_modules` and matching `.next` build stamps) so aborted runs never leave dirty files behind.
+3. **Slim `proot` Chromium Profile & Loopback Port Guard (`apps/core-web/playwright.config.ts`):**
+   - Detects `proot` outside CI via `isProotBrowser = !process.env.CI && (process.env.PROOT_BROWSER === "1" || existsSync("/termux-home"))`.
+   - Appends `--disable-gpu`, `--no-zygote`, `--renderer-process-limit=1`, `--disable-extensions`, `--disable-background-networking`, and `--mute-audio` exclusively when `isProotBrowser` is active (reducing Chromium from ~10 subprocesses to 2–3 under `proot`; `--single-process` is intentionally forbidden because it segfaults modern Chromium).
+   - Enforces `reuseExistingServer: !process.env.CI && !isProotBrowser` (`false` in `proot` and CI) and configurable E2E port binding (`SYNAPSE_E2E_PORT` or `E2E_PORT`, default `3100`) so Playwright inside `proot` never attaches to an unrelated project's server on `127.0.0.1`.
+4. **SHA-256 Lockfile Stamp (Zero Redundant `npm ci`):**
    - Computes the `SHA-256` digest of `/root/synapse-browser/apps/core-web/package-lock.json` and compares it against `/root/synapse-browser/.git/synapse-core-web-lock.sha256` (stored inside `.git/`, outside tracked repository files).
    - Runs `npm ci` (and `npx playwright install chromium`) **only** when the lockfile digest changed or `node_modules/` is missing; otherwise logs `package-lock.json unchanged (<hash>); skipping npm ci.`
-3. **Argument & Exit-Code Passthrough:**
+5. **Argument, Command & Exit-Code Passthrough:**
    - `~/bin/synapse-browser smoke` (or `cd apps/core-web && npm run e2e:smoke`) runs `tests/e2e/smoke.spec.ts`.
    - `~/bin/synapse-browser e2e` (or `cd apps/core-web && npm run e2e`) runs the full Playwright + `axe` WCAG 2.1 AA suite.
-   - Extra flags pass straight through (for example `~/bin/synapse-browser e2e --grep login` or `~/bin/synapse-browser e2e --repeat-each=20`) and the exact Playwright exit status is returned to Termux.
-4. **Dual Screenshot Locations (`390 px` & `1440 px`):**
+   - Extra flags (for example `~/bin/synapse-browser e2e --grep login`) or direct Ubuntu commands inside the locked workspace (for example `~/bin/synapse-browser node -e 'console.log("OK")'`) pass straight through and propagate the exact exit status back to Termux.
+6. **Dual Screenshot Locations (`390 px` & `1440 px`):**
    - Suites write viewport screenshots (`390x844` and `1440x900`) strictly to `/root/synapse-browser/test-results/shots/` (gitignored).
-   - After each run, `synapse-browser` copies all generated screenshots out to `~/synapse-shots/` in Termux (outside the repository) for quick mobile inspection.
+   - After each Playwright run, `synapse-browser` copies all generated screenshots out to `~/synapse-shots/` in Termux (outside the repository) for quick mobile inspection.
 
 ### 1.4 Known Termux Platform Boundaries
 
@@ -97,10 +104,9 @@ npm run e2e
 
 Package generation (`scripts/packaging/build-packages.sh` via pinned `nfpm@v2.49.1`) and `synapse install` host verification split across environments as follows:
 
-| Check | Termux (`aarch64`) + `proot-distro` Ubuntu | Desktop Workstation (PC) | GitHub Actions CI (`ci.yml` `Fresh-VM`) |
-| :--- | :--- | :--- | :--- |
-| `go test ./internal/install ./cmd/synapse` (`--dry-run`, `--root <tmp>`, fake runner) | **Mandatory locally** (runs without `root` or `systemd`) | **Mandatory locally** | **Mandatory (`-race -cover`)** |
-| `shellcheck -S warning` & `bash -n` / `sh -n` on `scripts/packaging/*.sh` & `packaging/scripts/*.sh` | **Mandatory locally** (in Termux or `proot-distro` Ubuntu) | **Mandatory locally** | **Mandatory (`verify` job)** |
-| `bash scripts/packaging/build-packages.sh` (`.deb` & `.rpm` into gitignored `dist/packages/`) | Runs when `go run ...nfpm@v2.49.1` succeeds; otherwise report `"übersprungen (Termux: <Grund>)"` | Runs locally on Linux/WSL | **Mandatory (`Fresh-VM` job)** |
-| `dpkg -i`, `sudo synapse install`, `systemd` unit start, `< 300 s` `/api/v2` setup timer, `ldd` & Fedora container `rpm -i` | **Skip (`"übersprungen (Termux: kein systemd/kein Docker-Daemon)"`)** | Disposable VM or throwaway container **only** (never install onto the developer host) | **Authoritative CI proof (`Fresh-VM` job)** |
-
+| Check                                                                                                                       | Termux (`aarch64`) + `proot-distro` Ubuntu                                                       | Desktop Workstation (PC)                                                              | GitHub Actions CI (`ci.yml` `Fresh-VM`)     |
+| :-------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ | :------------------------------------------ |
+| `go test ./internal/install ./cmd/synapse` (`--dry-run`, `--root <tmp>`, fake runner)                                       | **Mandatory locally** (runs without `root` or `systemd`)                                         | **Mandatory locally**                                                                 | **Mandatory (`-race -cover`)**              |
+| `shellcheck -S warning` & `bash -n` / `sh -n` on `scripts/packaging/*.sh` & `packaging/scripts/*.sh`                        | **Mandatory locally** (in Termux or `proot-distro` Ubuntu)                                       | **Mandatory locally**                                                                 | **Mandatory (`verify` job)**                |
+| `bash scripts/packaging/build-packages.sh` (`.deb` & `.rpm` into gitignored `dist/packages/`)                               | Runs when `go run ...nfpm@v2.49.1` succeeds; otherwise report `"übersprungen (Termux: <Grund>)"` | Runs locally on Linux/WSL                                                             | **Mandatory (`Fresh-VM` job)**              |
+| `dpkg -i`, `sudo synapse install`, `systemd` unit start, `< 300 s` `/api/v2` setup timer, `ldd` & Fedora container `rpm -i` | **Skip (`"übersprungen (Termux: kein systemd/kein Docker-Daemon)"`)**                            | Disposable VM or throwaway container **only** (never install onto the developer host) | **Authoritative CI proof (`Fresh-VM` job)** |
