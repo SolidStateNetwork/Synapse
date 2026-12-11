@@ -1,0 +1,9 @@
+flowchart LR
+  accTitle: Synapse Architecture Overview
+  accDescr: Operators use the Control Center and Go Core while Linux node agents dial outbound to the Core Gateway
+  Op["Operator Browser"] -->|HTTPS| Web["Control Center"]
+  Op -.->|Loopback| Core["Go Core"]
+  Web -->|Internal API| Gw["Core Gateway"]
+  Web -->|Project State| Store["SQLite and Vault"]
+  Core -->|WAL Queries| Store
+  Agent["Linux Node Agent"] -->|Outbound mTLS| Gw

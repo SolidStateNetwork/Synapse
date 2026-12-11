@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 export const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 export const MAX_SCREENSHOT_BYTES = 450 * 1024;
+export const MAX_DIAGRAM_SVG_BYTES = 30 * 1024;
 
 const FORBIDDEN_LABEL_FILE_EXT_RE =
   /\.(?:go|ts|tsx|js|mjs|cjs|md|json|ya?ml|sh|py|sql|css|html|svg|png|toml|lock)\b/i;
@@ -232,4 +234,298 @@ export function inspectPngFile(filePath: string): {
   const height = buf.readUInt32BE(20);
   assert.ok(height > 0, `${path.basename(filePath)} reported invalid height ${height}`);
   return { sizeBytes: buf.length, width, height };
+}
+
+export function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function loadForbiddenPhrasesFromSkill(skillPath: string): string[] {
+  assert.ok(fs.existsSync(skillPath), `Missing synapse-readme skill at ${skillPath}`);
+  const text = fs.readFileSync(skillPath, "utf8");
+  const startMarker = "<!-- FORBIDDEN_PHRASES_START -->";
+  const endMarker = "<!-- FORBIDDEN_PHRASES_END -->";
+  const startIdx = text.indexOf(startMarker);
+  const endIdx = text.indexOf(endMarker);
+  assert.ok(
+    startIdx !== -1 && endIdx > startIdx,
+    "synapse-readme/SKILL.md must declare FORBIDDEN_PHRASES_START/END markers"
+  );
+  const phrases = [
+    ...text.slice(startIdx + startMarker.length, endIdx).matchAll(/^\s*-\s*`([^`]+)`\s*$/gm),
+  ].map((m) => m[1].trim());
+  assert.ok(phrases.length >= 11, `Expected >= 11 forbidden phrases, found ${phrases.length}`);
+  return phrases;
+}
+
+export function extractFirstSentenceAfterTitle(readme: string): string {
+  let seenH1 = false;
+  for (const rawLine of readme.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (!seenH1) {
+      if (line.startsWith("# ")) seenH1 = true;
+      continue;
+    }
+    if (line.startsWith("[![") || line.startsWith("<") || line.startsWith("#")) continue;
+    return line;
+  }
+  return "";
+}
+
+export function slugifyHeading(headingText: string): string {
+  return headingText
+    .trim()
+    .toLowerCase()
+    .replace(/[`*_~]/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-");
+}
+
+export function loadThemeTokenMap(themeCssPath: string): Map<string, string> {
+  const css = fs.readFileSync(themeCssPath, "utf8");
+  const map = new Map<string, string>();
+  for (const match of css.matchAll(/(--syn-[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+    map.set(match[1], match[2].trim().toLowerCase());
+  }
+  return map;
+}
+
+function parseHexToRgb(hex: string, ctx: string): [number, number, number] {
+  const clean = hex.trim().toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(clean)) {
+    return [
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+      parseInt(clean[3] + clean[3], 16),
+    ];
+  }
+  assert.match(clean, /^#[0-9a-f]{6}$/, `${ctx}: expected 3- or 6-digit hex color, got '${hex}'`);
+  return [
+    parseInt(clean.slice(1, 3), 16),
+    parseInt(clean.slice(3, 5), 16),
+    parseInt(clean.slice(5, 7), 16),
+  ];
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+  const [r, g, b] = rgb.map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function computeWcagContrast(hexA: string, hexB: string, ctx: string): number {
+  const lumA = relativeLuminance(parseHexToRgb(hexA, ctx));
+  const lumB = relativeLuminance(parseHexToRgb(hexB, ctx));
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function validateScreenshotPictureBlock(
+  block: string,
+  shotsDir: string,
+  ctx: string
+): string {
+  const mobileMatch = block.match(
+    /<source\s+media="\(max-width:\s*640px\)"\s+srcset="\.\/docs\/readme\/shots\/([a-z0-9-]+)-390-dark\.png"\s*\/?>/
+  );
+  assert.ok(
+    mobileMatch,
+    `${ctx}: screenshot <picture> must declare a mobile (max-width: 640px) source pointing to ./docs/readme/shots/<view>-390-dark.png`
+  );
+  const viewName = mobileMatch[1];
+  const imgMatch = block.match(
+    new RegExp(
+      `<img\\s+[^>]*src="\\.\\/docs\\/readme\\/shots\\/${escapeRegExp(viewName)}-1440-dark\\.png"[^>]*>`
+    )
+  );
+  assert.ok(
+    imgMatch,
+    `${ctx}: screenshot <picture> for '${viewName}' must include <img src="./docs/readme/shots/${viewName}-1440-dark.png">`
+  );
+  const altMatch = imgMatch[0].match(/alt="([^"]+)"/);
+  assert.ok(
+    altMatch && altMatch[1].trim().length >= 25,
+    `${ctx}: screenshot <img> for '${viewName}' must have alt >= 25 chars`
+  );
+  assert.ok(
+    altMatch[1].toLowerCase().includes("dark theme"),
+    `${ctx}: screenshot <img> alt for '${viewName}' must mention 'dark theme'`
+  );
+
+  const lightMobileExists = fs.existsSync(path.join(shotsDir, `${viewName}-390-light.png`));
+  const lightDesktopExists = fs.existsSync(path.join(shotsDir, `${viewName}-1440-light.png`));
+  if (lightMobileExists || lightDesktopExists) {
+    assert.ok(
+      lightMobileExists && lightDesktopExists,
+      `${ctx}: light screenshot pair for '${viewName}' must include both 390 and 1440 files`
+    );
+    assert.ok(
+      block.includes(`${viewName}-390-light.png`) && block.includes(`${viewName}-1440-light.png`),
+      `${ctx}: existing light screenshot pair for '${viewName}' must be wired into <picture>`
+    );
+  }
+  return viewName;
+}
+
+export function validateDiagramPictureBlock(
+  block: string,
+  expectedPrefix: string,
+  ctx: string
+): string {
+  const escPrefix = escapeRegExp(expectedPrefix);
+  const darkMatch = block.match(
+    new RegExp(
+      `<source\\s+media="\\(prefers-color-scheme:\\s*dark\\)"\\s+srcset="${escPrefix}([a-z0-9-]+)-dark\\.svg"\\s*\\/?>`
+    )
+  );
+  assert.ok(
+    darkMatch,
+    `${ctx}: diagram <picture> must declare <source media="(prefers-color-scheme: dark)" srcset="${expectedPrefix}<name>-dark.svg">`
+  );
+  const diagramName = darkMatch[1];
+  const imgMatch = block.match(
+    new RegExp(`<img\\s+[^>]*src="${escPrefix}${escapeRegExp(diagramName)}-light\\.svg"[^>]*>`)
+  );
+  assert.ok(
+    imgMatch,
+    `${ctx}: diagram <picture> for '${diagramName}' must include <img src="${expectedPrefix}${diagramName}-light.svg">`
+  );
+  const altMatch = imgMatch[0].match(/alt="([^"]+)"/);
+  assert.ok(
+    altMatch && altMatch[1].trim().length >= 25,
+    `${ctx}: diagram <img> for '${diagramName}' must have descriptive alt >= 25 chars`
+  );
+  return diagramName;
+}
+
+export function extractDiagramPicturesFromMarkdown(
+  markdown: string,
+  expectedPrefix: string,
+  sourceLabel: string
+): string[] {
+  const names: string[] = [];
+  let idx = 0;
+  for (const pic of markdown.matchAll(/<picture>([\s\S]*?)<\/picture>/g)) {
+    const block = pic[1];
+    if (!block.includes("/readme/diagrams/")) continue;
+    idx++;
+    names.push(
+      validateDiagramPictureBlock(block, expectedPrefix, `${sourceLabel} [diagram #${idx}]`)
+    );
+  }
+  return names;
+}
+
+export function assertDiagramSvg(options: {
+  svgPath: string;
+  name: string;
+  variant: "light" | "dark";
+  expectedMmdSha256: string;
+  allowedHexSet: Set<string>;
+}): { width: number; height: number; sizeBytes: number } {
+  const { svgPath, name, variant, expectedMmdSha256, allowedHexSet } = options;
+  const label = `docs/readme/diagrams/${name}-${variant}.svg`;
+  const rawBytes = fs.readFileSync(svgPath);
+  assert.ok(
+    rawBytes.length <= MAX_DIAGRAM_SVG_BYTES,
+    `${label} (${rawBytes.length} bytes) exceeds 30 KB limit (${MAX_DIAGRAM_SVG_BYTES} bytes)`
+  );
+
+  const svg = rawBytes.toString("utf8");
+  assert.equal(svg.includes("\r"), false, `${label}: CRLF line endings prohibited in SVG`);
+  assert.ok(svg.startsWith("<svg "), `${label}: must start with '<svg '`);
+  assert.ok(/\brole="img"/.test(svg), `${label}: root <svg> must declare role="img"`);
+  assert.ok(/<title\b[^>]*>[^<]+<\/title>/.test(svg), `${label}: must include non-empty <title>`);
+  assert.ok(/<desc\b[^>]*>[^<]+<\/desc>/.test(svg), `${label}: must include non-empty <desc>`);
+
+  assert.equal(/@import\b/i.test(svg), false, `${label}: external @import rules are prohibited`);
+  assert.equal(/<script\b/i.test(svg), false, `${label}: <script> elements are prohibited`);
+  assert.equal(/<image\b/i.test(svg), false, `${label}: raster <image> embeds are prohibited`);
+  assert.equal(
+    /<foreignObject\b/i.test(svg),
+    false,
+    `${label}: <foreignObject> elements are prohibited`
+  );
+  assert.equal(
+    /\bon[a-z]+\s*=/i.test(svg),
+    false,
+    `${label}: inline event handlers are prohibited`
+  );
+
+  for (const urlMatch of svg.matchAll(/https?:\/\/[^\s"'<>)]+/gi)) {
+    assert.equal(
+      urlMatch[0],
+      "http://www.w3.org/2000/svg",
+      `${label}: external URL '${urlMatch[0]}' is prohibited in diagram SVG`
+    );
+  }
+
+  for (const hex of svg.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []) {
+    assert.ok(
+      allowedHexSet.has(hex.toLowerCase()),
+      `${label}: color ${hex} is not a --syn-* token from apps/core-web/src/ui/theme.css`
+    );
+  }
+
+  const vbMatch = svg.match(/\bviewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/);
+  assert.ok(vbMatch, `${label}: missing or malformed viewBox="0 0 <w> <h>"`);
+  const width = Number(vbMatch[1]);
+  const height = Number(vbMatch[2]);
+  assert.ok(
+    width >= 150 && width <= 900,
+    `${label}: viewBox width (${width}) must stay within 150..900 px`
+  );
+  assert.ok(height > 0, `${label}: invalid viewBox height (${height})`);
+
+  assert.ok(
+    /\brx="8"/.test(svg),
+    `${label}: expected rounded node corners (rx="8") rather than unstyled square boxes`
+  );
+
+  const openTag = svg.match(/^<svg\b[^>]*>/)?.[0] ?? "";
+  const styleAttr = openTag.match(/\bstyle="([^"]+)"/)?.[1] ?? "";
+  const cssVars = new Map<string, string>();
+  for (const decl of styleAttr.split(";")) {
+    const idx = decl.indexOf(":");
+    if (idx === -1) continue;
+    cssVars.set(decl.slice(0, idx).trim(), decl.slice(idx + 1).trim());
+  }
+  const bg = cssVars.get("--bg") ?? "";
+  const fg = cssVars.get("--fg") ?? "";
+  const muted = cssVars.get("--muted") ?? "";
+  assert.ok(bg && fg && muted, `${label}: root style must declare --bg, --fg, and --muted`);
+
+  const fgContrast = computeWcagContrast(fg, bg, `${label} --fg/--bg`);
+  assert.ok(
+    fgContrast >= 4.5,
+    `${label}: --fg (${fg}) on --bg (${bg}) WCAG contrast ${fgContrast.toFixed(2)} < 4.5`
+  );
+  const mutedContrast = computeWcagContrast(muted, bg, `${label} --muted/--bg`);
+  assert.ok(
+    mutedContrast >= 4.5,
+    `${label}: --muted (${muted}) on --bg (${bg}) WCAG contrast ${mutedContrast.toFixed(2)} < 4.5`
+  );
+
+  const stampRe = new RegExp(
+    `<!-- source: ${escapeRegExp(name)}\\.mmd sha256:([0-9a-f]{64}) renderer: beautiful-mermaid@1\\.1\\.3 variant: ${variant} -->\\s*$`
+  );
+  const stampMatch = svg.match(stampRe);
+  assert.ok(stampMatch, `${label}: missing or invalid trailing source/sha256 stamp comment`);
+  assert.equal(
+    stampMatch[1],
+    expectedMmdSha256,
+    `${label}: source stamp sha256 (${stampMatch[1]}) does not match ${name}.mmd (${expectedMmdSha256}). Run 'cd apps/core-web && npm run readme:diagrams'.`
+  );
+
+  return { width, height, sizeBytes: rawBytes.length };
+}
+
+export function computeNormalizedFileSha256(filePath: string): string {
+  const normalized = fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n");
+  return crypto.createHash("sha256").update(normalized, "utf8").digest("hex");
 }

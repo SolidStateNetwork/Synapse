@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-046] 2026-12-11 16:05 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] README Visuals Polish: English Dark-Theme Screenshots & `pretty-mermaid` `--syn-*` Light/Dark Diagram SVGs
+- **Actor:** Antigravity (Gemini)
+- **Type:** `UI` | `ARCHITECTURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON` | `CORE-WEB`
+- **Goal / Context:** Switch `README.md` product preview screenshots from default German to verified English (`localStorage["synapse_ui_locale"] = "en"`) and replace GitHub's unstyled built-in Mermaid box rendering across `README.md` and `docs/` with rounded, `--syn-*`-themed Light/Dark SVG diagrams rendered deterministically via `beautiful-mermaid@1.1.3` in an OS scratch directory without touching application code or repository dependencies.
+- **Completed Steps:**
+  1. Updated `scripts/readme/capture-screenshots.mjs` (`450` lines `< 600`) to pre-seed `localStorage["synapse_ui_locale"] = "en"` (`locale: "en-US"`, `Accept-Language: "en-US,en;q=0.9"`), use English first-start and dashboard selectors, and run fail-fast `assertEnglishUi` DOM verification before capturing `docs/readme/shots/dashboard-1440-dark.png` (`102,897` bytes) and `dashboard-390-dark.png` (`49,720` bytes).
+  2. Added `scripts/readme/diagrams/{architecture,security,ci-release,strangler-roadmap}.mmd` and `scripts/readme/render-diagrams.mjs` (`209` lines `< 250`, `npm run readme:diagrams`, zero hex literals, running `npm ci --ignore-scripts --omit=optional` from `.agents/skills/pretty-mermaid/package-lock.json` in an OS temp directory outside the repo) generating 8 Light/Dark SVGs (`6,517`–`8,163` bytes `<= 30 KB`, `viewBox` widths `220.4`–`769.8` `<= 900`, `rx="8"`, `<title>`/`<desc>`, SHA-256 `.mmd` stamps); kept `architecture` in `README.md` (`88` lines `<= 140`) and placed `security`, `ci-release`, and `strangler-roadmap` in `docs/{CAPABILITIES,DEVELOPMENT,ROADMAP}.md`.
+  3. Recorded the narrow owner exception in `.agents/rules/60-skills-and-rule-precedence.md` (regenerating `AGENTS.md` at `41` lines `<= 70`), `.agents/rules/reference/governance-details.md`, `.agents/skills/synapse-readme/SKILL.md` (updating its local `computedHash` in `skills-lock.json` while keeping all 27 third-party skill pins untouched), `docs/DEPENDENCIES.md`, `.gitattributes` (`*.svg`/`*.mmd` LF), and `verify-lexicon-completeness.py` (`285` lines `< 300`), and extended `apps/core-web/tests/{readme.test.ts,readme-visuals.helpers.ts}` (`576` lines `<= 590` and `531` lines `< 600`) with offline `.mmd`, SVG hygiene, SHA-256 freshness, and WCAG 2.1 AA contrast (`>= 4.5:1`) assertions.
+- **Verification:** `readme.test.ts` (`10/10` + `5/5` Red/Green counter-proofs), `core-web` `npm test` (`97/97`), `npx tsc --noEmit` (`0` errors), `npm run lint` (`0` errors), `npm run format:check`, `npm audit --audit-level=high`, `readme:svgs` (`0` diff on `social-preview.svg`), `readme:diagrams` (2 consecutive runs `0` diff + `--check` exit `0`), `readme:shots` (both PNGs visually verified 100% English + 8/8 Light/Dark SVGs visually verified in Chromium), `verify-lexicon-completeness.py` (`157` artifacts), `render-agent-files.py --check` (`AGENTS.md` `41` lines), `verify-skills-lock.py` (`35` skills), and `repo:check` green.
+
 ### [BB-045] 2026-12-11 14:55 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] README Checkup: Human-Readable 11-Section Layout, Mermaid Diet, Product Screenshots & Audited Skills
 - **Actor:** Antigravity
 - **Type:** `ARCHITECTURE` | `UI` | `TEST`

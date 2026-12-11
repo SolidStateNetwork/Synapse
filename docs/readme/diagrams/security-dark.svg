@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 541.3 560.5" width="541.3" height="560.5" style="--bg:#14161a;--fg:#e2e4e8;--line:#7c8994;--accent:#f68330;--muted:#a3adb5;--surface:#1b1d21;--border:#474e57;background:var(--bg)" role="img" aria-labelledby="security-title security-desc">
+<title id="security-title">Synapse Security and Isolation Model</title>
+<desc id="security-desc">Authenticated sessions pass role checks, autonomy tiers, and isolated module processes</desc>
+<style>
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.8" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.8" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="A" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Role Check" points="277.3,60.9 277.3,193.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B" data-to="C" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Scoped Action" points="247,230.1 247,242.1 96.8,242.1 96.8,330.4" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="C" data-to="D" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Outbound Tunnel" points="96.8,367.3 96.8,499.6" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B" data-to="E" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Unix Socket" points="277.3,230.1 277.3,362.4" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B" data-to="F" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Hash Chain" points="307.6,230.1 307.6,242.1 441.4,242.1 441.4,330.4" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="A" data-to="B" data-label="Role Check">
+  <rect x="241.3" y="111.9" width="71.7" height="30.3" rx="6" ry="6" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="277.1" y="127.1" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8">Role Check</text>
+</g>
+<g class="edge-label" data-from="B" data-to="C" data-label="Scoped Action">
+  <rect x="53.8" y="249.1" width="86" height="30.3" rx="6" ry="6" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="96.8" y="264.3" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8">Scoped Action</text>
+</g>
+<g class="edge-label" data-from="C" data-to="D" data-label="Outbound Tunnel">
+  <rect x="47.8" y="418.3" width="97.8" height="30.3" rx="6" ry="6" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="96.8" y="433.5" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8">Outbound Tunnel</text>
+</g>
+<g class="edge-label" data-from="B" data-to="E" data-label="Unix Socket">
+  <rect x="239.8" y="281.1" width="74.1" height="30.3" rx="6" ry="6" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="276.8" y="296.3" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8">Unix Socket</text>
+</g>
+<g class="edge-label" data-from="B" data-to="F" data-label="Hash Chain">
+  <rect x="405.4" y="249.1" width="71.7" height="30.3" rx="6" ry="6" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="441.3" y="264.3" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8">Hash Chain</text>
+</g>
+<g class="node" data-id="A" data-label="Operator Session" data-shape="rectangle">
+  <rect x="204.1" y="24" width="146.4" height="36.9" rx="8" ry="8" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.8" />
+  <text x="277.3" y="42.5" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.5">Operator Session</text>
+</g>
+<g class="node" data-id="B" data-label="Control Plane" data-shape="rectangle">
+  <rect x="216.7" y="193.2" width="121.2" height="36.9" rx="8" ry="8" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.8" />
+  <text x="277.3" y="211.6" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.5">Control Plane</text>
+</g>
+<g class="node" data-id="C" data-label="Autonomy Guard" data-shape="rectangle">
+  <rect x="27.3" y="330.4" width="139" height="36.9" rx="8" ry="8" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.8" />
+  <text x="96.8" y="348.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.5">Autonomy Guard</text>
+</g>
+<g class="node" data-id="D" data-label="Linux Node Agent" data-shape="rectangle">
+  <rect x="24" y="499.6" width="145.7" height="36.9" rx="8" ry="8" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.8" />
+  <text x="96.8" y="518.1" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.5">Linux Node Agent</text>
+</g>
+<g class="node" data-id="E" data-label="Isolated Module" data-shape="rectangle">
+  <rect x="210.4" y="362.4" width="133.8" height="36.9" rx="8" ry="8" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.8" />
+  <text x="277.3" y="380.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.5">Isolated Module</text>
+</g>
+<g class="node" data-id="F" data-label="Audit Store" data-shape="rectangle">
+  <rect x="388.2" y="330.4" width="106.4" height="36.9" rx="8" ry="8" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.8" />
+  <text x="441.4" y="348.9" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.5">Audit Store</text>
+</g>
+</svg>
+<!-- source: security.mmd sha256:40e91d4cbf1a1df2d37167f47340a5fbacbca856b63c77babbe498aaeb398211 renderer: beautiful-mermaid@1.1.3 variant: dark -->

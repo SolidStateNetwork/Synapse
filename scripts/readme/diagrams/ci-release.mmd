@@ -1,0 +1,7 @@
+flowchart TB
+  accTitle: Synapse CI and Release Workflow
+  accDescr: Pull requests pass required verification checks before merge commits and owner release tags trigger attested builds
+  PR["Branch Pull Request"] -->|Run Gates| Checks["Two Required Checks"]
+  Checks -->|Green CI| Merge["Main Merge Commit"]
+  Merge -.->|Manual Tag| Tag["Owner Release Tag"]
+  Tag -.->|Publish| Rel["Attested Release Build"]

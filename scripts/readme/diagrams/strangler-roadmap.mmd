@@ -1,0 +1,8 @@
+flowchart TB
+  accTitle: Synapse Strangler Migration Progress
+  accDescr: Slices P2a through P2c are complete and phases P3 through P7 are planned on the roadmap
+  P2a["P2a Core Store"] -->|Done| P2b["P2b Module Supervisor"]
+  P2b -->|Done| P2c["P2c Front Door"]
+  P2c -.->|Next| P34["P3 P4 Observability"]
+  P34 -.->|Planned| P56["P5 P6 AI Backup"]
+  P56 -.->|Planned| P7["P7 Retire Legacy Web"]
