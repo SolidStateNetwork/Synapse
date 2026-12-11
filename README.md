@@ -87,18 +87,35 @@ The installer requires `https://` (plain `http://` is restricted to `127.0.0.1`/
 bash containers/manage.sh restart
 bash containers/manage.sh status
 
-# Build and run the parallel P2b Go Core on loopback (127.0.0.1:8090)
+# Build and run the parallel Go Core on loopback (127.0.0.1:8090)
 CGO_ENABLED=0 go build -o bin/synapse ./cmd/synapse
 ./bin/synapse --listen 127.0.0.1:8090
 ```
+
+### 4. Build Zero-Dependency `.deb` / `.rpm` Packages & Run `synapse install`
+
+Packages (`linux/amd64` and `linux/arm64`, zero runtime `Depends`) are currently produced from source via `scripts/packaging/build-packages.sh` (using pinned `nfpm`, see [`docs/DEPENDENCIES.md`](./docs/DEPENDENCIES.md)) and verified on every pull request in the `Fresh-VM` CI job; publishing `.deb`/`.rpm` assets to GitHub Releases is scheduled separately:
+
+```bash
+# Build static .deb and .rpm packages into dist/packages/
+bash scripts/packaging/build-packages.sh
+
+# Preview or install and start the hardened systemd service on a disposable Debian/Ubuntu VM
+./bin/synapse install --dry-run
+sudo dpkg -i dist/packages/synapse_*_amd64.deb
+sudo synapse install
+```
+
+`synapse install` creates the unprivileged `synapse` system user, `/var/lib/synapse` (`0700`), `/etc/synapse/synapse.env` (`0600`, non-secret configuration), and the hardened `synapse.service` unit, waits for `/healthz` readiness, and prints the file path `/var/lib/synapse/.synapse-setup.token` without exposing the token value.
 
 ---
 
 ## Project Structure
 
 - `apps/` — Production `v2.5.1` services: `apps/core-web` (Next.js 15 Control Center, Orchestrator, `/api/mcp`) and `apps/core-gateway` (mTLS 1.3 hub, PKI, enrollment `:8081`, internal control `127.0.0.1:8082`).
-- `cmd/` — Single-binary Go Core entrypoint (`cmd/synapse`, loopback `127.0.0.1:8090` and `synapse module <name>` subcommands).
-- `internal/` — Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `frontdoor`, `projects`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, and shared `gateway/{hub,pki,proxy}`).
+- `cmd/` — Single-binary Go Core entrypoint (`cmd/synapse`, loopback `127.0.0.1:8090`, `synapse install`, and `synapse module <name>` subcommands).
+- `internal/` — Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `frontdoor`, `projects`, `install`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, and shared `gateway/{hub,pki,proxy}`).
+- `packaging/` — Zero-dependency `.deb`/`.rpm` `nfpm` manifest (`nfpm.yaml`), hardened `synapse.service` unit, and package lifecycle hooks (`ADR-025`).
 - `modules/` — Isolated `module.v1` modules (`modules/echo` reference implementation plus planned `P3`–`P7` module stubs).
 - `ui/` — Vite 6 + React 19 + TypeScript minimal SPA compiled deterministically into `internal/ui/static/` for Go `embed.FS` (`ADR-023`).
 - `agents/` — Static Linux node agent (`agents/axon`) with outbound mTLS 1.3 + Yamux client, PTY runner, symlink workspace jail, and Self-Lockout Guard.
@@ -106,7 +123,7 @@ CGO_ENABLED=0 go build -o bin/synapse ./cmd/synapse
 - `proto/` — Shared Go wire-framing package (`tunnelv1`, 32 MB max frame) for `core-gateway` and `axon`.
 - `containers/` — Local 2-container lab (`synapse-core` and `synapse-muscle`) managed via `containers/manage.sh`.
 - `cartridges/` — Runtime AI policy Rule Cartridges (`cartridges/*.md`) loaded by the Synapse Orchestrator.
-- `scripts/` — Hardened deployment/enrollment scripts (`deploy-core.sh`, `install-axon.sh`), browser runner (`scripts/dev/`), SVG generator (`scripts/readme/`), and repo metadata sync (`scripts/repo/`).
+- `scripts/` — Hardened deployment/enrollment scripts (`deploy-core.sh`, `install-axon.sh`), `.deb`/`.rpm` builder (`scripts/packaging/`), browser runner (`scripts/dev/`), SVG generator (`scripts/readme/`), and repo metadata sync (`scripts/repo/`).
 - `playbooks/` — Engineering Standard Operating Procedures and verification scripts (`verify-lexicon-completeness.py`, `verify-go-coverage.sh`, `verify-oci-attestations.py`).
 - `architecture/` — Active `v2.5.1` runtime architecture specifications (`00` through `04`).
 - `memory/` — Subsystem inventory (`PROJECT_STATE.md`), milestone tracker (`MILESTONES.md`), and chronological engineering log (`BLACKBOX.md`).
@@ -125,14 +142,14 @@ Run verification gates sequentially (never in parallel). Workstation and mobile 
 gofmt -l cmd internal modules proto apps/core-gateway agents/axon
 go vet ./... && go vet -C proto ./... && go vet -C apps/core-gateway ./... && go vet -C agents/axon ./...
 cd apps/core-web && npm run format:check && npm run lint && cd ../..
-shellcheck -S warning scripts/*.sh scripts/dev/*.sh
+shellcheck -S warning scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh
 
 # 2. Clean-room, generated agent files & pinned skills lock
 python3 playbooks/scripts/verify-lexicon-completeness.py
 python3 .agents/scripts/render-agent-files.py --check
 python3 .agents/scripts/verify-skills-lock.py
 
-# 3. Go coverage (>= 90.0% per package across 25 packages, with -race on Linux/CI)
+# 3. Go coverage (>= 90.0% per package across 26 packages, with -race on Linux/CI)
 bash playbooks/scripts/verify-go-coverage.sh
 
 # 4. Embedded UI drift check, TypeScript typecheck, unit/ratchet/README tests & production build
@@ -154,7 +171,7 @@ All changes flow through a single `<type>/<slug>` branch and pull request agains
   <img src="./docs/readme/ci-release-flow-light.svg" alt="Synapse CI and release pipeline from feature branch and pull request through two required checks, merge commit, main verification, project-owner release tag, and attested multi-arch binary and GHCR publishing" width="100%" />
 </picture>
 
-1. **Pull Request Verification (`ci.yml` & `release.yml`):** `ci.yml` enforces clean-room hygiene, file-size ceilings (`< 500` lines Go, `< 600` lines TS/TSX), `>= 90.0%` Go statement coverage across 25 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/architecture/README tests, production builds, and a follow-up Playwright + WCAG 2.1 AA `axe` `E2E` job. In parallel, `release.yml` runs in dry-run mode (`PUBLISH=false`), cross-compiling release binaries and verifying Docker Buildx OCI provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
+1. **Pull Request Verification (`ci.yml` & `release.yml`):** `ci.yml` enforces clean-room hygiene, file-size ceilings (`< 500` lines Go, `< 600` lines TS/TSX), `>= 90.0%` Go statement coverage across 26 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/architecture/README tests, production builds, a follow-up Playwright + WCAG 2.1 AA `axe` `E2E` job, and a `Fresh-VM` job verifying `< 300 s` `.deb` + `systemd` bootstrap and Fedora container `.rpm` installation. In parallel, `release.yml` runs in dry-run mode (`PUBLISH=false`), cross-compiling release binaries and verifying Docker Buildx OCI provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
 2. **Tagged Releases (`vX.Y.Z`, Project Owner Only):** After version parity is verified across all manifests (see [`.agents/skills/synapse-release/SKILL.md`](./.agents/skills/synapse-release/SKILL.md) and [`playbooks/02-container-lab-and-release-sop.md`](./playbooks/02-container-lab-and-release-sop.md)), pushing a `vX.Y.Z` tag triggers `release.yml` (`PUBLISH=true`) to publish multi-architecture `axon` and `core-gateway` binaries, installer scripts, `SHA256SUMS.txt`, attested GHCR container images, and categorized release notes ([`.github/release.yml`](./.github/release.yml)).
 
 ---
@@ -164,7 +181,7 @@ All changes flow through a single `<type>/<slug>` branch and pull request agains
 - **Documentation Index:** [`docs/README.md`](./docs/README.md)
 - **Target Single-Binary Architecture:** [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
 - **Phased Rebuild Roadmap (`P0`–`P10`):** [`docs/ROADMAP.md`](./docs/ROADMAP.md)
-- **Architecture Decision Records (`ADR-007`–`ADR-024`):** [`docs/DECISIONS.md`](./docs/DECISIONS.md) and [`docs/adr/`](./docs/adr/)
+- **Architecture Decision Records (`ADR-007`–`ADR-025`):** [`docs/DECISIONS.md`](./docs/DECISIONS.md) and [`docs/adr/`](./docs/adr/)
 - **Supervised Module Contract (`module.v1`):** [`docs/contracts/module.v1.md`](./docs/contracts/module.v1.md)
 - **Security Policy & Vulnerability Reporting:** [`SECURITY.md`](./SECURITY.md)
 - **Developer & Playwright Verification Environments:** [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md)

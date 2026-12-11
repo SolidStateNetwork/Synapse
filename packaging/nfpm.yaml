@@ -1,0 +1,39 @@
+name: "synapse"
+arch: "${ARCH}"
+platform: "linux"
+version: "${VERSION}"
+version_schema: "none"
+section: "admin"
+priority: "optional"
+maintainer: "SolidStateNetwork <https://github.com/SolidStateNetwork/Synapse>"
+description: |
+  Self-hosted Linux infrastructure control plane with outbound mTLS 1.3 node agents,
+  a 42-tool Model Context Protocol server, and a supervised Go core.
+vendor: "SolidStateNetwork"
+homepage: "https://github.com/SolidStateNetwork/Synapse"
+license: "Source-Available-Non-Commercial"
+depends: []
+
+contents:
+  - src: "./dist/packages/.stage/synapse"
+    dst: "/usr/bin/synapse"
+    file_info:
+      mode: 0755
+      owner: "root"
+      group: "root"
+  - src: "./packaging/synapse.service"
+    dst: "/usr/lib/systemd/system/synapse.service"
+    file_info:
+      mode: 0644
+      owner: "root"
+      group: "root"
+  - src: "./LICENSE"
+    dst: "/usr/share/doc/synapse/LICENSE"
+    file_info:
+      mode: 0644
+      owner: "root"
+      group: "root"
+
+scripts:
+  postinstall: "./packaging/scripts/postinstall.sh"
+  preremove: "./packaging/scripts/preremove.sh"
