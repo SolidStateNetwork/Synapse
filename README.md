@@ -98,7 +98,7 @@ CGO_ENABLED=0 go build -o bin/synapse ./cmd/synapse
 
 - `apps/` — Production `v2.5.1` services: `apps/core-web` (Next.js 15 Control Center, Orchestrator, `/api/mcp`) and `apps/core-gateway` (mTLS 1.3 hub, PKI, enrollment `:8081`, internal control `127.0.0.1:8082`).
 - `cmd/` — Single-binary Go Core entrypoint (`cmd/synapse`, loopback `127.0.0.1:8090` and `synapse module <name>` subcommands).
-- `internal/` — Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, and shared `gateway/{hub,pki,proxy}`).
+- `internal/` — Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `frontdoor`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, and shared `gateway/{hub,pki,proxy}`).
 - `modules/` — Isolated `module.v1` modules (`modules/echo` reference implementation plus planned `P3`–`P7` module stubs).
 - `ui/` — Vite 6 + React 19 + TypeScript minimal SPA compiled deterministically into `internal/ui/static/` for Go `embed.FS` (`ADR-023`).
 - `agents/` — Static Linux node agent (`agents/axon`) with outbound mTLS 1.3 + Yamux client, PTY runner, symlink workspace jail, and Self-Lockout Guard.
@@ -132,7 +132,7 @@ python3 playbooks/scripts/verify-lexicon-completeness.py
 python3 .agents/scripts/render-agent-files.py --check
 python3 .agents/scripts/verify-skills-lock.py
 
-# 3. Go coverage (>= 90.0% per package across 23 packages, with -race on Linux/CI)
+# 3. Go coverage (>= 90.0% per package across 24 packages, with -race on Linux/CI)
 bash playbooks/scripts/verify-go-coverage.sh
 
 # 4. Embedded UI drift check, TypeScript typecheck, unit/ratchet/README tests & production build
@@ -154,7 +154,7 @@ All changes flow through a single `<type>/<slug>` branch and pull request agains
   <img src="./docs/readme/ci-release-flow-light.svg" alt="Synapse CI and release pipeline from feature branch and pull request through two required checks, merge commit, main verification, project-owner release tag, and attested multi-arch binary and GHCR publishing" width="100%" />
 </picture>
 
-1. **Pull Request Verification (`ci.yml` & `release.yml`):** `ci.yml` enforces clean-room hygiene, file-size ceilings (`< 500` lines Go, `< 600` lines TS/TSX), `>= 90.0%` Go statement coverage across 23 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/architecture/README tests, production builds, and a follow-up Playwright + WCAG 2.1 AA `axe` `E2E` job. In parallel, `release.yml` runs in dry-run mode (`PUBLISH=false`), cross-compiling release binaries and verifying Docker Buildx OCI provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
+1. **Pull Request Verification (`ci.yml` & `release.yml`):** `ci.yml` enforces clean-room hygiene, file-size ceilings (`< 500` lines Go, `< 600` lines TS/TSX), `>= 90.0%` Go statement coverage across 24 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/architecture/README tests, production builds, and a follow-up Playwright + WCAG 2.1 AA `axe` `E2E` job. In parallel, `release.yml` runs in dry-run mode (`PUBLISH=false`), cross-compiling release binaries and verifying Docker Buildx OCI provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
 2. **Tagged Releases (`vX.Y.Z`, Project Owner Only):** After version parity is verified across all manifests (see [`.agents/skills/synapse-release/SKILL.md`](./.agents/skills/synapse-release/SKILL.md) and [`playbooks/02-container-lab-and-release-sop.md`](./playbooks/02-container-lab-and-release-sop.md)), pushing a `vX.Y.Z` tag triggers `release.yml` (`PUBLISH=true`) to publish multi-architecture `axon` and `core-gateway` binaries, installer scripts, `SHA256SUMS.txt`, attested GHCR container images, and categorized release notes ([`.github/release.yml`](./.github/release.yml)).
 
 ---
@@ -164,7 +164,7 @@ All changes flow through a single `<type>/<slug>` branch and pull request agains
 - **Documentation Index:** [`docs/README.md`](./docs/README.md)
 - **Target Single-Binary Architecture:** [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
 - **Phased Rebuild Roadmap (`P0`–`P10`):** [`docs/ROADMAP.md`](./docs/ROADMAP.md)
-- **Architecture Decision Records (`ADR-007`–`ADR-023`):** [`docs/DECISIONS.md`](./docs/DECISIONS.md) and [`docs/adr/`](./docs/adr/)
+- **Architecture Decision Records (`ADR-007`–`ADR-024`):** [`docs/DECISIONS.md`](./docs/DECISIONS.md) and [`docs/adr/`](./docs/adr/)
 - **Supervised Module Contract (`module.v1`):** [`docs/contracts/module.v1.md`](./docs/contracts/module.v1.md)
 - **Security Policy & Vulnerability Reporting:** [`SECURITY.md`](./SECURITY.md)
 - **Developer & Playwright Verification Environments:** [`docs/ENVIRONMENTS.md`](./docs/ENVIRONMENTS.md)

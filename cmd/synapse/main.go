@@ -21,6 +21,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
+	"github.com/SolidStateNetwork/Synapse/internal/frontdoor"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/jobs"
 	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
@@ -77,6 +78,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	enabledModulesFlag := fs.String("modules", defaultMods, "Comma-separated enabled module.v1 names (or 'none')")
 	verifyAuditOnly := fs.Bool("verify-audit", false, "Verify SQLite SHA-256 audit log integrity and exit")
 	showVersion := fs.Bool("version", false, "Print version information and exit")
+	fdFlags := registerFrontDoorFlags(fs)
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -84,6 +86,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if *showVersion {
 		_, _ = fmt.Fprintf(stdout, "synapse %s (%s)\n", version, commit)
 		return nil
+	}
+	if !*verifyAuditOnly {
+		if err := frontdoor.ValidateListenSecurity(*listenAddr, fdFlags.tlsMode, fdFlags.insecureHTTP); err != nil {
+			return err
+		}
 	}
 
 	dataDir, err := resolveOrCreateDataDir(*dataDirFlag)
@@ -173,20 +180,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	ln, err := net.Listen("tcp", *listenAddr)
+	rootHandler, rtTLS, cleanupFD, err := prepareFrontDoorAndTLS(ctx, *listenAddr, dataDir, fdFlags, srvAPI.Handler(), authSvc, stderr)
+	if err != nil {
+		return err
+	}
+	defer cleanupFD()
+
+	rawLn, err := net.Listen("tcp", *listenAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", *listenAddr, err)
 	}
+	ln, scheme := wrapListenerForTLS(rawLn, rtTLS)
 	httpSrv := &http.Server{
-		Addr:              ln.Addr().String(),
-		Handler:           srvAPI.Handler(),
+		Addr:              rawLn.Addr().String(),
+		Handler:           rootHandler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
 
-	_, _ = fmt.Fprintf(stderr, "[synapse] Go Core foundation listening on http://%s (data_dir=%s)\n", ln.Addr().String(), dataDir)
+	_, _ = fmt.Fprintf(stderr, "[synapse] Go Core foundation listening on %s://%s (data_dir=%s)\n", scheme, rawLn.Addr().String(), dataDir)
 
 	errCh := make(chan error, 1)
 	go func() {

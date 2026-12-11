@@ -5,6 +5,7 @@ import {
   isInitialSetupRequired,
   verifySessionToken,
 } from "@/lib/auth";
+import { FRONT_DOOR_ENV_VAR, verifyFrontDoorRequest } from "@/lib/frontDoorTrust";
 
 export const runtime = "nodejs";
 
@@ -56,7 +57,17 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
 
-  const sess = verifySessionToken(extractRequestSessionToken(req));
+  const frontDoorEnabled = process.env[FRONT_DOOR_ENV_VAR] === "1";
+  const sess = frontDoorEnabled
+    ? verifyFrontDoorRequest(req)
+    : verifySessionToken(extractRequestSessionToken(req));
+
+  if (frontDoorEnabled && !sess.valid) {
+    return NextResponse.json(
+      { ok: false, error: "Unauthorized: valid Front-Door signature required." },
+      { status: 401 }
+    );
+  }
 
   // 3. R19: /api/debug is accessible ONLY with an active admin session AND SYNAPSE_DEBUG=1; otherwise 404
   if (pathname === "/api/debug" || pathname.startsWith("/api/debug/")) {
