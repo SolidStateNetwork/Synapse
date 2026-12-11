@@ -99,7 +99,7 @@ npm run e2e
 ```
 
 - **Test Data Isolation & Teardown:** Each Playwright run provisions a unique temporary `SYNAPSE_DATA_DIR` under the OS temp directory (`synapse-e2e-data-<uuid>`), resets state deterministically between specs, and deletes the entire temporary directory in `global-teardown.ts`.
-- **Screenshots:** E2E verification captures stay exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed); committed dark-theme product screenshots for `README.md` are generated via `cd apps/core-web && npm run readme:shots` into `docs/readme/shots/`.
+- **Screenshots:** E2E verification captures stay exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed); committed dark-theme UI verification screenshots for `docs/DEVELOPMENT.md` are generated via `cd apps/core-web && npm run readme:shots` into `docs/readme/shots/`.
 
 ---
 

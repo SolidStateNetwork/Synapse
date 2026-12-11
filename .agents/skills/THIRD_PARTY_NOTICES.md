@@ -12,7 +12,7 @@ This file records copyright, license, source commit, and attribution notices for
   - `.agents/skills/react-best-practices` (`skills/react-best-practices` — frontmatter declares `license: MIT`)
   - `.agents/skills/composition-patterns` (`skills/composition-patterns` — frontmatter declares `license: MIT`)
   - `.agents/skills/web-design-guidelines` (`skills/web-design-guidelines` — upstream repository declares MIT license)
-- **Attribution & License Note:** Copyright (c) Vercel, Inc. Distributed under the MIT License (see MIT License text in Section 11 below).
+- **Attribution & License Note:** Copyright (c) Vercel, Inc. Distributed under the MIT License (see MIT License text in Section 12 below).
 
 ---
 
@@ -59,7 +59,7 @@ This file records copyright, license, source commit, and attribution notices for
   - `.agents/skills/finishing-a-development-branch` (`skills/finishing-a-development-branch`)
   - `.agents/skills/systematic-debugging` (`skills/systematic-debugging`)
   - `.agents/skills/verification-before-completion` (`skills/verification-before-completion`)
-- **Attribution & License Note:** Copyright (c) 2025 Jesse Vincent. Distributed under the MIT License (see MIT License text in Section 11 below).
+- **Attribution & License Note:** Copyright (c) 2025 Jesse Vincent. Distributed under the MIT License (see MIT License text in Section 12 below).
 
 ---
 
@@ -71,7 +71,7 @@ This file records copyright, license, source commit, and attribution notices for
   - `.agents/skills/golang-testing` (`skills/golang-testing` — frontmatter declares `license: MIT`)
   - `.agents/skills/golang-concurrency` (`skills/golang-concurrency` — frontmatter declares `license: MIT`)
   - `.agents/skills/golang-code-style` (`skills/golang-code-style` — frontmatter declares `license: MIT`)
-- **Attribution & License Note:** Copyright (c) 2026 Samuel Berthe. Distributed under the MIT License (see MIT License text in Section 11 below).
+- **Attribution & License Note:** Copyright (c) 2026 Samuel Berthe. Distributed under the MIT License (see MIT License text in Section 12 below).
 
 ---
 
@@ -81,7 +81,7 @@ This file records copyright, license, source commit, and attribution notices for
 - **Pinned Commit:** `fd7ed59cc7f06e827716d93460fd830fab64a4ac`
 - **Copied Skills (unmodified):**
   - `.agents/skills/github-actions-hardening` (`skills/github-actions-hardening`)
-- **Attribution & License Note:** Copyright GitHub, Inc. Distributed under the MIT License (see MIT License text in Section 11 below).
+- **Attribution & License Note:** Copyright GitHub, Inc. Distributed under the MIT License (see MIT License text in Section 12 below).
 
 ---
 
@@ -101,7 +101,7 @@ This file records copyright, license, source commit, and attribution notices for
 - **Pinned Commit:** `57d90c8b288b6d87787e6451f24af6e095ef4488`
 - **Copied Skills (unmodified):**
   - `.agents/skills/accessibility-engineering` (`skills/accessibility-engineering`)
-- **Attribution & License Note:** Copyright (c) 2025 Addy Osmani. Distributed under the MIT License (see MIT License text in Section 11 below).
+- **Attribution & License Note:** Copyright (c) 2025 Addy Osmani. Distributed under the MIT License (see MIT License text in Section 12 below).
 
 ---
 
@@ -111,7 +111,7 @@ This file records copyright, license, source commit, and attribution notices for
 - **Pinned Commit:** `a32f24407364c74c812b43c15926d638bee1e072`
 - **Copied Skills (unmodified, retaining upstream `LICENSE`):**
   - `.agents/skills/humanizer` (`.`, [`LICENSE`](./humanizer/LICENSE) — frontmatter and `package.json` declare `license: MIT`)
-- **Attribution & License Note:** Copyright (c) 2025 Siqi Chen. Distributed under the MIT License (see bundled [`LICENSE`](./humanizer/LICENSE) and Section 11 below).
+- **Attribution & License Note:** Copyright (c) 2025 Siqi Chen. Distributed under the MIT License (see bundled [`LICENSE`](./humanizer/LICENSE) and Section 12 below).
 
 ---
 
@@ -121,11 +121,21 @@ This file records copyright, license, source commit, and attribution notices for
 - **Pinned Commit:** `e234ab73c2992f03c36db04fd55ebb90abca9c45`
 - **Copied Skills (unmodified, retaining upstream `LICENSE`):**
   - `.agents/skills/pretty-mermaid` (`.`, [`LICENSE`](./pretty-mermaid/LICENSE))
-- **Attribution & License Note:** Copyright (c) 2026 Beautiful-Mermaid Contributors. Distributed under the MIT License (see bundled [`LICENSE`](./pretty-mermaid/LICENSE) and Section 11 below).
+- **Attribution & License Note:** Copyright (c) 2026 Beautiful-Mermaid Contributors. Distributed under the MIT License (see bundled [`LICENSE`](./pretty-mermaid/LICENSE) and Section 12 below).
 
 ---
 
-## 11. Standard MIT License Text (Sections 1, 4, 5, 6, 8, 9 & 10)
+## 11. `coreyhaines31/marketingskills` (`MIT`)
+
+- **Upstream Repository:** `https://github.com/coreyhaines31/marketingskills`
+- **Pinned Commit:** `64d38bd2457a813a7c8db1f2f7d0a0cd87bdecb1`
+- **Copied Skills (unmodified, retaining upstream `LICENSE`):**
+  - `.agents/skills/copywriting` (`skills/copywriting`, [`LICENSE`](./copywriting/LICENSE))
+- **Attribution & License Note:** Copyright (c) 2025 Corey Haines. Distributed under the MIT License (see bundled [`LICENSE`](./copywriting/LICENSE) and Section 12 below).
+
+---
+
+## 12. Standard MIT License Text (Sections 1, 4, 5, 6, 8, 9, 10 & 11)
 
 ```text
 MIT License
@@ -137,6 +147,7 @@ Copyright GitHub, Inc.
 Copyright (c) 2025 Addy Osmani
 Copyright (c) 2025 Siqi Chen
 Copyright (c) 2026 Beautiful-Mermaid Contributors
+Copyright (c) 2025 Corey Haines
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

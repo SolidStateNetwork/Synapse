@@ -1,0 +1,9 @@
+flowchart LR
+  accTitle: Synapse Operator Workflow
+  accDescr: Deploy the Core and enroll Linux nodes into an outbound mTLS mesh controlled by Web Copilot and 42 MCP tools with checkpointed audits
+  Core["Deploy Core"] -->|Token| Tunnel["Outbound mTLS"]
+  Node["Enroll Linux Node"] -->|Dial| Tunnel
+  Tunnel --> UI["Web Copilot"]
+  Tunnel --> MCP["42 MCP Tools"]
+  UI --> Audit["Checkpointed Audit"]
+  MCP --> Audit

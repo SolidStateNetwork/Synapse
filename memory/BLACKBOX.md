@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-047] 2026-12-11 23:40 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] Product-Showcase README, `--syn-*` Hero-Banner & Operator-Workflow Light/Dark SVGs & Pinned `copywriting` Skill
+- **Actor:** Antigravity (Gemini)
+- **Type:** `ARCHITECTURE` | `UI` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON` | `CORE-WEB`
+- **Goal / Context:** Transform `README.md` into a benefit-first product showcase for first-time visitors (`0` raster images, expandable `<details>` technical depth, and exclusively `--syn-*` Light/Dark SVGs `<= 900 px`), vendor and lock the MIT-licensed `copywriting` skill, and synchronize governance rules, docs, and offline tests.
+- **Completed Steps:**
+  1. Audited and vendored `coreyhaines31/marketingskills@64d38bd2457a813a7c8db1f2f7d0a0cd87bdecb1` (`skills/copywriting` + `LICENSE`, `MIT`, `0` runtime dependencies or clean-room leaks) into `.agents/skills/copywriting/`, pinned it in `skills-lock.json` (`36` locked skills) and `.agents/skills/{THIRD_PARTY_NOTICES,README}.md`, updated `.agents/rules/{60,70}*.md` and `.agents/rules/reference/governance-details.md` (`AGENTS.md` regenerated at `41` lines `<= 70`), and upgraded `.agents/skills/synapse-readme/SKILL.md` to the zero-raster Product-Showcase Standard (`copywriting` -> `humanizer` -> `pretty-mermaid` / `readme:svgs`).
+  2. Extended `scripts/readme/{build-svgs,svg-diagrams,svg-primitives}.mjs` (`0` hex literals) to generate `docs/readme/hero-banner-{light,dark}.svg` (`viewBox="0 0 900 220"`, `rx="8"`, WCAG 2.1 AA `>= 6.18:1`–`19.19:1` contrast, `<title>`/`<desc>`, SHA-256 stamp) alongside `social-preview.svg` (`1280x640`), added `scripts/readme/diagrams/operator-workflow.mmd` (`flowchart LR`, `6` nodes, `2`–`3` words/node) rendered via `npm run readme:diagrams` (`beautiful-mermaid@1.1.3` -> `viewBox="0 0 830.2 182.5"` `<= 900`), added `readme:diagrams:check`, and visually verified all 6 Light/Dark PNG previews in Chromium.
+  3. Rewrote `README.md` (`149` lines `<= 220`, `0` raster images, `0` raw Mermaid fences, `0` em-dashes/emojis/prose exclamation marks, `<= 30`-word sentences, `6` `<details>` blocks, and 3 `<picture>` SVG pairs: `hero-banner`, `operator-workflow`, `architecture`), moved the `docs/readme/shots/dashboard-{1440,390}-dark.png` UI reference `<picture>` to `docs/DEVELOPMENT.md`, and updated `apps/core-web/tests/{readme.test.ts,readme-visuals.helpers.ts}` (`593` and `558` lines `< 600`) and `playbooks/scripts/verify-lexicon-completeness.py` (`290` lines `< 300`).
+- **Verification:** `readme.test.ts` (`10/10` + `3/3` Red/Green counter-proofs), `architecture.test.ts` (`5/5`), `core-web` `npm test` (`97/97`), `npx tsc --noEmit`, `npm run lint`, `npm run format:check`, `readme:svgs`, `readme:diagrams` & `readme:diagrams:check` (`10` SVGs verified), `verify-lexicon-completeness.py` (`162` artifacts), `render-agent-files.py --check` (`AGENTS.md` `41` lines), `verify-skills-lock.py` (`36` skills), and `repo:check` green.
+
 ### [BB-046] 2026-12-11 16:05 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] README Visuals Polish: English Dark-Theme Screenshots & `pretty-mermaid` `--syn-*` Light/Dark Diagram SVGs
 - **Actor:** Antigravity (Gemini)
 - **Type:** `UI` | `ARCHITECTURE` | `TEST`
