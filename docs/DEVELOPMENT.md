@@ -1,0 +1,67 @@
+# Synapse Development, Project Structure, and CI Guide
+
+Back to [README](../README.md) · Documentation index: [docs/README.md](./README.md)
+
+This document lists the repository layout, the sequential local verification gates, the GitHub Actions CI checks, and the owner-gated release process. Workstation and Termux `proot-distro` browser setups are documented in [ENVIRONMENTS.md](./ENVIRONMENTS.md).
+
+## Project Structure
+
+- `apps/`: Production `v2.5.1` services `apps/core-web` (Next.js 15 Control Center, Orchestrator, `/api/mcp`) and `apps/core-gateway` (mTLS 1.3 hub `:8443`, PKI, enrollment `:8081`, control `127.0.0.1:8082`).
+- `cmd/`: Single-binary Go Core entrypoint (`cmd/synapse`, loopback `127.0.0.1:8090`, `synapse install`, and `synapse module <name>` subcommands).
+- `internal/`: Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `frontdoor`, `projects`, `install`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, and `gateway/{hub,pki,proxy}`).
+- `packaging/`: Zero-dependency `.deb` and `.rpm` `nfpm` manifest (`nfpm.yaml`), hardened `synapse.service` unit, and package lifecycle scripts (`ADR-025`).
+- `modules/`: Isolated `module.v1` modules (`modules/echo` reference implementation plus planned `P3` through `P7` module directories).
+- `ui/`: Bilingual (`de` and `en`) Vite 6 + React 19 + TypeScript SPA compiled deterministically into `internal/ui/static/` for Go `embed.FS` (`ADR-023`).
+- `agents/`: Static Linux node agent (`agents/axon`) with outbound mTLS 1.3 + Yamux client, PTY runner, symlink workspace jail, and Self-Lockout Guard.
+- `packages/`: Dependency-free standalone Node.js Stdio and HTTP MCP server package (`packages/mcp-server`).
+- `proto/`: Shared Go wire-framing package (`tunnelv1`, 32 MB max frame) for `core-gateway` and `axon`.
+- `containers/`: Local two-container lab (`synapse-core` and `synapse-muscle`) managed via `containers/manage.sh`.
+- `cartridges/`: Runtime AI policy Rule Cartridges (`cartridges/*.md`) loaded by the Synapse Orchestrator.
+- `scripts/`: Deployment and enrollment scripts (`deploy-core.sh`, `install-axon.sh`), `.deb`/`.rpm` builder (`scripts/packaging/`), Termux runner (`scripts/dev/`), README generators (`scripts/readme/`), and repo check (`scripts/repo/`).
+- `playbooks/`: Engineering Standard Operating Procedures and verification scripts (`verify-lexicon-completeness.py`, `verify-go-coverage.sh`, `verify-oci-attestations.py`).
+- `architecture/`: Active `v2.5.1` runtime architecture specifications (`00` through `04`).
+- `memory/`: Subsystem inventory (`PROJECT_STATE.md`), milestone tracker (`MILESTONES.md`), and chronological engineering log (`BLACKBOX.md`).
+- `docs/`: Single-binary rebuild specifications, ADRs (`docs/adr/`), `module.v1` contract, environments, report template, and `docs/readme/` (`social-preview.svg` plus `shots/*.png`).
+- `.agents/`: Single-source governance rules (`.agents/rules/`), generator and lock scripts (`.agents/scripts/`), and SHA-256-pinned agent skills (`.agents/skills/`).
+- `.github/`: GitHub Actions workflows, repository metadata source (`repo-settings.json`), release-note categories (`release.yml`), `CODEOWNERS`, and issue/PR templates.
+
+## Sequential Local Quality Gates
+
+Run verification commands sequentially rather than in parallel. File ceilings keep Go `< 500` lines, TS/TSX `< 600` lines (`0` `any`), Python `< 300` lines, docs `< 400` lines, and `AGENTS.md` `<= 70` lines.
+
+```bash
+# 1. Formatting, linting & shell hygiene (run formatters only on touched files when modifying existing trees)
+gofmt -l cmd internal modules proto apps/core-gateway agents/axon
+go vet ./... && go vet -C proto ./... && go vet -C apps/core-gateway ./... && go vet -C agents/axon ./...
+cd apps/core-web && npm run lint && cd ../..
+shellcheck -S warning scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh
+
+# 2. Clean-room lexicon, generated agent files & SHA-256 skills lock
+python3 playbooks/scripts/verify-lexicon-completeness.py
+python3 .agents/scripts/render-agent-files.py --check
+python3 .agents/scripts/verify-skills-lock.py
+
+# 3. Go statement coverage (>= 90.0% across all 26 packages, with -race on Linux/CI)
+bash playbooks/scripts/verify-go-coverage.sh
+
+# 4. Embedded Go-Core UI drift check, TypeScript typecheck, unit/ratchet/README tests & production build
+cd ui && npm ci && npm test && npm run build && git diff --exit-code ../internal/ui/static && cd ..
+cd apps/core-web && npm audit --audit-level=high && npx tsc --noEmit && npm test && npm run build && cd ../..
+
+# 5. Deterministic social-preview SVG check, product screenshots, Playwright E2E/axe & GitHub metadata check
+cd apps/core-web && npm run readme:svgs && git diff --exit-code ../../docs/readme/social-preview.svg
+cd apps/core-web && npm run readme:shots
+cd apps/core-web && npm run e2e:smoke && npm run e2e && npm run repo:check
+```
+
+## CI Workflows and Release Process
+
+Every change ships on a single `<type>/<slug>` branch via pull request against `main` without `--no-verify` or parallel open PRs. Pull requests merge exclusively with a merge commit (`gh pr merge --merge --delete-branch`) once all checks pass:
+
+1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 26 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
+2. `Build & Publish Multi-Arch Binaries + GHCR Docker Images` (`release.yml` required check): Cross-compiles release binaries in dry-run mode (`PUBLISH=false`) on pull requests. It exports multi-arch OCI container archives and verifies Buildx provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
+3. Follow-up `ci.yml` jobs (must also pass before merge):
+   - `E2E`: Runs the Playwright E2E and WCAG 2.1 AA `axe` suite against a production standalone `core-web` server.
+   - `Fresh-VM`: Builds `.deb` and `.rpm` packages, bootstraps `synapse.service` via `dpkg -i` and `sudo synapse install` in `< 300 s`, checks `ldd`, and tests Fedora `.rpm` install.
+   - `R11-Load`: Runs `SYNAPSE_R11_LOAD=1` (`100,240` mixed SQLite WAL writes across 50 nodes and 4 subprocesses in `<= 60 s`), requiring zero `SQLITE_BUSY` or lost writes.
+4. Tagged releases (`vX.Y.Z`, project owner only): After checking version parity ([synapse-release](../.agents/skills/synapse-release/SKILL.md) and [release SOP](../playbooks/02-container-lab-and-release-sop.md)), the project owner pushes an explicit `vX.Y.Z` tag. That tag runs `release.yml` (`PUBLISH=true`) to publish multi-arch binaries, installers, `SHA256SUMS.txt`, attested GHCR images, and categorized release notes ([.github/release.yml](../.github/release.yml)).

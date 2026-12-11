@@ -7,3 +7,4 @@ GEMINI.md text eol=lf
 .githooks/* text eol=lf
 .agents/** text eol=lf
 skills-lock.json text eol=lf
+*.png binary

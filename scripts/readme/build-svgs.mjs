@@ -1,16 +1,10 @@
 #!/usr/bin/env node
-// Deterministic README SVG generator reading --syn-* tokens from apps/core-web/src/ui/theme.css.
+// Deterministic README social-preview SVG generator reading --syn-* tokens from apps/core-web/src/ui/theme.css.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPalette, loadThemeTokens } from "./svg-primitives.mjs";
-import {
-  renderArchitectureSvg,
-  renderCiReleaseFlowSvg,
-  renderSecurityModelSvg,
-  renderSocialPreviewSvg,
-  renderStranglerMigrationSvg,
-} from "./svg-diagrams.mjs";
+import { createDarkPalette, loadThemeTokens } from "./svg-primitives.mjs";
+import { renderSocialPreviewSvg } from "./svg-diagrams.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(SCRIPT_DIR, "..", "..");
@@ -34,18 +28,8 @@ export function generateReadmeSvgs(options = {}) {
     throw new Error(`Missing description in ${REPO_SETTINGS_PATH}`);
   }
 
-  const light = createPalette(tokens, "light");
-  const dark = createPalette(tokens, "dark");
-
+  const dark = createDarkPalette(tokens);
   const files = {
-    "architecture-light.svg": renderArchitectureSvg({ palette: light, version }),
-    "architecture-dark.svg": renderArchitectureSvg({ palette: dark, version }),
-    "security-model-light.svg": renderSecurityModelSvg({ palette: light }),
-    "security-model-dark.svg": renderSecurityModelSvg({ palette: dark }),
-    "ci-release-flow-light.svg": renderCiReleaseFlowSvg({ palette: light }),
-    "ci-release-flow-dark.svg": renderCiReleaseFlowSvg({ palette: dark }),
-    "strangler-migration-light.svg": renderStranglerMigrationSvg({ palette: light }),
-    "strangler-migration-dark.svg": renderStranglerMigrationSvg({ palette: dark }),
     "social-preview.svg": renderSocialPreviewSvg({ palette: dark, version, description }),
   };
 
@@ -74,5 +58,5 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const customOutDir = parseCliOutDir(process.argv.slice(2));
   const written = generateReadmeSvgs({ outDir: customOutDir });
-  console.log(`Generated ${written.length} deterministic SVG files in ${path.dirname(written[0])}`);
+  console.log(`Generated ${written.length} deterministic SVG file in ${path.dirname(written[0])}`);
 }

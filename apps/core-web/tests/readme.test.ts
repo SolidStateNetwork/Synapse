@@ -5,6 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { SYNAPSE_SEMVER, SYNAPSE_VERSION } from "../src/lib/version.ts";
+import {
+  extractMermaidBlocks,
+  inspectPngFile,
+  validateMermaidBlock,
+} from "./readme-visuals.helpers.ts";
 
 interface RepoLabelSpec {
   name: string;
@@ -38,13 +43,28 @@ interface RepoSettingsSpec {
 const APP_ROOT = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(APP_ROOT, "..", "..");
 const README_PATH = path.join(REPO_ROOT, "README.md");
+const DOCS_DIR = path.join(REPO_ROOT, "docs");
+const LEGACY_ASSETS_DIR = path.join(DOCS_DIR, "assets");
+const README_ASSETS_DIR = path.join(DOCS_DIR, "readme");
+const SHOTS_DIR = path.join(README_ASSETS_DIR, "shots");
 const CORE_WEB_PKG_PATH = path.join(APP_ROOT, "package.json");
 const UI_PKG_PATH = path.join(REPO_ROOT, "ui", "package.json");
 const THEME_CSS_PATH = path.join(APP_ROOT, "src", "ui", "theme.css");
 const SKILL_PATH = path.join(REPO_ROOT, ".agents", "skills", "synapse-readme", "SKILL.md");
 const REPO_SETTINGS_PATH = path.join(REPO_ROOT, ".github", "repo-settings.json");
-const SVG_DIR = path.join(REPO_ROOT, "docs", "readme");
 const SVG_BUILDER_PATH = path.join(REPO_ROOT, "scripts", "readme", "build-svgs.mjs");
+
+const EXPECTED_H2_SECTIONS = [
+  "Product Preview",
+  "What Synapse Does",
+  "How It Fits Together",
+  "Quick Start",
+  "Status and Roadmap",
+  "Security at a Glance",
+  "Development and CI",
+  "Documentation",
+  "License",
+];
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -112,7 +132,7 @@ function loadThemeTokenMap(): Map<string, string> {
   return map;
 }
 
-describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => {
+describe("Synapse G2 Enterprise README, Mermaid, Screenshot & Metadata Suite", () => {
   it("1. Version in README.md matches apps/core-web/package.json, ui/package.json, and src/lib/version.ts", () => {
     const corePkg = JSON.parse(fs.readFileSync(CORE_WEB_PKG_PATH, "utf8")) as { version: string };
     const uiPkg = JSON.parse(fs.readFileSync(UI_PKG_PATH, "utf8")) as { version: string };
@@ -125,8 +145,6 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
     const semverMentions = [...readme.matchAll(/(?<!\.)\bv?(\d+\.\d+\.\d+)\b(?!\.\d)/g)].map(
       (m) => m[1]
     );
-    // Ignore protocol / standard numbers like 1.3 (TLS 1.3 is two-part) or 2.0 (JSON-RPC 2.0 is two-part);
-    // every 3-part X.Y.Z version literal in README.md must match SYNAPSE_SEMVER.
     assert.ok(semverMentions.length >= 2, `README.md must state active version ${SYNAPSE_SEMVER}`);
     for (const found of semverMentions) {
       assert.equal(
@@ -137,7 +155,13 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
     }
   });
 
-  it("2. Every local link, anchor, and <picture> SVG reference in README.md exists on disk", () => {
+  it("2. Local links, anchors, and responsive screenshot <picture> blocks exist; legacy docs/assets/ is absent", () => {
+    assert.equal(
+      fs.existsSync(LEGACY_ASSETS_DIR),
+      false,
+      "Legacy docs/assets/ directory must not exist on disk"
+    );
+
     const readme = fs.readFileSync(README_PATH, "utf8");
     const headings = new Set(
       [...readme.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => slugifyHeading(m[1]))
@@ -151,7 +175,10 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
       targets.push(m[1].trim());
     }
 
-    assert.ok(targets.length >= 10, "Expected local documentation and SVG links in README.md");
+    assert.ok(
+      targets.length >= 8,
+      "Expected local documentation and screenshot links in README.md"
+    );
 
     for (const rawTarget of targets) {
       if (rawTarget.startsWith("https://") || rawTarget.startsWith("http://")) {
@@ -164,9 +191,10 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
         }
         continue;
       }
-      assert.ok(
-        !rawTarget.includes("docs/assets/"),
-        `README.md must use generated docs/readme/*.svg instead of legacy docs/assets/: ${rawTarget}`
+      assert.equal(
+        rawTarget.includes("docs/assets/"),
+        false,
+        `Legacy docs/assets/ link is prohibited in README.md: ${rawTarget}`
       );
       const [relPart, anchorPart] = rawTarget.split("#");
       if (!relPart) {
@@ -176,6 +204,14 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
         );
         continue;
       }
+      const normalizedRel = relPart.replace(/^\.\//, "");
+      if (normalizedRel.startsWith("docs/readme/") && normalizedRel.endsWith(".svg")) {
+        assert.equal(
+          normalizedRel,
+          "docs/readme/social-preview.svg",
+          `README.md must not reference SVG diagrams under docs/readme/: ${rawTarget}`
+        );
+      }
       const resolved = path.resolve(REPO_ROOT, relPart);
       assert.ok(
         fs.existsSync(resolved),
@@ -184,23 +220,72 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
     }
 
     const pictures = [...readme.matchAll(/<picture>([\s\S]*?)<\/picture>/g)];
-    assert.ok(pictures.length >= 3, "README.md must embed generated diagrams via <picture>");
+    assert.ok(pictures.length >= 1, "README.md must embed product screenshots via <picture>");
     for (const pic of pictures) {
       const block = pic[1];
-      assert.match(
-        block,
-        /<source\s+media="\(prefers-color-scheme:\s*dark\)"\s+srcset="\.\/docs\/readme\/[a-z0-9-]+-dark\.svg"/,
-        "<picture> block missing dark-mode prefers-color-scheme <source>"
+      const mobileMatch = block.match(
+        /<source\s+media="\(max-width:\s*640px\)"\s+srcset="\.\/docs\/readme\/shots\/([a-z0-9-]+)-390-dark\.png"\s*\/?>/
       );
-      const altMatch = block.match(/<img\s+[^>]*alt="([^"]+)"/);
+      assert.ok(
+        mobileMatch,
+        "<picture> block must declare a mobile (max-width: 640px) source pointing to docs/readme/shots/<view>-390-dark.png"
+      );
+      const viewName = mobileMatch[1];
+      const imgMatch = block.match(
+        new RegExp(
+          `<img\\s+[^>]*src="\\.\\/docs\\/readme\\/shots\\/${escapeRegExp(viewName)}-1440-dark\\.png"[^>]*>`
+        )
+      );
+      assert.ok(
+        imgMatch,
+        `<picture> block for view '${viewName}' must include <img src="./docs/readme/shots/${viewName}-1440-dark.png">`
+      );
+      const altMatch = imgMatch[0].match(/alt="([^"]+)"/);
       assert.ok(
         altMatch && altMatch[1].trim().length >= 25,
-        "<picture> <img> must provide a meaningful descriptive alt attribute"
+        `<picture> <img> for '${viewName}' must have a descriptive alt attribute (>= 25 chars)`
       );
+      assert.ok(
+        altMatch[1].toLowerCase().includes("dark theme"),
+        `<picture> <img> alt attribute for '${viewName}' must mention 'dark theme'`
+      );
+
+      const lightMobileExists = fs.existsSync(path.join(SHOTS_DIR, `${viewName}-390-light.png`));
+      const lightDesktopExists = fs.existsSync(path.join(SHOTS_DIR, `${viewName}-1440-light.png`));
+      if (lightMobileExists || lightDesktopExists) {
+        assert.ok(
+          lightMobileExists && lightDesktopExists,
+          `Light screenshot pair for '${viewName}' must include both 390 and 1440 files`
+        );
+        assert.ok(
+          block.includes(`${viewName}-390-light.png`) &&
+            block.includes(`${viewName}-1440-light.png`),
+          `Existing light screenshot pair for '${viewName}' must be wired into <picture>`
+        );
+      }
     }
   });
 
-  it("3. Generated SVGs in docs/readme/ match build-svgs.mjs byte-for-byte and use only --syn-* colors", () => {
+  it("3. docs/readme/ contains only social-preview.svg (byte-identical to build-svgs.mjs, --syn-* colors only) and shots/*.png", () => {
+    const entries = fs.readdirSync(README_ASSETS_DIR, { withFileTypes: true });
+    const names = entries.map((e) => e.name).sort();
+    assert.deepEqual(
+      names,
+      ["shots", "social-preview.svg"],
+      `docs/readme/ may contain only social-preview.svg and shots/, found: ${names.join(", ")}`
+    );
+
+    const shotsStat = fs.statSync(SHOTS_DIR);
+    assert.ok(shotsStat.isDirectory(), "docs/readme/shots must be a directory");
+    const shotEntries = fs.readdirSync(SHOTS_DIR, { withFileTypes: true });
+    assert.ok(shotEntries.length >= 2, "docs/readme/shots/ must contain product screenshots");
+    for (const entry of shotEntries) {
+      assert.ok(
+        entry.isFile() && entry.name.endsWith(".png"),
+        `docs/readme/shots/ may contain only .png files, found: ${entry.name}`
+      );
+    }
+
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "synapse-readme-svgs-"));
     try {
       execFileSync(process.execPath, [SVG_BUILDER_PATH, "--out-dir", tmpDir], {
@@ -208,16 +293,19 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
         stdio: "pipe",
       });
 
-      const committedFiles = fs.readdirSync(SVG_DIR).sort();
       const generatedFiles = fs.readdirSync(tmpDir).sort();
-      assert.ok(
-        committedFiles.every((name) => name.endsWith(".svg")),
-        `docs/readme/ must contain only generated .svg files, found: ${committedFiles.join(", ")}`
-      );
       assert.deepEqual(
-        committedFiles,
         generatedFiles,
-        "SVG file list in docs/readme/ drifted from scripts/readme/build-svgs.mjs"
+        ["social-preview.svg"],
+        "scripts/readme/build-svgs.mjs must emit only social-preview.svg"
+      );
+
+      const committedBytes = fs.readFileSync(path.join(README_ASSETS_DIR, "social-preview.svg"));
+      const generatedBytes = fs.readFileSync(path.join(tmpDir, "social-preview.svg"));
+      assert.equal(
+        Buffer.compare(committedBytes, generatedBytes),
+        0,
+        "SVG drift detected in docs/readme/social-preview.svg. Run 'cd apps/core-web && npm run readme:svgs'."
       );
 
       const tokenHexSet = new Set<string>();
@@ -227,27 +315,17 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
         }
       }
 
-      for (const fileName of committedFiles) {
-        const committedBytes = fs.readFileSync(path.join(SVG_DIR, fileName));
-        const generatedBytes = fs.readFileSync(path.join(tmpDir, fileName));
-        assert.equal(
-          Buffer.compare(committedBytes, generatedBytes),
-          0,
-          `SVG drift detected in docs/readme/${fileName}. Run 'cd apps/core-web && npm run readme:svgs'.`
+      const svgText = committedBytes.toString("utf8");
+      assert.equal(
+        /<image\b/i.test(svgText),
+        false,
+        "docs/readme/social-preview.svg must not embed raster <image> elements"
+      );
+      for (const hex of svgText.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []) {
+        assert.ok(
+          tokenHexSet.has(hex.toLowerCase()),
+          `Color ${hex} in docs/readme/social-preview.svg is not a --syn-* token from src/ui/theme.css`
         );
-
-        const svgText = committedBytes.toString("utf8");
-        assert.equal(
-          /<image\b/i.test(svgText),
-          false,
-          `docs/readme/${fileName} must not embed raster <image> elements`
-        );
-        for (const hex of svgText.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []) {
-          assert.ok(
-            tokenHexSet.has(hex.toLowerCase()),
-            `Color ${hex} in docs/readme/${fileName} is not a --syn-* token from src/ui/theme.css`
-          );
-        }
       }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -303,6 +381,7 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
       ["/data/data", "com.termux"].join("/"),
       ["~", "projects"].join("/"),
       ["/root", "synapse-browser"].join("/"),
+      ["/root", "synapse-readme-shots"].join("/"),
       ["~/bin", "synapse-browser"].join("/"),
     ];
     for (const snippet of forbiddenEnvSnippets) {
@@ -420,5 +499,83 @@ describe("Synapse G2 Enterprise README, SVG & Repository Metadata Suite", () => 
         `Label '${lbl.name}' color '#${lbl.color}' must equal ${lbl.token} ('${tokenVal}')`
       );
     }
+  });
+
+  it("8. Mermaid blocks in README.md and docs/*.md obey the graphic diet and accessibility rules", () => {
+    const readme = fs.readFileSync(README_PATH, "utf8");
+    const readmeBlocks = extractMermaidBlocks(readme);
+    assert.ok(
+      readmeBlocks.length >= 1 && readmeBlocks.length <= 3,
+      `README.md must contain 1..3 Mermaid diagrams (found ${readmeBlocks.length})`
+    );
+    readmeBlocks.forEach((blk, idx) => validateMermaidBlock(blk, "README.md", idx, 5, 7));
+
+    const docEntries = fs
+      .readdirSync(DOCS_DIR, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith(".md"))
+      .map((e) => e.name)
+      .sort();
+
+    for (const docName of docEntries) {
+      const docText = fs.readFileSync(path.join(DOCS_DIR, docName), "utf8");
+      const docBlocks = extractMermaidBlocks(docText);
+      docBlocks.forEach((blk, idx) => validateMermaidBlock(blk, `docs/${docName}`, idx, 3, 7));
+    }
+  });
+
+  it("9. Product screenshots in docs/readme/shots/ match README references, PNG headers, widths, and <= 450 KB ceiling", () => {
+    const readme = fs.readFileSync(README_PATH, "utf8");
+    const referencedShots = new Set<string>();
+    for (const m of readme.matchAll(/docs\/readme\/shots\/([A-Za-z0-9._-]+)/g)) {
+      referencedShots.add(m[1]);
+    }
+    assert.ok(referencedShots.size >= 2, "README.md must reference mobile and desktop screenshots");
+
+    const diskShots = fs.readdirSync(SHOTS_DIR).sort();
+    for (const refName of referencedShots) {
+      assert.ok(
+        diskShots.includes(refName),
+        `README.md references missing screenshot docs/readme/shots/${refName}`
+      );
+    }
+    for (const diskName of diskShots) {
+      assert.ok(
+        referencedShots.has(diskName),
+        `Unreferenced screenshot docs/readme/shots/${diskName} on disk`
+      );
+      const nameMatch = diskName.match(/^([a-z0-9-]+)-(390|1440)-(dark|light)\.png$/);
+      assert.ok(
+        nameMatch,
+        `Screenshot '${diskName}' must follow <view>-<390|1440>-<dark|light>.png naming`
+      );
+      const expectedWidth = Number(nameMatch[2]);
+      const meta = inspectPngFile(path.join(SHOTS_DIR, diskName));
+      assert.equal(
+        meta.width,
+        expectedWidth,
+        `Screenshot '${diskName}' IHDR width (${meta.width}) must equal ${expectedWidth}`
+      );
+    }
+  });
+
+  it("10. README.md stays <= 150 lines and preserves the mandatory 11-section reader layout", () => {
+    const readme = fs.readFileSync(README_PATH, "utf8");
+    const lines = readme.endsWith("\n")
+      ? readme.slice(0, -1).split(/\r?\n/)
+      : readme.split(/\r?\n/);
+    assert.ok(
+      lines.length <= 150,
+      `README.md must stay <= 150 lines (found ${lines.length} lines)`
+    );
+
+    const h1Headings = [...readme.matchAll(/^#\s+(.+)$/gm)].map((m) => m[1].trim());
+    assert.deepEqual(h1Headings, ["Synapse"], "README.md must have a single '# Synapse' H1 title");
+
+    const h2Headings = [...readme.matchAll(/^##\s+(.+)$/gm)].map((m) => m[1].trim());
+    assert.deepEqual(
+      h2Headings,
+      EXPECTED_H2_SECTIONS,
+      `README.md H2 headings must match the mandatory order: ${EXPECTED_H2_SECTIONS.join(" -> ")}`
+    );
   });
 });

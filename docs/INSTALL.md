@@ -1,0 +1,85 @@
+# Synapse Installation and Runtime Guide
+
+Back to [README](../README.md) · Documentation index: [docs/README.md](./README.md)
+
+This guide covers deploying the `v2.5.1` Docker Compose control plane and enrolling Linux hosts over HTTPS. It also explains the local two-container lab, the `cmd/synapse` Go Core flags, and source-built `.deb` and `.rpm` packages.
+
+## 1. Deploy the Control Plane (`Core`) with Docker Compose
+
+The `v2.5.1` Docker Compose stack (`core-web` and `core-gateway`) is the default production runtime. Download `deploy-core.sh` and `SHA256SUMS.txt` from the latest GitHub Release, verify the checksum before execution, and start the services:
+
+```bash
+curl -fsSLO https://github.com/SolidStateNetwork/Synapse/releases/latest/download/deploy-core.sh
+curl -fsSLO https://github.com/SolidStateNetwork/Synapse/releases/latest/download/SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
+bash deploy-core.sh
+```
+
+What `deploy-core.sh` configures:
+
+- Generates a `0600` `.env` file with 256-bit random `SYNAPSE_MASTER_KEY` and `SYNAPSE_INTERNAL_TOKEN` values if `.env` does not exist.
+- Starts `synapse-core-gateway` (`:8081` public enrollment, `:8443` mTLS 1.3 hub, and `:8082` on an internal Docker network) plus `synapse-core-web` (`:3000`).
+- Prints instructions to read the one-time setup token from `docker logs synapse-core-web` (stored at `/var/lib/synapse/.synapse-setup.token` with mode `0600`).
+
+Expose `:3000` and `:8081` behind an HTTPS reverse proxy (`https://<YOUR_CORE_DOMAIN>`) and keep `:8443/tcp` reachable for outbound `axon` mTLS 1.3 tunnels. Open the WebUI to set the administrator password, or forward `127.0.0.1:3000` over SSH for local testing.
+
+## 2. Enroll a Linux Host (`Muscle`) over HTTPS
+
+Create a single-use join token in the Control Center (`Servers & Mesh -> Connect Server`) and run on the target Linux host (`amd64` or `arm64`):
+
+```bash
+read -r -s -p "Join token: " SYNAPSE_JOIN_TOKEN; echo
+curl -fsSL https://<YOUR_CORE_DOMAIN>/install.sh -o install-axon.sh
+sudo SYNAPSE_JOIN_TOKEN="$SYNAPSE_JOIN_TOKEN" sh install-axon.sh --core https://<YOUR_CORE_DOMAIN> --tier TIER_2_WORKSPACE_JAIL
+unset SYNAPSE_JOIN_TOKEN
+```
+
+Installer security behavior (`scripts/install-axon.sh` and `apps/core-gateway/install_script.go`):
+
+- Passing `SYNAPSE_JOIN_TOKEN` via silent `read -r -s` and an environment variable keeps the one-time token out of `ps` listings and shell history.
+- Non-loopback URLs require `https://`. Plain `http://` works only on `127.0.0.1` or `localhost`, or when `SYNAPSE_ALLOW_INSECURE_HTTP=1` is set on an isolated lab network.
+- The installer verifies the `axon` binary `SHA-256` digest fail-closed before execution.
+- It then generates a local `ECDSA P-256` keypair and CSR, exchanges the CSR on `/api/v1/bootstrap/csr`, and configures `systemd` or Alpine `OpenRC`.
+
+## 3. Local 2-Container Lab
+
+`containers/manage.sh` runs an isolated two-container lab (`synapse-core` and `synapse-muscle`) using Docker Compose or a rootless Linux namespace fallback:
+
+```bash
+bash containers/manage.sh restart
+bash containers/manage.sh status
+```
+
+## 4. Build and Run the Go Core (`cmd/synapse`)
+
+Slices `P2a` through `P2c` provide the static single-binary Go Core (`CGO_ENABLED=0`) with pure-Go SQLite WAL storage and `module.v1` supervision (`modules/echo`). It embeds the bilingual Vite and React 19 UI on `/` in standalone mode and on `/core/` in Front-Door mode:
+
+```bash
+CGO_ENABLED=0 go build -o bin/synapse ./cmd/synapse
+./bin/synapse --listen 127.0.0.1:8090
+```
+
+Key CLI flags (`cmd/synapse/main.go` and `cmd/synapse/frontdoor_flags.go`, [ADR-024](./adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md)):
+
+- `--listen` (env `SYNAPSE_CORE_HTTP_ADDR`, default `127.0.0.1:8090`): HTTP or HTTPS bind address. Non-loopback addresses refuse plain HTTP unless `--insecure-http` is set.
+- `--data-dir` (override `SYNAPSE_DATA_DIR`), `--modules` (default `echo`), `--verify-audit`, and `--version`.
+- `--legacy-web-url` (env `SYNAPSE_LEGACY_WEB_URL`): enables opt-in Stage 1 Front-Door proxying ahead of `apps/core-web` (`SYNAPSE_FRONT_DOOR=1`) and `core-gateway` (`--gateway-enroll-url` `:8081`, `--gateway-control-url` `127.0.0.1:8082`).
+- `--tls-mode off|file|acme`: terminates TLS from certificate files (`--tls-cert`, `--tls-key`, reloaded on `SIGHUP`) or ACME (`--acme-domain` allowlist, `--acme-email`, `0700` `--acme-cache-dir`, `--acme-http-addr`).
+
+## 5. Build Zero-Dependency `.deb` / `.rpm` Packages and Run `synapse install`
+
+Static `linux/amd64` and `linux/arm64` `.deb` and `.rpm` packages with empty runtime `Depends` ([ADR-025](./adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md)) build from source via `scripts/packaging/build-packages.sh` (`nfpm@v2.49.1`, [DEPENDENCIES.md](./DEPENDENCIES.md)). The `Fresh-VM` CI job tests them on every pull request; publishing package files to GitHub Releases is scheduled separately.
+
+```bash
+# Build static .deb and .rpm packages into dist/packages/
+bash scripts/packaging/build-packages.sh
+
+# Preview planned host changes without root privileges
+./bin/synapse install --dry-run
+
+# Install and bootstrap on a disposable Debian/Ubuntu VM
+sudo dpkg -i dist/packages/synapse_*_amd64.deb
+sudo synapse install
+```
+
+`synapse install` (`internal/install/installer.go`) supports `--dry-run`, `--root <dir>`, `--no-start`, and `--uninstall` (`--purge` removes `/var/lib/synapse`). On a live host it creates the `synapse` system user, `/var/lib/synapse` (`0700`), `/etc/synapse/synapse.env` (`0600`), and the hardened `/etc/systemd/system/synapse.service` unit. It then polls `/healthz` up to `60 s` and prints only the `/var/lib/synapse/.synapse-setup.token` file path.

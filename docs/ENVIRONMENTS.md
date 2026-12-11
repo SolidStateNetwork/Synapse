@@ -59,6 +59,9 @@
 6. **Dual Screenshot Locations (`390 px` & `1440 px`):**
    - Suites write viewport screenshots (`390x844` and `1440x900`) strictly to `/root/synapse-browser/test-results/shots/` (gitignored).
    - After each Playwright run, `synapse-browser` copies all generated screenshots out to `~/synapse-shots/` in Termux (outside the repository) for quick mobile inspection.
+7. **Product Screenshots (`npm run readme:shots` / `scripts/readme/capture-screenshots.mjs`):**
+   - On Termux, `readme:shots` acquires the same global workstation `flock` (`~/.cache/termux-proot-browser.lock`, exit `75` on timeout), syncs the working tree into an isolated `/root/synapse-readme-shots` Ubuntu directory (leaving `/root/synapse-browser` untouched), runs slim headless Chromium, and copies only `docs/readme/shots/*.png` back.
+   - `docs/readme/shots/` is the **only** directory for committed product screenshots; `test-results/shots/` remains gitignored for E2E and PR verification captures.
 
 ### 1.4 Known Termux Platform Boundaries
 
@@ -96,7 +99,7 @@ npm run e2e
 ```
 
 - **Test Data Isolation & Teardown:** Each Playwright run provisions a unique temporary `SYNAPSE_DATA_DIR` under the OS temp directory (`synapse-e2e-data-<uuid>`), resets state deterministically between specs, and deletes the entire temporary directory in `global-teardown.ts`.
-- **Screenshots:** Saved exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed).
+- **Screenshots:** E2E verification captures stay exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed); committed dark-theme product screenshots for `README.md` are generated via `cd apps/core-web && npm run readme:shots` into `docs/readme/shots/`.
 
 ---
 

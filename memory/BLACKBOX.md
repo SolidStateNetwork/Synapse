@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-045] 2026-12-11 14:55 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] README Checkup: Human-Readable 11-Section Layout, Mermaid Diet, Product Screenshots & Audited Skills
+- **Actor:** Antigravity
+- **Type:** `ARCHITECTURE` | `UI` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON` | `CORE-WEB`
+- **Goal / Context:** Rewrite `README.md` into a calm, code-verified `<= 150`-line overview for first-time readers using real dark-theme product screenshots and slim GitHub-native Mermaid flowcharts instead of dense generated/hand-authored SVGs, extract deep reference docs into `docs/`, and audit/pin requested prose and diagram skills.
+- **Completed Steps:**
+  1. Ignored root `/task.md` and `/TASK.md` in `.gitignore` and `.prettierignore`; audited four requested third-party skills in an isolated scratch clone (`humanizer` and `pretty-mermaid` accepted and SHA-256-pinned in `skills-lock.json` [`35` skills] and `THIRD_PARTY_NOTICES.md` under text-only/no-install precedence rules; `doc-coauthoring` rejected for lacking an unambiguous upstream license; `hand-drawn-diagrams` rejected as an unpinned external-bundle catalogue stub).
+  2. Removed the 8 `docs/readme/*-{light,dark}.svg` diagram files and `docs/assets/*.svg`, slimmed `scripts/readme/{build-svgs,svg-diagrams,svg-primitives}.mjs` to `social-preview.svg`, and added `scripts/readme/capture-screenshots.mjs` (`npm run readme:shots` with Termux global `flock` + isolated `/root/synapse-readme-shots` Ubuntu delegation) generating `docs/readme/shots/dashboard-{1440,390}-dark.png`.
+  3. Rewrote `README.md` (`117` lines, 3 Mermaid diagrams, `<= 30`-word sentences), extracted `docs/{CAPABILITIES,INSTALL,DEVELOPMENT}.md`, updated `docs/{README,ENVIRONMENTS,REPORT_TEMPLATE}.md`, `.github/pull_request_template.md`, `.agents/skills/synapse-readme/SKILL.md`, `.agents/rules/{60,70}*.md`, and `verify-lexicon-completeness.py` (`283` lines `< 300`), and expanded `apps/core-web/tests/readme.test.ts` + `readme-visuals.helpers.ts` (`10/10` tests).
+- **Verification:** `readme.test.ts` (`10/10` + 6/6 red/green counter-proofs), `core-web` `npm test` (`97/97`), `ui` `npm test` (`11/11`) & `UI-Drift-Check` (`0` diff), `npx tsc --noEmit`, `npm run lint`, `npm audit --audit-level=high`, `npm run build`, `readme:svgs` (`0` diff), `readme:shots` (2-run check, `<= 450 KB`), `verify-lexicon-completeness.py` (`155` artifacts), `render-agent-files.py --check` (`AGENTS.md` `41` lines), `verify-skills-lock.py` (`35` skills), and `repo:check` green (Go gates verified in Linux CI).
+
 ### [BB-044] 2026-12-11 13:45 (CET) – [ARCH-LEXICON / CORE-WEB / v2.5.1] Termux/`proot` Global `flock` Browser Serialization & Slim Chromium Subprocess Profile
 - **Actor:** Antigravity (Gemini)
 - **Type:** `TEST` | `ARCHITECTURE`

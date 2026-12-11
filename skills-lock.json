@@ -118,6 +118,15 @@
       "computedHash": "sha256:f6f4215f7fc716f331c33845f8ec957e0fead8e9e905243dc6835f4494b3f97f"
     },
     {
+      "name": "humanizer",
+      "source": "blader/humanizer",
+      "sourceType": "github",
+      "ref": "a32f24407364c74c812b43c15926d638bee1e072",
+      "skillPath": ".",
+      "license": "MIT (see bundled LICENSE & THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:4c06f5a50fcf1bfc7acaae604be979c8c1ac9bd2951f79872c5ba4778f08e56c"
+    },
+    {
       "name": "mcp-builder",
       "source": "anthropics/skills",
       "sourceType": "github",
@@ -133,6 +142,15 @@
       "skillPath": ".agents/skills/panic-runbook",
       "license": "Repository License (see LICENSE)",
       "computedHash": "sha256:d321b142245337425a3d0396ce0f995637ad1beadd5fb0c5fa35212a295130fe"
+    },
+    {
+      "name": "pretty-mermaid",
+      "source": "imxv/pretty-mermaid-skills",
+      "sourceType": "github",
+      "ref": "e234ab73c2992f03c36db04fd55ebb90abca9c45",
+      "skillPath": ".",
+      "license": "MIT (see bundled LICENSE & THIRD_PARTY_NOTICES.md)",
+      "computedHash": "sha256:7856766357e63bb1ceb2d6e4cff43a3bf950fbef248d07b0c4621948fbc49d1c"
     },
     {
       "name": "property-based-testing",
@@ -211,7 +229,7 @@
       "sourceType": "local",
       "skillPath": ".agents/skills/synapse-readme",
       "license": "Repository License (see LICENSE)",
-      "computedHash": "sha256:c018faa27be71d341f288a42b2fd9748b0f2c317ef2aac83e71dd52afef0c6f4"
+      "computedHash": "sha256:13f82d4605245c474c2560e5e9a296595ce231c19457a5c00ac1425d1aae4ac3"
     },
     {
       "name": "synapse-release",

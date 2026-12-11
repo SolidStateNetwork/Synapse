@@ -16,6 +16,6 @@
 
 ## Governance & Repository Metadata Checks
 
-- **README-Check (`synapse-readme`):** `updated: yes (<reason>)` / `updated: no (<reason>)`
+- **README-Check (`synapse-readme` — text, Mermaid diagrams, SVG `readme:svgs`, and product screenshots `readme:shots` verified):** `updated: yes (<reason>)` / `updated: no (<reason>)`
 - **GitHub-Settings-Check (`cd apps/core-web && npm run repo:check`):** `pass` / `pending post-merge repo:apply`
 - [ ] **Taboo Boundaries Confirmed:** Zero unapproved edits to Vault/crypto, Auth/middleware, PKI/hub/enrollment/installers, Audit chain, `.github/workflows/release.yml`, `verify-oci-attestations.py`, `LICENSE` copies, `ADR-020`–`ADR-023`, third-party skills, or taboo GitHub settings (Branch Protection/Rulesets, visibility, secrets/variables, Actions permissions, collaborators, webhooks, deploy keys, Pages).
