@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-050] 2026-12-13 23:32 (CET) – [ARCH-LEXICON / v2.5.1] Portable Antigravity Hook Commands & Correction of the `[BB-048]` Browser-Verification Record
+- **Actor:** Grok Bot (Synapse executor)
+- **Type:** `ARCHITECTURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** The Antigravity lifecycle hooks in `.agents/hooks.json` never ran on Linux machines that provide only `python3`: both commands invoked bare `python` and referenced `./.agents/scripts/...`, while hook commands run with the directory containing `hooks.json` (`.agents/`) as working directory. Separately, the `[BB-048]` verification text was rewritten by the follow-up browser-verification run in a way that suggests the first P3a run performed no `axe` check.
+- **Completed Steps:**
+  1. Changed both hook commands to `python3 ./scripts/<hook>.py || python ./scripts/<hook>.py`: `python3` first (Linux, Termux), falling back to `python` where only `python` exists (typical Windows installs). `||` works in `sh -c` (Unix) and `cmd /c` (Windows), the two shells Antigravity uses for hooks.
+  2. Correction to `[BB-048]` (recorded here because the log is append-only and historical entries are not rewritten): the first P3a Antigravity run (Claude) did execute a Playwright/Chromium + WCAG 2.1 AA `axe` check of the embedded Widgets and Status tabs at about `22:42` (CET) on `2026-12-13` (`8` views: admin/operator, `1440`/`390` px, dark scheme, `de`). The first pass found `1` violation (scrollable status table region not keyboard-focusable at `390` px), which was fixed by making the `.syn-table-wrap` containers focusable labelled regions; the re-run reported `8/8` views clean. The original `[BB-048]` line "manual WCAG 2.1 AA axe on both tabs (`8/8` views, `0` violations at `1440`/`390` px)" was therefore accurate for that run.
+  3. The later follow-up verification extended the check to `48` views (adding edit form and delete dialogs, emulated light scheme, and `en`) and found compact-viewport layout defects at `390` px that the `8`-view check had not caught; these were fixed in `0feab55`. The first run saved no final report under `test-results/reports/` because it was aborted by the account's `5`-hour usage limit while waiting for PR CI; the report was written by the follow-up run.
+- **Verification:** Hook commands executed locally with `sh -c` from `.agents/` using only `python3` and using only `python` (valid JSON output, exit `0`); headless `agy` run in the repository checked for hook errors in the CLI log; `render-agent-files.py --check`, `verify-skills-lock.py`, `verify-lexicon-completeness.py`, and PR CI.
+
 ### [BB-049] 2026-12-13 23:25 (CET) – [ARCH-LEXICON / v2.5.1] Model-Independent Mandatory Browser Verification & Final Report Rule
 - **Actor:** Grok Bot (Synapse executor)
 - **Type:** `ARCHITECTURE` | `TEST`
