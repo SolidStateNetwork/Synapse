@@ -4,6 +4,10 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Changed (Agent Governance: Saved Final Report for Every Run, `BB-051`)
+- **Report file mandatory for every run** (`.agents/rules/70-final-report.md`, `AGENTS.md`): every run, including read-only, analysis, question-only, and tiny tasks, must save its German final report to `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md`; a chat-only summary does not count. Runs approaching a quota or time limit save the report early (partial reports marked `unvollständig`).
+- **Stop-hook report reminder** (`.agents/scripts/session-start-lexicon.py`, `.agents/scripts/stop-verify-git.py`): the Stop hook reminds the agent once when no report file was saved during the session.
+
 ### Fixed (Antigravity Hooks, `BB-050`)
 - **Portable hook commands** (`.agents/hooks.json`): the `SessionStart` and `Stop` hooks now call `python3 ./scripts/...` with a fallback to `python`, and resolve the scripts relative to `.agents/`, so they run on Linux hosts without `python`, on Termux, and on Windows.
 

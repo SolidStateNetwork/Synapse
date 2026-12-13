@@ -37,6 +37,17 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-051] 2026-12-13 23:41 (CET) – [ARCH-LEXICON / v2.5.1] Saved Final Report Mandatory for Every Run, Quota-Aware Early Report, Stop-Hook Report Reminder
+- **Actor:** Grok Bot (Synapse executor)
+- **Type:** `ARCHITECTURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** A tiny headless Antigravity run ("Antworte nur mit OK") after `BB-050` wrote a chat-only summary but saved no report file under `test-results/reports/`, and the first P3a run ended without a report when it hit the `5`-hour usage limit.
+- **Completed Steps:**
+  1. Tightened `.agents/rules/70-final-report.md` (rendered into `AGENTS.md`, `46` lines `<= 70`): the German final report in chat and the saved file `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md` are mandatory for every run regardless of size, including read-only, analysis, question-only, and tiny tasks; the short form of `docs/REPORT_TEMPLATE.md` is allowed for small tasks, and a chat-only summary does not count.
+  2. Added quota/time-limit guidance: when a run is about to hit a usage quota, rate limit, or time limit, it writes and saves the report early (a partial report marked `unvollständig` is acceptable) and updates it before finishing.
+  3. `.agents/scripts/session-start-lexicon.py` now writes a gitignored session marker `test-results/.synapse-session-start`; `.agents/scripts/stop-verify-git.py` reminds the agent once (decision `continue`, only on the first stop attempt) when no `.md` report newer than the marker exists. Without a marker the check is skipped, and any error fails open, so legitimate runs are not blocked repeatedly.
+- **Verification:** Hook scripts exercised locally (missing report -> reminder; saved report -> stop; `executionNum` `2` -> stop); headless `agy` run; `render-agent-files.py --check`, `verify-skills-lock.py`, `verify-lexicon-completeness.py`, and PR CI.
+
 ### [BB-050] 2026-12-13 23:32 (CET) – [ARCH-LEXICON / v2.5.1] Portable Antigravity Hook Commands & Correction of the `[BB-048]` Browser-Verification Record
 - **Actor:** Grok Bot (Synapse executor)
 - **Type:** `ARCHITECTURE` | `TEST`
