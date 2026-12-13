@@ -69,11 +69,12 @@ Slices `P0` through `P2c` are complete on `main`, delivering the pure-Go SQLite 
 - **Zero-Dependency `.deb`/`.rpm` Packaging, `synapse install`, `< 5 min` Fresh-VM Gate & `R11` Load Test ([`ADR-025`](./adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md)):** Added `synapse install` (`--dry-run`, `--root`, `--no-start`, `--uninstall`, `--purge`, hardened `systemd` unit), static `.deb`/`.rpm` builder via pinned `nfpm@v2.49.1` (`Z8`), `< 300 s` `Fresh-VM` CI job (measured `4 s` end-to-end on `ubuntu-latest`), and `internal/store/load_r11_test.go` + `R11-Load` CI job (`50` nodes × `2,000` writes + `4` OS subprocesses, `0` `SQLITE_BUSY`, `0` lost writes).
 - **Explicitly Deferred Beyond `P2c`:** In-process Go code merge of the `core-gateway` `:8081`/`:8082`/`:8443` listeners into `cmd/synapse` (currently reverse-proxied in Stage 1), legacy multi-action `/api/projects` sub-actions (Cartridges, Lexicon, Bundle, Vault) and the 4 Next.js handlers still reading `src/lib/auth.ts` directly (`P3`–`P7`), `minisign` binary signing (`ADR-021`, `P3`), attaching `.deb`/`.rpm` artifacts to `.github/workflows/release.yml` (separate release-pipeline order), and optional PostgreSQL (`P8`).
 
-### `P3` — First Read-Only Modules in Shadow Mode & Migration Stage 2 _(next)_
+### `P3` — First Read-Only Modules in Shadow Mode & Migration Stage 2 _(in progress)_
 
-- Deliver `widgets`, `status`, and `health` (including `axon` v3 rollout across edge host, fleet host A, and fleet host B with safe A/B rollback).
-- Run Replacement Gate for Uptime Kuma, Beszel, and the legacy public-status exporter.
-- **TS-to-Go Stage 2:** Port `metrics` and the read-only endpoints of `alerts` to Go.
+- **`P3a` (delivered, [`ADR-026`](./adr/ADR-026-p3a-widgets-status-shadow-modules.md)):** `widgets` and `status` as opt-in `module.v1` shadow modules (`--modules echo,widgets,status`) with Core-mediated persistence (migration `0004`), `/api/v2/widgets/*` and `/api/v2/status/*`, and bilingual embedded UI tabs. Uptime Kuma, Beszel, and the legacy public-status exporter stay active.
+- **`P3b` (open):** Deliver `health` (including `axon` v3 rollout across edge host, fleet host A, and fleet host B with safe A/B rollback), `minisign` signing (`ADR-021`), final `health.check.*` payload schema, and uptime history bars for `status`.
+- Run Replacement Gate for Uptime Kuma, Beszel, and the legacy public-status exporter (open; starts only after a 14-day shadow run activated by the project owner).
+- **TS-to-Go Stage 2 (`P3c`, open):** Port `metrics` and the read-only endpoints of `alerts` to Go.
 
 ### `P4` — Live Logs, Alerting Engine & Migration Stage 3
 

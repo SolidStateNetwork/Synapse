@@ -157,3 +157,38 @@ test("formatNumber and formatDateTime format values with Intl using the active l
   assert.notEqual(dateDe, dateEn);
   assert.equal(formatDateTime("not-a-valid-date", "de"), "not-a-valid-date");
 });
+
+test("P3a widgets/status catalog: shadow-mode copy, module-not-running localization, and full state coverage", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  for (const state of ["unknown", "online", "offline", "degraded"]) {
+    assert.ok(`widgets.state_${state}` in en, `missing widgets.state_${state}`);
+  }
+  for (const state of ["operational", "degraded", "partial_outage", "major_outage", "maintenance", "unknown"]) {
+    assert.ok(`status.state_${state}` in en, `missing status.state_${state}`);
+  }
+  assert.match(en["status.shadow_banner"], /not authoritative/);
+  assert.match(de["status.shadow_banner"], /nicht autoritativ/);
+  assert.match(de["status.shadow_banner"], /Uptime Kuma/);
+
+  const moduleDown = new ApiV2Error("widgets module not running", {
+    status: 503,
+    serverError: "widgets module not running",
+  });
+  assert.equal(localizeApiError(moduleDown, tDe), de["error.module_not_running"]);
+  assert.equal(localizeApiError(moduleDown, tEn), en["error.module_not_running"]);
+
+  // Other 503 messages (e.g. unconfigured services) stay untouched.
+  assert.equal(
+    localizeApiError(
+      new ApiV2Error("status service is not configured", {
+        status: 503,
+        serverError: "status service is not configured",
+      }),
+      tDe
+    ),
+    "status service is not configured"
+  );
+  assert.equal(translate("de", "widgets.latency", { ms: 12 }), "Latenz: 12 ms");
+});

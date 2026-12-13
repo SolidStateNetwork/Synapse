@@ -137,6 +137,106 @@ export interface IssuedTokenResponse {
   enrollment_notice: string;
 }
 
+export type WidgetState = "unknown" | "online" | "offline" | "degraded";
+export type WidgetCheckKind = "none" | "http" | "api";
+export type WidgetOpenMode = "new_tab" | "same_tab";
+export type WidgetAuthHint = "none" | "vpn" | "sso" | "login";
+
+export interface WidgetStatusCheck {
+  kind: WidgetCheckKind;
+  url?: string;
+  expected_status: number;
+  timeout_ms: number;
+  interval_s: number;
+}
+
+export interface WidgetStatus {
+  state: WidgetState;
+  http_status: number;
+  latency_ms: number;
+  error_class?: string;
+  checked_at?: string;
+  last_change_at?: string;
+  last_known_state?: WidgetState;
+  note?: string;
+}
+
+export interface WidgetItem {
+  id: string;
+  title: string;
+  url: string;
+  icon: string;
+  category: string;
+  sort_order: number;
+  open_mode: WidgetOpenMode;
+  auth_hint: WidgetAuthHint;
+  roles: Array<"admin" | "operator">;
+  status_check: WidgetStatusCheck;
+  status: WidgetStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export type StatusState =
+  | "operational"
+  | "degraded"
+  | "partial_outage"
+  | "major_outage"
+  | "maintenance"
+  | "unknown";
+export type StatusSourceKind = "manual" | "widget" | "health";
+
+export interface StatusPage {
+  id: string;
+  slug: string;
+  title: string;
+  component_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StatusComponent {
+  id: string;
+  name: string;
+  sort_order: number;
+  source_kind: StatusSourceKind;
+  source_ref?: string;
+  manual_state: StatusState;
+  observed_state: StatusState;
+  observed_at?: string;
+  state: StatusState;
+  updated_at: string;
+}
+
+export interface StatusIncident {
+  id: string;
+  title: string;
+  body: string;
+  severity: "minor" | "major" | "maintenance";
+  state: "open" | "resolved";
+  started_at: string;
+  resolved_at: string;
+}
+
+export interface StatusSnapshot {
+  slug: string;
+  title: string;
+  overall: StatusState;
+  components: Array<{ id: string; name: string; state: StatusState }>;
+  incidents: StatusIncident[];
+  generated_at: string;
+  content_hash: string;
+}
+
+export interface StatusPageDetailResponse {
+  ok: boolean;
+  mode: "shadow";
+  module_available: boolean;
+  page: StatusPage;
+  components: StatusComponent[];
+  incidents: StatusIncident[];
+}
+
 export class ApiV2Error extends Error {
   readonly status: number;
   readonly serverError?: string;
@@ -167,9 +267,9 @@ export function assertApiV2Path(subPath: string): string {
 export async function requestApiV2<T>(
   subPath: string,
   options: {
-    method?: "GET" | "POST" | "PATCH";
+    method?: "GET" | "POST" | "PATCH" | "DELETE";
     csrfToken?: string;
-    body?: Record<string, unknown>;
+    body?: Record<string, unknown> | ReadonlyArray<unknown>;
     fetchImpl?: FetchLike;
   } = {}
 ): Promise<T> {
@@ -231,4 +331,32 @@ export function badgeClassForStatus(status: string): string {
     default:
       return "syn-badge syn-badge-err";
   }
+}
+
+/** Maps widget and status-page states to badge classes; unknown stays neutral (text always shown too). */
+export function badgeClassForState(state: string): string {
+  switch (state) {
+    case "online":
+    case "operational":
+      return "syn-badge syn-badge-ok";
+    case "degraded":
+    case "maintenance":
+    case "partial_outage":
+      return "syn-badge syn-badge-warn";
+    case "offline":
+    case "major_outage":
+      return "syn-badge syn-badge-err";
+    default:
+      return "syn-badge";
+  }
+}
+
+/** True when the Core reports that an opt-in shadow module is not running (HTTP 503). */
+export function isModuleNotRunningError(err: unknown): boolean {
+  return (
+    err instanceof ApiV2Error &&
+    err.status === 503 &&
+    typeof err.serverError === "string" &&
+    err.serverError.includes("module not running")
+  );
 }

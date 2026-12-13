@@ -184,6 +184,13 @@ func (s *Supervisor) DeliverEvent(ctx context.Context, name string, env moduleco
 
 // CallJSON invokes a module's /v1/... JSON endpoint through its timeout- and circuit-breaker-guarded client.
 func (s *Supervisor) CallJSON(ctx context.Context, name, method, path string, reqBody, dst any) error {
+	return s.CallJSONWithTimeout(ctx, name, method, path, reqBody, dst, 0)
+}
+
+// CallJSONWithTimeout behaves exactly like CallJSON (same circuit-breaker semantics) but overrides the
+// per-request timeout for long-running module RPCs such as batched probes. timeout <= 0 uses the
+// supervisor default RequestTimeout, which keeps /healthz and event delivery budgets unchanged.
+func (s *Supervisor) CallJSONWithTimeout(ctx context.Context, name, method, path string, reqBody, dst any, timeout time.Duration) error {
 	mm, err := s.lookup(name)
 	if err != nil {
 		return err
@@ -200,7 +207,7 @@ func (s *Supervisor) CallJSON(ctx context.Context, name, method, path string, re
 	client := mm.client
 	mm.mu.Unlock()
 
-	callErr := client.doJSON(ctx, method, path, "", reqBody, dst)
+	callErr := client.doJSONTimeout(ctx, timeout, method, path, "", reqBody, dst)
 
 	mm.mu.Lock()
 	if mm.client == client {

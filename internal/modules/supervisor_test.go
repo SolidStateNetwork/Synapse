@@ -126,6 +126,15 @@ func TestHelperModuleProcess(t *testing.T) {
 		hangActive.Store(false)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	})
+	mux.HandleFunc("/v1/slow", func(w http.ResponseWriter, r *http.Request) {
+		delay, _ := time.ParseDuration(r.URL.Query().Get("d"))
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "slept": delay.String()})
+	})
 	mux.HandleFunc("/v1/crash-now", func(_ http.ResponseWriter, _ *http.Request) {
 		os.Exit(9)
 	})

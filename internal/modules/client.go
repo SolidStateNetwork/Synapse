@@ -61,8 +61,23 @@ func (c *moduleClient) DeliverEvent(ctx context.Context, env modulecontract.Even
 }
 
 func (c *moduleClient) doJSON(ctx context.Context, method, path, idemKey string, reqBody, dst any) error {
-	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	return c.doJSONTimeout(ctx, c.timeout, method, path, idemKey, reqBody, dst)
+}
+
+// doJSONTimeout performs a module call whose context deadline and http.Client timeout both carry timeout
+// (falling back to the client default when timeout <= 0).
+func (c *moduleClient) doJSONTimeout(ctx context.Context, timeout time.Duration, method, path, idemKey string, reqBody, dst any) error {
+	if timeout <= 0 {
+		timeout = c.timeout
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	hc := c.httpClient
+	if timeout != c.timeout {
+		override := *c.httpClient
+		override.Timeout = timeout
+		hc = &override
+	}
 
 	var bodyReader io.Reader
 	if reqBody != nil {
@@ -89,7 +104,7 @@ func (c *moduleClient) doJSON(ctx context.Context, method, path, idemKey string,
 		req.Header.Set(modulecontract.IdempotencyKeyHeader, ik)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return err
 	}

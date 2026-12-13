@@ -4,6 +4,14 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3a: `widgets` & `status` Read-Only Shadow Modules, `ADR-026`)
+- **`module.v1` modules `modules/widgets` & `modules/status`** (`synapse module widgets|status`): stateless engines importing only the stdlib and `internal/modulecontract`; `widgets` declares `rights: []` and probes `http`/`api` targets with an SSRF guard (no proxies, no redirects, strict TLS, dial-time IP check blocking unspecified/multicast/link-local incl. cloud metadata, fixed `error_class` enum); `status` declares only `events:consume` and builds sanitized snapshots (state ranking, sorted output, deterministic SHA-256 `content_hash`, rejection of `://` and IP literals).
+- **Core-mediated persistence & services**: forward-only migration `0004_p3a_widgets_status.sql`, `internal/store` methods, `internal/widgetsvc` (validation, role filter, `5 s` scheduler, coalesced refresh, `widgets.target.offline|online` events, audit) and `internal/statussvc` (pages/components/incidents, state resolution, provisional `health.check.*` consumer, `status.snapshot.published`).
+- **API**: `/api/v2/widgets` (+ `/{id}`, `/import`, `/refresh`) and `/api/v2/status/pages/*` (session auth, CSRF on mutations, admin-only writes, every status response tagged `"mode":"shadow"`, `503` when a module is not running).
+- **Supervisor**: `Supervisor.CallJSONWithTimeout` for long probe batches with unchanged circuit-breaker semantics (default `2 s` budget for `/healthz` and events stays).
+- **Embedded UI**: bilingual `Widgets` and `Status` tabs (tile grid without iframes, shadow banner, snapshot preview, `ConfirmModal` deletions), `DELETE` support in `requestApiV2`, and `129` new `de`/`en` catalog keys; status tables stack into labelled rows below `640 px` so no column hides behind horizontal scroll at `390 px`.
+- Both modules are opt-in (`--modules echo,widgets,status`); the default stays `echo`, and Uptime Kuma, Beszel, and the legacy public-status exporter are not replaced.
+
 ### Changed & Documentation (Product-Showcase README, `--syn-*` Hero-Banner & Operator-Workflow SVGs & `copywriting` Skill)
 - **Zero-Raster Product-Showcase `README.md` & `docs/DEVELOPMENT.md` UI Reference (`README.md`, `docs/{DEVELOPMENT,README,ENVIRONMENTS}.md`, `.github/pull_request_template.md`)**:
   - Rewrote `README.md` (`149` lines `<= 220`, `<= 30` words per prose sentence, `0` raster images, `0` raw Mermaid fences, `0` emojis, `0` em-dashes, `0` prose exclamation marks) as a benefit-first product showcase for first-time visitors (`Why Synapse`, `From Core Deployment to Managed Fleet` with 4 expandable `<details>` modules, `Under the Hood` summary table, `Quick Start`, `For Developers` `<details>` blocks, `Documentation`, and `License`), while relocating the responsive `docs/readme/shots/dashboard-{1440,390}-dark.png` `<picture>` reference to `docs/DEVELOPMENT.md`.

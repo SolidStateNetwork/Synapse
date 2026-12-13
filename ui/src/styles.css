@@ -208,6 +208,11 @@ body {
   overflow-x: auto;
 }
 
+.syn-table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .syn-table {
   width: 100%;
   border-collapse: collapse;
@@ -235,6 +240,7 @@ body {
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 600;
+  white-space: nowrap;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
 }
@@ -334,8 +340,174 @@ body {
   gap: 1rem;
 }
 
+/* P3a widgets & status shadow views (tokens from :root only, zero new hex literals). */
+.syn-widget-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.syn-widget-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.syn-widget-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.syn-widget-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.syn-widget-link {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.syn-widget-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.syn-widget-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.syn-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.syn-checkbox-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0.8rem;
+  font-size: 0.82rem;
+}
+
+.syn-checkbox-row input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.syn-align-end {
+  align-items: flex-end;
+  margin-bottom: 0.85rem;
+}
+
+.syn-align-end .syn-field {
+  margin-bottom: 0;
+}
+
+.syn-input-sm {
+  width: auto;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.76rem;
+}
+
+.syn-textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
+.syn-plain-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.syn-plain-list li + li {
+  margin-top: 0.3rem;
+}
+
+.syn-nowrap {
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.syn-ref {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.syn-snapshot {
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+}
+
+.syn-snapshot p {
+  margin: 0;
+}
+
 @media (max-width: 640px) {
   .syn-shell {
     padding: 0.9rem 0.65rem 2rem;
+  }
+
+  /* Stack data tables into labelled rows so no column hides behind horizontal scroll. */
+  .syn-table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .syn-table-stack,
+  .syn-table-stack tbody,
+  .syn-table-stack tr {
+    display: block;
+    width: 100%;
+  }
+
+  .syn-table-stack tr {
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .syn-table-stack td {
+    display: block;
+    width: 100%;
+    padding: 0.3rem 0.15rem;
+    border-bottom: 0;
+  }
+
+  .syn-table-stack td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
   }
 }

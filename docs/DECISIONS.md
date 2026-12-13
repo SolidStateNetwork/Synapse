@@ -8,7 +8,7 @@
 
 - **`ADR-001`–`ADR-006`:** See [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md) (Core/Muscle outbound mTLS 1.3 + Yamux separation, deterministic Self-Lockout Guard & 3 autonomy tiers, 100% WebUI/AI/MCP parity, automatic Pre-Flight Checkpoints, `< 500` Go / `< 600` TS / `>= 90%` Go coverage gates, and Public Clean-Room single-repo isolation).
 
-## 2. Rebuild ADRs (`ADR-007`–`ADR-025`)
+## 2. Rebuild ADRs (`ADR-007`–`ADR-026`)
 
 | ADR | Plan ID | Title | Status | Date |
 | :--- | :--- | :--- | :--- | :--- |
@@ -31,6 +31,7 @@
 | [`ADR-023`](./adr/ADR-023-embedded-ui-stack-vite-react-spa.md) | `E2` / `D8` | Embedded UI Frontend Stack — Vite + React 19 SPA Delivered via Go `embed.FS` | Accepted | 2026-12-10 |
 | [`ADR-024`](./adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md) | `D9` / `D10` / `E19` | Strangler Stage 1 Front-Door Proxy, Signed Session Bridge, and Built-In TLS/ACME | Accepted | 2026-12-11 |
 | [`ADR-025`](./adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md) | `Z8` / `D1` / `D7` | Zero-Dependency `.deb`/`.rpm` Packaging (`nfpm`), `synapse install`, and `< 5 min` Fresh-VM Gate | Accepted | 2026-12-11 |
+| [`ADR-026`](./adr/ADR-026-p3a-widgets-status-shadow-modules.md) | `D5` / `ADR-011` / `ADR-012` | `P3a` `widgets` and `status` as Read-Only Shadow Modules with Core-Mediated Persistence | Accepted | 2026-12-13 |
 
 ## 3. How New ADRs Are Created
 

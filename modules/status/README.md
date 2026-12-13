@@ -1,21 +1,34 @@
 # Module: `status`
 
-- **Status:** `PLANNED, no code in this directory`
+- **Status:** `IMPLEMENTED (P3a, shadow mode)` — opt-in via `synapse --modules echo,widgets,status` ([`ADR-026`](../../docs/adr/ADR-026-p3a-widgets-status-shadow-modules.md))
 - **Phase:** `P3` (Read-only shadow mode, followed by Replacement Gate)
-- **Replaces:** Class `(a)` — legacy public-status exporter ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
+- **Replaces (after the Replacement Gate only):** Class `(a)` — legacy public-status exporter ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)). Uptime Kuma, Beszel, and the legacy exporter stay active in `P3a`.
 
 ## Purpose
 
-Generates and serves sanitized public and operator-facing service status summaries, component uptime bars, and incident notices derived from `health` monitors without exposing internal hostnames, private IPs, or cockpit credentials.
+Generates sanitized status summaries and incident notices for an operator preview without exposing internal hostnames, private IPs, or cockpit credentials. Every `/api/v2/status/*` response carries `"mode":"shadow"`; there is no public or unauthenticated route in `P3a`.
 
-## Contract
+## What Runs Where (`P3a`)
 
-Implements [`module.v1`](../../docs/contracts/module.v1.md) with its own `/healthz`, `/manifest`, and version.
+| Layer | Responsibility |
+| :--- | :--- |
+| **Core** (`internal/statussvc`, `internal/store`, `/api/v2/status/*`) | Pages, components, and incidents CRUD (admin), state resolution per component (`manual` -> `manual_state`, `widget` -> `widgets_ping_cache`, `health` -> `observed_state`), outbox consumer for `health.check.*`, audit, and `status.snapshot.published` on a changed `content_hash` |
+| **Module** (`synapse module status`) | Stateless engine: `GET /manifest` (`rights: ["events:consume"]`), `GET /healthz`, idempotent `POST /v1/events`, and `POST /v1/snapshot` (sanitize, sort, overall state, deterministic `content_hash`) |
 
-## Data / Events
+Without a running module, page data stays readable and editable, while `GET /api/v2/status/pages/{slug}/snapshot` answers `503`.
 
-- **Tables:** `status_pages`, `status_components`, `status_public_incidents`.
-- **Events:** Consumes `health.check.down`, `health.check.recovered`; emits `status.snapshot.published`.
+## Snapshot Rules
+
+- States: `operational`, `degraded`, `partial_outage`, `major_outage`, `maintenance`, `unknown`; `overall` is the highest-ranked state (`unknown` when there are no components or all are `unknown`).
+- Snapshots contain only page slug/title, component id/name/state, and incident fields. `source_ref`, URLs, hostnames, IPs, tile IDs, and node data never appear; titles, names, and bodies containing `://` or IP literals are rejected (`400`).
+- `content_hash` is SHA-256 over the canonical snapshot without `generated_at`.
+
+## Contract, Data & Events
+
+- **Contract:** [`module.v1`](../../docs/contracts/module.v1.md); imports only the stdlib and `internal/modulecontract` (`N4`).
+- **Tables (Core):** `status_pages`, `status_components`, `status_public_incidents` (migration `0004`).
+- **Events:** Consumes `health.check.down` / `health.check.recovered` with the provisional payload `{"component_id": "<status component id>"}` (aligned with the real `health` schema in `P3b`); emits `status.snapshot.published` (`{page_id, slug, overall, content_hash}`).
+- **Deferred to `P3b`:** Uptime history bars (require `health` monitors).
 
 ## Non-Goals
 
