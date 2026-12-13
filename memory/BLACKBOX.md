@@ -37,6 +37,18 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-049] 2026-12-13 23:25 (CET) – [ARCH-LEXICON / v2.5.1] Model-Independent Mandatory Browser Verification & Final Report Rule
+- **Actor:** Grok Bot (Synapse executor)
+- **Type:** `ARCHITECTURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Make the end-of-run browser verification (Playwright screenshots at desktop and mobile widths plus WCAG 2.1 AA `axe`) and the saved German final report mandatory for every model. The always-loaded `AGENTS.md` required the final report but named no mandatory browser verification; that expectation lived only in the `synapse-ui` skill and in task files, where it could be phrased as conditional ("if the environment allows").
+- **Completed Steps:**
+  1. Extended `.agents/rules/70-final-report.md` (rendered into `AGENTS.md`): rules apply identically to every model (Gemini, Claude, GPT, others); every run that changes UI must itself finish with Playwright/Chromium screenshots of every changed view at `1440` px and `390` px, a visual inspection with fixes, and a WCAG 2.1 AA `axe` run; the check is mandatory and task files cannot weaken it.
+  2. Documented where to run it: Playwright directly on a Linux box, desktop PC, or CI; on Termux only via `~/bin/synapse-browser` in `proot-distro` Ubuntu; sequential execution; impossible checks reported as `übersprungen (<Umgebung>: <Grund>)`.
+  3. Added an explicit ban on claiming browser checks, `axe` runs, tests, or gates in Blackbox entries, PRs, commits, memory files, or reports unless they were actually executed in the run.
+  4. Added a `Browser-Verifikation` row to section 6 of `docs/REPORT_TEMPLATE.md`; regenerated `AGENTS.md` (`45` lines `<= 70`).
+- **Verification:** `render-agent-files.py --check`, `verify-skills-lock.py`, `verify-lexicon-completeness.py`, and the PR CI checks (results recorded in the PR).
+
 ### [BB-048] 2026-12-13 22:46 (CET) – [SYNAPSE-CORE-P3A / v2.5.1] `widgets` & `status` Read-Only `module.v1` Shadow Modules with Core-Mediated Persistence (`ADR-026`)
 - **Actor:** Antigravity (Claude)
 - **Type:** `FEATURE` | `ARCHITECTURE` | `UI` | `TEST`

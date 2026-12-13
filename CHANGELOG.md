@@ -4,6 +4,9 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Changed (Agent Governance: Mandatory Browser Verification & Final Report, `BB-049`)
+- **Model-independent end-of-run rules** (`.agents/rules/70-final-report.md`, `AGENTS.md`, `docs/REPORT_TEMPLATE.md`): every run that changes UI must finish with Playwright screenshots of the changed views at `1440` px and `390` px, a visual inspection, and a WCAG 2.1 AA `axe` run, plus the saved German final report under `test-results/reports/`, identically for every model; claims about checks that were not executed are forbidden.
+
 ### Added (P3a: `widgets` & `status` Read-Only Shadow Modules, `ADR-026`)
 - **`module.v1` modules `modules/widgets` & `modules/status`** (`synapse module widgets|status`): stateless engines importing only the stdlib and `internal/modulecontract`; `widgets` declares `rights: []` and probes `http`/`api` targets with an SSRF guard (no proxies, no redirects, strict TLS, dial-time IP check blocking unspecified/multicast/link-local incl. cloud metadata, fixed `error_class` enum); `status` declares only `events:consume` and builds sanitized snapshots (state ranking, sorted output, deterministic SHA-256 `content_hash`, rejection of `://` and IP literals).
 - **Core-mediated persistence & services**: forward-only migration `0004_p3a_widgets_status.sql`, `internal/store` methods, `internal/widgetsvc` (validation, role filter, `5 s` scheduler, coalesced refresh, `widgets.target.offline|online` events, audit) and `internal/statussvc` (pages/components/incidents, state resolution, provisional `health.check.*` consumer, `status.snapshot.published`).
