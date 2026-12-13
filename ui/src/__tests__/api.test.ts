@@ -5,7 +5,9 @@ import {
   ApiV2Error,
   CSRF_HEADER,
   assertApiV2Path,
+  badgeClassForState,
   badgeClassForStatus,
+  isModuleNotRunningError,
   requestApiV2,
 } from "../api.ts";
 
@@ -84,4 +86,62 @@ test("badgeClassForStatus maps health, circuit, and job states accurately", () =
   assert.equal(badgeClassForStatus("healthy"), "syn-badge syn-badge-ok");
   assert.equal(badgeClassForStatus("degraded"), "syn-badge syn-badge-warn");
   assert.equal(badgeClassForStatus("circuit_open"), "syn-badge syn-badge-err");
+});
+
+test("requestApiV2 sends DELETE with X-CSRF-Token and supports JSON array bodies for imports", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const mockFetch = async (url: string, init?: RequestInit): Promise<Response> => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  await requestApiV2<{ ok: boolean }>("/widgets/grafana", {
+    method: "DELETE",
+    csrfToken: "csrf-del",
+    fetchImpl: mockFetch,
+  });
+  const delHeaders = calls[0].init?.headers as Record<string, string>;
+  assert.equal(calls[0].url, "/api/v2/widgets/grafana");
+  assert.equal(calls[0].init?.method, "DELETE");
+  assert.equal(delHeaders[CSRF_HEADER], "csrf-del");
+  assert.equal(delHeaders["Content-Type"], undefined);
+  assert.equal(calls[0].init?.body, undefined);
+
+  await requestApiV2<{ ok: boolean }>("/widgets/import", {
+    method: "POST",
+    csrfToken: "csrf-imp",
+    body: [{ id: "a1", title: "A", url: "https://a.example.com" }],
+    fetchImpl: mockFetch,
+  });
+  assert.equal(calls[1].init?.body, JSON.stringify([{ id: "a1", title: "A", url: "https://a.example.com" }]));
+
+  // GET never carries the CSRF header even if a token is supplied.
+  await requestApiV2<{ ok: boolean }>("/widgets", { csrfToken: "csrf-get", fetchImpl: mockFetch });
+  const getHeaders = calls[2].init?.headers as Record<string, string>;
+  assert.equal(getHeaders[CSRF_HEADER], undefined);
+});
+
+test("badgeClassForState maps widget and status states without relying on color alone", () => {
+  assert.equal(badgeClassForState("online"), "syn-badge syn-badge-ok");
+  assert.equal(badgeClassForState("operational"), "syn-badge syn-badge-ok");
+  assert.equal(badgeClassForState("degraded"), "syn-badge syn-badge-warn");
+  assert.equal(badgeClassForState("maintenance"), "syn-badge syn-badge-warn");
+  assert.equal(badgeClassForState("partial_outage"), "syn-badge syn-badge-warn");
+  assert.equal(badgeClassForState("offline"), "syn-badge syn-badge-err");
+  assert.equal(badgeClassForState("major_outage"), "syn-badge syn-badge-err");
+  assert.equal(badgeClassForState("unknown"), "syn-badge");
+  assert.equal(badgeClassForState("anything-else"), "syn-badge");
+});
+
+test("isModuleNotRunningError only matches 503 module-not-running API errors", () => {
+  assert.equal(
+    isModuleNotRunningError(new ApiV2Error("x", { status: 503, serverError: "status module not running" })),
+    true
+  );
+  assert.equal(
+    isModuleNotRunningError(new ApiV2Error("x", { status: 503, serverError: "status service is not configured" })),
+    false
+  );
+  assert.equal(isModuleNotRunningError(new ApiV2Error("x", { status: 500, serverError: "module not running" })), false);
+  assert.equal(isModuleNotRunningError(new Error("module not running")), false);
 });

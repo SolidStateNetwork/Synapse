@@ -24,12 +24,12 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/frontdoor"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/jobs"
-	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
-	"github.com/SolidStateNetwork/Synapse/internal/modules"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
+	"github.com/SolidStateNetwork/Synapse/modules/status"
+	"github.com/SolidStateNetwork/Synapse/modules/widgets"
 )
 
 const (
@@ -166,6 +166,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		defer cancelMod()
 		_ = sup.Shutdown(shutModCtx)
 	}()
+	domain, err := initDomainServices(ctx, *enabledModulesFlag, sup, st, aud, outbox)
+	if err != nil {
+		return err
+	}
+	defer domain.stop()
 	outbox.Start(ctx)
 
 	nodeHub := hub.NewHub(filepath.Join(dataDir, "projects"))
@@ -197,6 +202,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Jobs:      jobQueue,
 		Projects:  projSvc,
 		Tokens:    tokIssuer,
+		Widgets:   domain.widgets,
+		Status:    domain.status,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
 	})
@@ -265,55 +272,11 @@ func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.W
 	switch name {
 	case echo.ModuleName:
 		return echo.RunProcess(ctx, args[1:], version, stdout, stderr)
+	case widgets.ModuleName:
+		return widgets.RunProcess(ctx, args[1:], version, stdout, stderr)
+	case status.ModuleName:
+		return status.RunProcess(ctx, args[1:], version, stdout, stderr)
 	default:
 		return fmt.Errorf("unknown built-in module.v1 target %q", name)
 	}
-}
-
-func initSupervisorAndModules(
-	ctx context.Context,
-	dataDir, rawEnabled string,
-	st *store.Store,
-	v *vault.Vault,
-	aud *audit.Logger,
-	outbox *events.Outbox,
-) (*modules.Supervisor, error) {
-	sup, err := modules.NewSupervisor(modules.Config{
-		DataDir:        dataDir,
-		HealthInterval: 10 * time.Second,
-	}, st, v, aud)
-	if err != nil {
-		return nil, fmt.Errorf("init module supervisor: %w", err)
-	}
-
-	exePath, err := os.Executable()
-	if err != nil {
-		return nil, fmt.Errorf("resolve executable path: %w", err)
-	}
-
-	enabledSet := make(map[string]bool)
-	for _, part := range strings.Split(rawEnabled, ",") {
-		p := strings.ToLower(strings.TrimSpace(part))
-		if p != "" && p != "none" {
-			enabledSet[p] = true
-		}
-	}
-
-	if err := sup.Register(ctx, modules.ModuleSpec{
-		Name:          echo.ModuleName,
-		Command:       exePath,
-		Args:          []string{"module", echo.ModuleName},
-		AllowedRights: echo.DefaultRights(),
-		AutoStart:     enabledSet[echo.ModuleName],
-	}); err != nil {
-		return nil, err
-	}
-
-	_ = outbox.RegisterConsumer(ctx, "module:"+echo.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
-		_, dErr := sup.DeliverEvent(c, echo.ModuleName, env)
-		return dErr
-	})
-
-	_ = sup.StartAll(ctx)
-	return sup, nil
 }

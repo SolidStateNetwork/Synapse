@@ -9,6 +9,8 @@ import {
   type NodeSummary,
   type ProjectRecord,
   type PublicUser,
+  type StatusPage,
+  type WidgetItem,
   requestApiV2,
 } from "./api";
 import { FirstStartSetupWizard, LoginView, TOTPManagementCard } from "./components/AuthViews";
@@ -18,10 +20,12 @@ import {
   NodesReadOnlyPanel,
 } from "./components/DashboardViews";
 import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
+import { StatusPanel } from "./components/StatusViews";
+import { WidgetsPanel } from "./components/WidgetsViews";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 
-type TabID = "modules" | "projects" | "nodes" | "enroll" | "audit" | "security";
+type TabID = "modules" | "projects" | "nodes" | "widgets" | "status" | "enroll" | "audit" | "security";
 
 export default function App(): React.ReactElement {
   const { t, formatNumber, localizeError } = useI18n();
@@ -38,8 +42,32 @@ export default function App(): React.ReactElement {
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [jobStats, setJobStats] = useState<JobStats | null>(null);
+  const [widgets, setWidgets] = useState<WidgetItem[]>([]);
+  const [widgetsModuleAvailable, setWidgetsModuleAvailable] = useState(false);
+  const [statusPages, setStatusPages] = useState<StatusPage[]>([]);
+  const [statusModuleAvailable, setStatusModuleAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
+
+  const loadShadowModuleData = useCallback(async () => {
+    // Widgets and status are opt-in shadow modules; their reads never block the rest of the dashboard.
+    const [widgetRes, statusRes] = await Promise.allSettled([
+      requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
+      requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
+    ]);
+    if (widgetRes.status === "fulfilled") {
+      setWidgets(widgetRes.value.items || []);
+      setWidgetsModuleAvailable(Boolean(widgetRes.value.module_available));
+    } else {
+      setRawError(widgetRes.reason);
+    }
+    if (statusRes.status === "fulfilled") {
+      setStatusPages(statusRes.value.pages || []);
+      setStatusModuleAvailable(Boolean(statusRes.value.module_available));
+    } else {
+      setRawError(statusRes.reason);
+    }
+  }, []);
 
   const loadDashboardData = useCallback(async (currentUser: PublicUser) => {
     try {
@@ -51,6 +79,7 @@ export default function App(): React.ReactElement {
       setModules(modRes.modules || []);
       setProjects(projRes.projects || []);
       setNodes(nodeRes.nodes || []);
+      await loadShadowModuleData();
 
       if (currentUser.role === "admin") {
         const [audRes, jobRes] = await Promise.all([
@@ -67,7 +96,7 @@ export default function App(): React.ReactElement {
     } catch (err) {
       setRawError(err);
     }
-  }, []);
+  }, [loadShadowModuleData]);
 
   const refreshAuthState = useCallback(async () => {
     setRawError(null);
@@ -217,6 +246,20 @@ export default function App(): React.ReactElement {
         >
           {t("tabs.nodes", { count: formatNumber(nodes.length) })}
         </button>
+        <button
+          type="button"
+          className={activeTab === "widgets" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("widgets")}
+        >
+          {t("tabs.widgets", { count: formatNumber(widgets.length) })}
+        </button>
+        <button
+          type="button"
+          className={activeTab === "status" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("status")}
+        >
+          {t("tabs.status", { count: formatNumber(statusPages.length) })}
+        </button>
         {isAdmin ? (
           <button
             type="button"
@@ -264,6 +307,27 @@ export default function App(): React.ReactElement {
         />
       ) : null}
       {activeTab === "nodes" ? <NodesReadOnlyPanel nodes={nodes} /> : null}
+      {activeTab === "widgets" ? (
+        <WidgetsPanel
+          items={widgets}
+          moduleAvailable={widgetsModuleAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onItemsChanged={setWidgets}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "status" ? (
+        <StatusPanel
+          pages={statusPages}
+          moduleAvailable={statusModuleAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
       {activeTab === "enroll" && isAdmin ? (
         <ConnectServerPanel
           projects={projects}

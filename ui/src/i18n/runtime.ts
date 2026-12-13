@@ -123,6 +123,9 @@ export function localizeApiError(
     if (err.status === 429) {
       return tFn("error.http_429");
     }
+    if (err.status === 503 && (err.serverError || "").includes("module not running")) {
+      return tFn("error.module_not_running");
+    }
     return err.serverError || err.message;
   }
   return err instanceof Error ? err.message : String(err);
