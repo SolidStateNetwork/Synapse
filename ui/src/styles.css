@@ -240,6 +240,7 @@ body {
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 600;
+  white-space: nowrap;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
 }
@@ -443,8 +444,70 @@ body {
   font-size: 0.85rem;
 }
 
+.syn-plain-list li + li {
+  margin-top: 0.3rem;
+}
+
+.syn-nowrap {
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.syn-ref {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.syn-snapshot {
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+}
+
+.syn-snapshot p {
+  margin: 0;
+}
+
 @media (max-width: 640px) {
   .syn-shell {
     padding: 0.9rem 0.65rem 2rem;
+  }
+
+  /* Stack data tables into labelled rows so no column hides behind horizontal scroll. */
+  .syn-table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .syn-table-stack,
+  .syn-table-stack tbody,
+  .syn-table-stack tr {
+    display: block;
+    width: 100%;
+  }
+
+  .syn-table-stack tr {
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .syn-table-stack td {
+    display: block;
+    width: 100%;
+    padding: 0.3rem 0.15rem;
+    border-bottom: 0;
+  }
+
+  .syn-table-stack td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
   }
 }

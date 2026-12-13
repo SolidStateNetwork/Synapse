@@ -9,7 +9,7 @@ All notable changes to **Synapse** are documented in this file.
 - **Core-mediated persistence & services**: forward-only migration `0004_p3a_widgets_status.sql`, `internal/store` methods, `internal/widgetsvc` (validation, role filter, `5 s` scheduler, coalesced refresh, `widgets.target.offline|online` events, audit) and `internal/statussvc` (pages/components/incidents, state resolution, provisional `health.check.*` consumer, `status.snapshot.published`).
 - **API**: `/api/v2/widgets` (+ `/{id}`, `/import`, `/refresh`) and `/api/v2/status/pages/*` (session auth, CSRF on mutations, admin-only writes, every status response tagged `"mode":"shadow"`, `503` when a module is not running).
 - **Supervisor**: `Supervisor.CallJSONWithTimeout` for long probe batches with unchanged circuit-breaker semantics (default `2 s` budget for `/healthz` and events stays).
-- **Embedded UI**: bilingual `Widgets` and `Status` tabs (tile grid without iframes, shadow banner, snapshot preview, `ConfirmModal` deletions), `DELETE` support in `requestApiV2`, and `129` new `de`/`en` catalog keys.
+- **Embedded UI**: bilingual `Widgets` and `Status` tabs (tile grid without iframes, shadow banner, snapshot preview, `ConfirmModal` deletions), `DELETE` support in `requestApiV2`, and `129` new `de`/`en` catalog keys; status tables stack into labelled rows below `640 px` so no column hides behind horizontal scroll at `390 px`.
 - Both modules are opt-in (`--modules echo,widgets,status`); the default stays `echo`, and Uptime Kuma, Beszel, and the legacy public-status exporter are not replaced.
 
 ### Changed & Documentation (Product-Showcase README, `--syn-*` Hero-Banner & Operator-Workflow SVGs & `copywriting` Skill)

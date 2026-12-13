@@ -200,7 +200,7 @@ export function StatusPanel({
             {t("status.components_title")}
           </h3>
           <div className="syn-table-wrap" role="region" tabIndex={0} aria-labelledby="status-components-heading">
-            <table className="syn-table">
+            <table className="syn-table syn-table-stack">
               <thead>
                 <tr>
                   <th scope="col">{t("status.col_name")}</th>
@@ -217,18 +217,18 @@ export function StatusPanel({
                 ) : (
                   components.map((c) => (
                     <tr key={c.id}>
-                      <td>
+                      <td data-label={t("status.col_name")}>
                         <strong>{c.name}</strong>
                       </td>
-                      <td>
+                      <td data-label={t("status.col_source")}>
                         {t(sourceKey(c.source_kind))}
-                        {isAdmin && c.source_ref ? <span className="syn-mono"> · {c.source_ref}</span> : null}
+                        {isAdmin && c.source_ref ? <span className="syn-mono syn-ref"> · {c.source_ref}</span> : null}
                       </td>
-                      <td>
+                      <td data-label={t("status.col_state")}>
                         <span className={badgeClassForState(c.state)}>{t(statusStateKey(c.state))}</span>
                       </td>
                       {isAdmin ? (
-                        <td>
+                        <td data-label={t("status.col_actions")}>
                           <div className="syn-actions">
                             {c.source_kind === "manual" ? (
                               <select
@@ -274,7 +274,7 @@ export function StatusPanel({
             {t("status.incidents_title")}
           </h3>
           <div className="syn-table-wrap" role="region" tabIndex={0} aria-labelledby="status-incidents-heading">
-            <table className="syn-table">
+            <table className="syn-table syn-table-stack">
               <thead>
                 <tr>
                   <th scope="col">{t("status.col_title")}</th>
@@ -292,19 +292,21 @@ export function StatusPanel({
                 ) : (
                   incidents.map((inc) => (
                     <tr key={inc.id}>
-                      <td>
+                      <td data-label={t("status.col_title")}>
                         <strong>{inc.title}</strong>
                         {inc.body ? <p className="syn-subtitle">{inc.body}</p> : null}
                       </td>
-                      <td>{t(severityKey(inc.severity))}</td>
-                      <td>
+                      <td data-label={t("status.col_severity")}>{t(severityKey(inc.severity))}</td>
+                      <td data-label={t("status.col_state")}>
                         <span className={inc.state === "open" ? "syn-badge syn-badge-warn" : "syn-badge syn-badge-ok"}>
                           {inc.state === "open" ? t("status.incident_open") : t("status.incident_resolved")}
                         </span>
                       </td>
-                      <td className="syn-mono">{formatDateTime(inc.started_at)}</td>
+                      <td className="syn-mono syn-nowrap" data-label={t("status.col_started")}>
+                        {formatDateTime(inc.started_at)}
+                      </td>
                       {isAdmin ? (
-                        <td>
+                        <td data-label={t("status.col_actions")}>
                           <button
                             className="syn-btn syn-btn-sm"
                             type="button"
@@ -342,19 +344,23 @@ export function StatusPanel({
             </button>
           </div>
           {snapshot ? (
-            <div className="syn-stack" aria-live="polite">
+            <div className="syn-stack syn-snapshot" aria-live="polite">
               <p>
                 <span className={badgeClassForState(snapshot.overall)}>
                   {t("status.snapshot_overall", { state: t(statusStateKey(snapshot.overall)) })}
                 </span>
               </p>
-              <ul className="syn-plain-list">
-                {snapshot.components.map((c) => (
-                  <li key={c.id}>
-                    {c.name}: <span className={badgeClassForState(c.state)}>{t(statusStateKey(c.state))}</span>
-                  </li>
-                ))}
-              </ul>
+              {snapshot.components.length === 0 ? (
+                <p className="syn-subtitle">{t("status.components_empty")}</p>
+              ) : (
+                <ul className="syn-plain-list">
+                  {snapshot.components.map((c) => (
+                    <li key={c.id}>
+                      {c.name}: <span className={badgeClassForState(c.state)}>{t(statusStateKey(c.state))}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <p className="syn-subtitle syn-mono">{t("status.snapshot_hash", { hash: snapshot.content_hash })}</p>
               <p className="syn-subtitle">{t("status.snapshot_generated", { time: formatDateTime(snapshot.generated_at) })}</p>
             </div>

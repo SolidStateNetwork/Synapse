@@ -14,7 +14,7 @@
 | **Current Version** | **`v2.5.1`** |
 | **License** | Source-Available (Non-Commercial) — see [`LICENSE`](../LICENSE) |
 | **Architectural Paradigm** | **Core ("The Brain")** & **Muscle ("The Hands")** over Outbound-Only **mTLS 1.3 + Yamux Multiplexing** |
-| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 30 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `19/19` `ui` tests) |
+| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 30 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `24/24` `ui` tests) |
 
 ---
 
