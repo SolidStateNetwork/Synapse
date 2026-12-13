@@ -4,6 +4,9 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (Antigravity Hooks, `BB-050`)
+- **Portable hook commands** (`.agents/hooks.json`): the `SessionStart` and `Stop` hooks now call `python3 ./scripts/...` with a fallback to `python`, and resolve the scripts relative to `.agents/`, so they run on Linux hosts without `python`, on Termux, and on Windows.
+
 ### Changed (Agent Governance: Mandatory Browser Verification & Final Report, `BB-049`)
 - **Model-independent end-of-run rules** (`.agents/rules/70-final-report.md`, `AGENTS.md`, `docs/REPORT_TEMPLATE.md`): every run that changes UI must finish with Playwright screenshots of the changed views at `1440` px and `390` px, a visual inspection, and a WCAG 2.1 AA `axe` run, plus the saved German final report under `test-results/reports/`, identically for every model; claims about checks that were not executed are forbidden.
 
