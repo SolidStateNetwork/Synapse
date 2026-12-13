@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import time
 
 
 def read_snippet(filepath: str, max_lines: int = 55) -> str:
@@ -16,8 +17,20 @@ def read_snippet(filepath: str, max_lines: int = 55) -> str:
         return "(file unreadable)"
 
 
+def write_session_marker(repo_root: str) -> None:
+    """Record the session start time so the Stop hook can detect a missing report."""
+    try:
+        marker_dir = os.path.join(repo_root, "test-results")
+        os.makedirs(marker_dir, exist_ok=True)
+        with open(os.path.join(marker_dir, ".synapse-session-start"), "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except Exception:
+        pass
+
+
 def main() -> None:
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    write_session_marker(repo_root)
     state_path = os.path.join(repo_root, "memory", "PROJECT_STATE.md")
     blackbox_path = os.path.join(repo_root, "memory", "BLACKBOX.md")
 
