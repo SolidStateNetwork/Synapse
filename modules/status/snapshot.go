@@ -59,10 +59,12 @@ type SnapshotPage struct {
 
 // SnapshotComponentInput is one component row supplied by the Core.
 type SnapshotComponentInput struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	SortOrder int    `json:"sort_order"`
-	State     string `json:"state"`
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	SortOrder int         `json:"sort_order"`
+	State     string      `json:"state"`
+	Uptime    []UptimeDay `json:"uptime,omitempty"`
+	Uptime30D *float64    `json:"uptime_30d"`
 }
 
 // SnapshotIncident is one incident row; the same shape is used for input and output.
@@ -86,9 +88,11 @@ type SnapshotRequest struct {
 
 // SnapshotComponent is the public, allowlisted projection of a component.
 type SnapshotComponent struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	State string `json:"state"`
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	State     string      `json:"state"`
+	Uptime    []UptimeDay `json:"uptime,omitempty"`
+	Uptime30D *float64    `json:"uptime_30d"`
 }
 
 // Snapshot is the sanitized, deterministic public status snapshot.
@@ -244,7 +248,7 @@ func BuildSnapshot(req SnapshotRequest, now time.Time) (Snapshot, error) {
 	outComps := make([]SnapshotComponent, 0, len(comps))
 	for _, c := range comps {
 		states = append(states, c.State)
-		outComps = append(outComps, SnapshotComponent{ID: c.ID, Name: c.Name, State: c.State})
+		outComps = append(outComps, SnapshotComponent{ID: c.ID, Name: c.Name, State: c.State, Uptime: c.Uptime, Uptime30D: c.Uptime30D})
 	}
 
 	canon := canonicalSnapshot{
@@ -288,6 +292,9 @@ func validateComponents(in []SnapshotComponentInput) ([]SnapshotComponentInput, 
 		}
 		if StateRank(c.State) < 0 {
 			return nil, fmt.Errorf("%s.state is invalid", field)
+		}
+		if err := validateUptime(c.Uptime, c.Uptime30D); err != nil {
+			return nil, err
 		}
 		out = append(out, c)
 	}

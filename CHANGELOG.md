@@ -4,6 +4,10 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Slice2 Uptime Backend, `BB-059`)
+- Compute 30 consecutive UTC calendar buckets and nullable sample-weighted availability from health samples, excluding future measurements and preserving no-data days.
+- Forward uptime only for health-sourced status components; validate and include allowlisted date/ratio data in deterministic snapshot hashes without source references, monitor IDs or hosts. Health UI and accessible bars remain pending.
+
 ### Added (P3b Health Integration, `BB-058`)
 - Add authenticated `/api/v2/health` monitor CRUD, samples, incidents, coalesced refresh and target-free JSON/CSV export with existing session, role and CSRF semantics. Reads remain available from SQLite when the module is disabled; probe/refresh operations return `503`.
 - Register `health` as an opt-in `module.v1` process with scheduler lifecycle and final monitor-based status event handling, while retaining deprecated `component_id` event compatibility and the `echo`-only default.

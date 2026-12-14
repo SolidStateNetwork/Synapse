@@ -116,9 +116,9 @@ func TestBuildSnapshotSortingOverallAndGeneratedAt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustJSON(t, snap.Components); !strings.HasPrefix(got, `[{"id":"first"`) ||
-		!strings.Contains(got, `"m","name":"Alpha","state":"operational"},{"id":"a"`) {
-		t.Fatalf("tie-break order wrong: %s", got)
+	if len(snap.Components) != 4 || snap.Components[0].ID != "first" ||
+		snap.Components[1].ID != "m" || snap.Components[2].ID != "a" || snap.Components[3].ID != "z" {
+		t.Fatalf("tie-break order wrong: %+v", snap.Components)
 	}
 	if snap.Incidents[0].ID != "a" || snap.GeneratedAt != "2025-12-31T23:59:59Z" || snap.Overall != StateOperational {
 		t.Fatalf("unexpected tie snapshot: %+v", snap)

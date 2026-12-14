@@ -127,7 +127,8 @@
    - [x] **P3b Slice1b persistence part (`BB-056`):** Migration `0005` (monitors/state, samples, incidents, certificate keys) and configuration CRUD with atomic 200-monitor ceiling; fresh/v4 upgrades, checksums, constraints and cascades tested. No service or runtime integration delivered.
    - [x] **P3b Slice1b Core service (`BB-057`):** Independently usable healthsvc validation/CRUD, injected dependencies, bounded scheduler, thresholds/incidents, samples/24-hour sample availability, daily retention, audit and transactional final health/certificate events; inventory 33 first-party packages. Race coverage healthsvc 96.8%, store 90.9%, events 91.8%; real engine and restart test passed.
     - [x] **P3b Slice1 integration (`BB-058`):** Authenticated shadow Health API/export, CLI dispatch, opt-in supervisor/scheduler lifecycle, final monitor-based status events with deprecated `component_id` compatibility, and built-binary up/down/outbox smoke. Health UI, uptime bars, host telemetry, Axon A/B and minisign remain open.
-  - [ ] **P3b:** `health` module, `axon` v3 safe A/B update, `minisign` (`ADR-021`), final `health.check.*` schema, uptime bars.
+     - [x] **P3b Slice2 backend (`BB-059`):** Sample-weighted 30-day UTC health uptime, nullable no-data buckets and sanitized deterministic snapshots. UI bars and Health tab remain pending; not complete Slice2.
+   - [ ] **P3b:** `health` module, `axon` v3 safe A/B update, `minisign` (`ADR-021`), final `health.check.*` schema, uptime bars.
   - [ ] **P3c:** TS-to-Go Stage 2 (`metrics`, read-only `alerts`).
   - [ ] Replacement Gate for Uptime Kuma, Beszel, and the legacy public-status exporter (after a 14-day shadow run activated by the project owner).
 - [ ] **P4:** Live `logs` and `alerts` engine (rules, built-in SMTP, `ntfy`/webhook, morning briefing) + Replacement Gate & TS-to-Go Stage 3.

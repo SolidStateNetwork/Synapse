@@ -37,6 +37,15 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-059] 2026-12-14 21:55 (UTC) – [ARCH-LEXICON / v2.5.1] Slice2 UTC Uptime Backend
+- **Actor:** Engineering agent
+- **Type:** `FEATURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Split Slice2 into bounded backend and UI parts; this part does not deliver the Health tab or bars.
+- **Completed Steps:** Added sample-weighted 30-day UTC buckets (today plus 29 days), nullable no-data ratios and future-sample exclusion. Core forwards uptime only for health sources. Status renderer validates consecutive dates and finite ratios, allowlists uptime fields and includes them in deterministic hashes. No dependencies, migrations or protected-path changes.
+- **Verification:** Focused race coverage store 91.0%, statussvc 96.2%, status 97.7%. Full coverage script ran all 33 first-party packages at >=90% and failed only for the authorized excluded third-party flatted (0%); no script change. Four-module vet, changed-file gofmt and diff check passed. Core-web typecheck and 97/97 tests, README 10/10, diagram check 10/10, repo settings 25/25 passed. Browser regression 126/128 clean, 2 existing warnings, 0 failures (`test-results/ui-check/20261214T215055Z/summary.md`); no visual inspection claim. CI/merge pending.
+- **Remaining:** Health UI, accessible uptime bars, localization and expanded browser fixtures/registry; Slice2 and P3b remain open.
+
 ### [BB-058] 2026-12-14 21:10 (UTC) – [SYNAPSE-CORE-P3B / v2.5.1] Health Slice1 Integration
 - **Actor:** Engineering agent
 - **Type:** `FEATURE` | `SECURITY` | `TEST`

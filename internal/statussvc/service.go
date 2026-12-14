@@ -178,9 +178,11 @@ type PageDetail struct {
 
 // SnapshotComponent is a sanitized component inside a rendered snapshot.
 type SnapshotComponent struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	State string `json:"state"`
+	ID        string            `json:"id"`
+	Name      string            `json:"name"`
+	State     string            `json:"state"`
+	Uptime    []store.HealthDay `json:"uptime,omitempty"`
+	Uptime30D *float64          `json:"uptime_30d"`
 }
 
 // Snapshot is the sanitized page rendering returned by the status module.
