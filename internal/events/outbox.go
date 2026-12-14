@@ -183,6 +183,21 @@ func (o *Outbox) RegisterConsumer(ctx context.Context, consumerName string, fn D
 // Publish persists an event and its per-consumer delivery rows atomically. Publishing with an
 // existing IdempotencyKey is idempotent and returns (existingEvent, true, nil).
 func (o *Outbox) Publish(ctx context.Context, in PublishInput) (*Event, bool, error) {
+	return o.publish(ctx, nil, in)
+}
+
+// PublishTx stages an event and delivery rows in the caller's transaction.
+// The caller owns commit/rollback; polling discovers committed rows without a wake.
+// The transaction must belong to the same Store as this Outbox.
+func (o *Outbox) PublishTx(ctx context.Context, tx *sql.Tx, in PublishInput) (*Event, bool, error) {
+	if tx == nil {
+		return nil, false, errors.New("events: transaction is required")
+	}
+	return o.publish(ctx, tx, in)
+}
+
+func (o *Outbox) publish(ctx context.Context, tx *sql.Tx, in PublishInput) (*Event, bool, error) {
+	owned := tx == nil
 	topic := strings.TrimSpace(in.Topic)
 	if topic == "" {
 		return nil, false, errors.New("events: topic is required")
@@ -225,11 +240,14 @@ func (o *Outbox) Publish(ctx context.Context, in PublishInput) (*Event, bool, er
 	now := o.cfg.Now().UTC()
 	nowStr := now.Format(timestampLayout)
 
-	tx, err := o.store.WriterDB().BeginTx(ctx, nil)
-	if err != nil {
-		return nil, false, fmt.Errorf("begin publish tx: %w", err)
+	if owned {
+		var err error
+		tx, err = o.store.WriterDB().BeginTx(ctx, nil)
+		if err != nil {
+			return nil, false, fmt.Errorf("begin publish tx: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
 	}
-	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.ExecContext(
 		ctx,
@@ -269,11 +287,12 @@ func (o *Outbox) Publish(ctx context.Context, in PublishInput) (*Event, bool, er
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return nil, false, fmt.Errorf("commit publish tx: %w", err)
+	if owned {
+		if err := tx.Commit(); err != nil {
+			return nil, false, fmt.Errorf("commit publish tx: %w", err)
+		}
+		o.signalWake()
 	}
-
-	o.signalWake()
 	return &Event{
 		ID:             eventID,
 		TenantID:       tenantID,

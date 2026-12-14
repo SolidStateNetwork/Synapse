@@ -6,7 +6,7 @@
 
 ## Purpose
 
-The stateless engine executes HTTP, TCP-connect and strictly verified TLS-certificate expiry probes. Scheduling, uptime/latency persistence and events will be mediated by Core in the next Slice1 part. Host/container telemetry belongs to Slice3. ICMP/ping is excluded from P3b because raw sockets require elevated capabilities; TCP-connect is the unprivileged alternative. The operational path must remain usable without the embedded UI or `ai` (`Z5`).
+The stateless engine executes HTTP, TCP-connect and strictly verified TLS-certificate expiry probes. Core now provides independently usable scheduling, persistence and events through `internal/healthsvc`; see [Core service integration](../../docs/health-service.md). Authenticated API/export, CLI dispatch, supervisor activation and status compatibility remain pending. Host/container telemetry belongs to Slice3. ICMP/ping is excluded from P3b because raw sockets require elevated capabilities; TCP-connect is the unprivileged alternative.
 
 ## Contract
 
@@ -20,8 +20,8 @@ HTTP uses HEAD, falling back to GET on 405/501 and discarding at most 4 KiB. Red
 
 ## Data / Events
 
-- **Planned Core tables:** `health_monitors`, `health_probe_samples`, `health_incidents`; `health_host_metrics` in Slice3.
-- **Planned Core events:** `health.check.down`, `health.check.recovered`, `health.cert.expiring`; `health.node.anomaly` in Slice3. The engine itself does not publish events.
+- **Core tables:** Migration `0005` provides `health_monitors`, `health_probe_samples`, `health_incidents` and exact certificate notification keys; `health_host_metrics` remains Slice3.
+- **Core service events:** `health.check.down`, `health.check.recovered`, `health.cert.expiring`, atomically persisted with observations; runtime activation remains pending. `health.node.anomaly` remains Slice3. The engine itself does not publish events.
 
 ## Non-Goals
 

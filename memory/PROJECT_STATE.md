@@ -14,7 +14,7 @@
 | **Current Version** | **`v2.5.1`** |
 | **License** | Source-Available (Non-Commercial) — see [`LICENSE`](../LICENSE) |
 | **Architectural Paradigm** | **Core ("The Brain")** & **Muscle ("The Hands")** over Outbound-Only **mTLS 1.3 + Yamux Multiplexing** |
-| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 32 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `24/24` `ui` tests) |
+| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 33 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `24/24` `ui` tests) |
 
 ---
 
@@ -48,6 +48,8 @@
 ---
 
 ## 4. Current Test & Verification Status
+
+- **Health Core service (`BB-057`):** `internal/healthsvc` adds validated CRUD, injected caller/clock/audit/outbox, 5-second scheduler with 50-target batches and max-timeout-plus-two-second budget, threshold incidents, persistent samples/24-hour sample availability and daily 30-day retention. `CommitHealthResult` stages results/incidents/cert keys and `PublishTx` events in one transaction; rollback and exact expiry dedup tested. Race coverage: healthsvc 96.8%, store 90.9%, events 91.8%; inventory now 33 first-party packages. Real engine up/down + Store restart test passed. API/export, CLI/supervisor activation, status compatibility and full binary smoke remain pending; Slice1/P3b remain open.
 
 - **Slice1b persistence part (`BB-056`):** Migration `0005` adds Core health monitors/state, samples, incidents and certificate notification keys. Store configuration CRUD enforces an atomic 200-monitor cap without overwriting observed state/counters. Fresh/v4 upgrade, checksum, cascade, constraint and concurrent-capacity tests are included. No new Go package (inventory remains 32). Service validation, scheduler, thresholds, daily 30-day retention, audit/events, API/export, wiring and status compatibility remain pending; neither full Slice1b nor Slice1/P3b is delivered.
 
