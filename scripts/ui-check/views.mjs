@@ -47,6 +47,65 @@ async function snapshot(h) {
   await h.page.getByText(h.re("status.snapshot_hash", { exact: false })).first().waitFor();
 }
 
+export function assertFormOpening({ top, fieldBottom, viewportHeight, focused }) {
+  if (top < -1 || top >= viewportHeight || fieldBottom > viewportHeight) {
+    throw new Error("Edit form heading and first field must be in the viewport");
+  }
+  if (!focused) throw new Error("Edit form must focus its first field");
+}
+
+async function widgetEditor(h) {
+  const form = h.page.getByRole("form", { name: h.re("widgets.form_edit_title") });
+  await form.waitFor();
+  const id = await form.getAttribute("aria-labelledby");
+  // Poll geometry directly: locator actions must not scroll the form on behalf of the application.
+  await h.page.waitForFunction((headingId) => {
+    const heading = document.getElementById(headingId);
+    const region = heading?.closest('[role="region"]');
+    const first = region?.querySelector("input");
+    if (!heading || !region || !first) return false;
+    const top = region.getBoundingClientRect().top;
+    return top >= -1 && top < innerHeight && first.getBoundingClientRect().bottom <= innerHeight && document.activeElement === first;
+  }, id);
+  const metrics = await form.evaluate((element) => ({
+    top: element.closest('[role="region"]').getBoundingClientRect().top,
+    fieldBottom: element.querySelector("input").getBoundingClientRect().bottom,
+    viewportHeight: innerHeight,
+    focused: document.activeElement === element.querySelector("input"),
+  }));
+  assertFormOpening(metrics);
+  return form;
+}
+
+async function assertEditReturn(h) {
+  const opener = h.page.getByRole("button", { name: h.re("widgets.action_edit") }).first();
+  await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+  if (!(await opener.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Closing the widget editor must return focus to its opener");
+  }
+}
+
+async function prepareWidgetEdit(h) {
+  await h.tab("widgets");
+  const opener = h.page.getByRole("button", { name: h.re("widgets.action_edit") }).first();
+  await h.page.emulateMedia({ reducedMotion: "reduce" });
+  await opener.click();
+  await widgetEditor(h);
+  await h.page.keyboard.press("Escape");
+  await assertEditReturn(h);
+  await h.page.emulateMedia({ reducedMotion: "no-preference" });
+  await opener.click();
+  const form = await widgetEditor(h);
+  // A state update must preserve focus on a field other than the opening target.
+  const category = form.getByRole("textbox", { name: h.re("widgets.form_category") });
+  const original = await category.inputValue();
+  await category.fill(`${original}x`);
+  if (!(await category.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Editing a field must not steal focus back to the title");
+  }
+  await category.fill(original);
+}
+
 const operationsMarker = (h) => () => h.page.getByText("Backup window overrun", { exact: true }).first().waitFor();
 const emptyPageMarker = (h) => () => h.page.getByText(h.re("status.components_empty")).first().waitFor();
 
@@ -180,14 +239,34 @@ export const VIEWS = [
     tab: "widgets",
     seeded: true,
     description: "Widget edit form opened from the first tile",
-    labels: ["widgets.action_edit", "widgets.form_edit_title", "widgets.form_cancel"],
+    labels: ["widgets.action_edit", "widgets.form_edit_title", "widgets.form_cancel", "widgets.form_category"],
+    prepare: prepareWidgetEdit,
+    cleanup: async (h) => {
+      await h.page.getByRole("button", { name: h.re("widgets.form_cancel") }).first().click();
+      await assertEditReturn(h);
+    },
+  },
+  {
+    id: "widgets-edit-save",
+    phase: "session",
+    roles: ADMIN,
+    tab: "widgets",
+    seeded: true,
+    mutates: true,
+    description: "Saving an unchanged widget returns focus to the edit opener",
+    labels: ["widgets.action_edit", "widgets.form_edit_title", "widgets.form_submit_save"],
     prepare: async (h) => {
       await h.tab("widgets");
       await h.page.getByRole("button", { name: h.re("widgets.action_edit") }).first().click();
-      await heading(h, "widgets.form_edit_title");
+      await widgetEditor(h);
     },
     cleanup: async (h) => {
-      await h.page.getByRole("button", { name: h.re("widgets.form_cancel") }).first().click();
+      const response = h.page.waitForResponse((res) => res.request().method() === "PATCH" && res.url().includes("/api/v2/widgets/"));
+      await h.page.getByRole("button", { name: h.re("widgets.form_submit_save") }).click();
+      if (!(await response).ok()) throw new Error("Saving the widget failed");
+      await h.page.getByRole("form", { name: h.re("widgets.form_edit_title") }).waitFor({ state: "hidden" });
+      await h.page.waitForLoadState("networkidle");
+      await assertEditReturn(h);
     },
   },
   {
@@ -230,6 +309,25 @@ export const VIEWS = [
       await snapshot(h);
     },
   },
+  ...[
+    ["status-create-page", "status.create_page_title", "status.form_slug"],
+    ["status-add-component", "status.add_component_title", "status.form_component_name"],
+    ["status-open-incident", "status.open_incident_title", "status.form_incident_title"],
+  ].map(([id, title, field]) => ({
+    id,
+    phase: "session",
+    roles: ADMIN,
+    tab: "status",
+    seeded: true,
+    description: "Permanently visible named status form with a labelled first input",
+    labels: [title, field],
+    prepare: async (h) => {
+      await statusPage(h, "operations", operationsMarker(h));
+      const form = h.page.getByRole("form", { name: h.re(title) });
+      await form.waitFor();
+      await form.getByRole("textbox", { name: h.re(field) }).focus();
+    },
+  })),
   {
     id: "status-confirm",
     phase: "session",

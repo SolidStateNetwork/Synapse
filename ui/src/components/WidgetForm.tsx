@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import type { WidgetFormState } from "../viewHelpers";
+import { cancelFormOnEscape, focusFormOnOpen, type WidgetFormState } from "../viewHelpers";
 
 export interface WidgetFormProps {
   mode: "create" | "edit";
@@ -14,6 +14,22 @@ export function WidgetForm({ mode, initial, busy, onSubmit, onCancel }: WidgetFo
   const { t } = useI18n();
   const uid = useId();
   const [form, setForm] = useState<WidgetFormState>(initial);
+  const regionRef = useRef<HTMLDivElement | null>(null);
+  const focusedTarget = useRef<string | null>(null);
+  const editTarget = mode === "edit" ? initial.id : null;
+
+  useEffect(() => {
+    const region = regionRef.current;
+    focusedTarget.current = focusFormOnOpen(
+      focusedTarget.current,
+      editTarget,
+      region ? {
+        querySelector: (selector) => region.querySelector<HTMLElement>(selector),
+        scrollIntoView: (options) => region.scrollIntoView(options),
+      } : null,
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }, [editTarget]);
 
   useEffect(() => {
     setForm(initial);
@@ -26,12 +42,20 @@ export function WidgetForm({ mode, initial, busy, onSubmit, onCancel }: WidgetFo
   const fid = (name: string): string => `${uid}-${name}`;
 
   return (
-    <div className="syn-card">
-      <h3 className="syn-title">
+    <div ref={regionRef} className="syn-card" role="region" aria-labelledby={fid("heading")}>
+      <h3 id={fid("heading")} className="syn-title">
         {mode === "create" ? t("widgets.form_create_title") : t("widgets.form_edit_title", { id: form.id })}
       </h3>
       <div className="syn-alert syn-alert-warn">{t("widgets.form_no_secrets")}</div>
       <form
+        aria-labelledby={fid("heading")}
+        onKeyDown={(event) => cancelFormOnEscape({
+          key: event.key,
+          defaultPrevented: event.defaultPrevented,
+          isComposing: event.nativeEvent.isComposing,
+          preventDefault: () => event.preventDefault(),
+          stopPropagation: () => event.stopPropagation(),
+        }, busy, onCancel)}
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit(form);
@@ -99,7 +123,7 @@ export function WidgetForm({ mode, initial, busy, onSubmit, onCancel }: WidgetFo
             <input
               id={fid("icon")}
               className="syn-input syn-mono"
-              pattern="[a-z0-9-]{1,32}"
+                pattern="[a-z0-9\-]{1,32}"
               value={form.icon}
               onChange={(ev) => update("icon", ev.target.value)}
             />

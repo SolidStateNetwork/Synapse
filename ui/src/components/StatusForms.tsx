@@ -31,8 +31,9 @@ export function CreatePageForm({ busy, onSubmit }: { busy: boolean; onSubmit: Su
 
   return (
     <div className="syn-card">
-      <h3 className="syn-title">{t("status.create_page_title")}</h3>
+      <h3 id={`${uid}-heading`} className="syn-title">{t("status.create_page_title")}</h3>
       <form
+        aria-labelledby={`${uid}-heading`}
         onSubmit={(e) => {
           e.preventDefault();
           void onSubmit({ slug: slug.trim(), title: title.trim() }).then((ok) => {
@@ -90,9 +91,10 @@ export function AddComponentForm({ busy, onSubmit }: { busy: boolean; onSubmit: 
 
   return (
     <div className="syn-card">
-      <h3 className="syn-title">{t("status.add_component_title")}</h3>
+      <h3 id={`${uid}-heading`} className="syn-title">{t("status.add_component_title")}</h3>
       <p className="syn-subtitle">{t("status.form_no_hosts")}</p>
       <form
+        aria-labelledby={`${uid}-heading`}
         onSubmit={(e) => {
           e.preventDefault();
           const body: Record<string, unknown> = {
@@ -205,9 +207,10 @@ export function OpenIncidentForm({ busy, onSubmit }: { busy: boolean; onSubmit: 
 
   return (
     <div className="syn-card">
-      <h3 className="syn-title">{t("status.open_incident_title")}</h3>
+      <h3 id={`${uid}-heading`} className="syn-title">{t("status.open_incident_title")}</h3>
       <p className="syn-subtitle">{t("status.form_no_hosts")}</p>
       <form
+        aria-labelledby={`${uid}-heading`}
         onSubmit={(e) => {
           e.preventDefault();
           void onSubmit({ title: title.trim(), body: body.trim(), severity }).then((ok) => {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   type WidgetItem,
   type WidgetState,
@@ -12,6 +12,7 @@ import {
   type WidgetFormState,
   buildWidgetPayload,
   groupWidgetsByCategory,
+  restoreFormFocus,
   widgetLinkProps,
   widgetToForm,
 } from "../viewHelpers";
@@ -70,6 +71,15 @@ export function WidgetsPanel({
   const [createKey, setCreateKey] = useState(0);
   const [editing, setEditing] = useState<WidgetItem | null>(null);
   const [pendingDelete, setPendingDelete] = useState<WidgetItem | null>(null);
+  const editOpener = useRef<HTMLButtonElement | null>(null);
+  const editingId = editing?.id ?? null;
+
+  useEffect(() => {
+    if (editingId === null && editOpener.current) {
+      restoreFormFocus(editOpener.current);
+      editOpener.current = null;
+    }
+  }, [editingId]);
 
   const groups = useMemo(() => groupWidgetsByCategory(items), [items]);
   const editInitial = useMemo(() => (editing ? widgetToForm(editing) : EMPTY_WIDGET_FORM), [editing]);
@@ -205,7 +215,14 @@ export function WidgetsPanel({
                   </div>
                   {isAdmin ? (
                     <div className="syn-actions">
-                      <button className="syn-btn syn-btn-sm" type="button" onClick={() => setEditing(item)}>
+                      <button
+                        className="syn-btn syn-btn-sm"
+                        type="button"
+                        onClick={(event) => {
+                          editOpener.current = event.currentTarget;
+                          setEditing(item);
+                        }}
+                      >
                         {t("widgets.action_edit")}
                       </button>
                       <button className="syn-btn syn-btn-sm" type="button" onClick={() => setPendingDelete(item)}>

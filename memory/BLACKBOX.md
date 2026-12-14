@@ -37,6 +37,15 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-053] 2026-12-14 17:41 (CET) – [CORE-WEB / v2.5.1] Slice0 Widget-Edit Focus and Named Status Forms (WIP; STOP)
+- **Actor:** Documentation agent (main-agent handoff)
+- **Type:** `UI` | `TEST`
+- **Affected Modules:** `CORE-WEB`
+- **Goal / Context:** Record Slice0 work in progress on `fix/ui-edit-form-focus`; no PR or merge yet, and no completed delivery claimed.
+- **Completed Steps:** Recorded the handed-off widget-edit focus/scroll handling, reduced-motion support, Escape cancellation and focus return. Status forms only receive accessible names and remain permanently visible; no status-form toggle workflow is claimed.
+- **Verification:** Results supplied by the main-agent handoff, not re-executed in this documentation-only run: `ui` `npm ci`, `npm test` (`93/93`) and build successful; `viewHelpers` `100%` line coverage, aggregate Node coverage including scripts `89.59%` (below `90%`). Browser matrix: `128` combinations, `126` pass, `2` warnings (`projects-rename`, `observability`, desktop), `0` failures, `0` axe violations; summary: `test-results/ui-check/20261214T163741Z/summary.md`. Core-web TypeScript check and `97/97` tests passed; `repo:check` `25/25`; governance gates green. Go race/coverage: all `30` first-party packages `>= 90%`; `flatted` excluded by explicit project-owner order; `go vet` passed across all `4` modules.
+- **STOP / Remaining:** `gofmt -l` lists `15` unchanged pre-existing files, including taboo paths; the main agent reports the exact list. No reformatting or taboo-path changes here. No gates, builds, browser checks or Git operations were performed in this documentation-only run; Slice0 remains WIP.
+
 ### [BB-052] 2026-12-14 08:30 (CET) – [CORE-WEB / v2.5.1] Committed Embedded-UI Browser Check `scripts/ui-check/` & Table/Focus Fixes at 390 px
 - **Actor:** OpenCode + Claude Sonnet 5.5 (continuation of an interrupted Antigravity run; its uncommitted work was kept and finished)
 - **Type:** `TEST` | `UI` | `ARCHITECTURE`
