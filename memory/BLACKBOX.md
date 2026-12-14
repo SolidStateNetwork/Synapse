@@ -37,6 +37,15 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-057] 2026-12-14 20:24 (UTC) – [ARCH-LEXICON / v2.5.1] Transactional Health Core Service
+- **Actor:** Engineering agent
+- **Type:** `FEATURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Continue Slice1 with independently usable Core health service, without claiming completed API/runtime integration or P3b.
+- **Completed Steps:** Added healthsvc validation/CRUD, injected caller/clock/audit/transactional outbox, 5-second scheduler, batches of 50, max-timeout-plus-two-second budgets, coalesced refresh, threshold incidents, persistent samples/24-hour sample availability and daily 30-day retention. Store result CAS atomically commits observation/sample/incident/cert keys with final events through Outbox.PublishTx; failed publication rolls back the transition. Exact verified NotAfter drives threshold dedup. Configuration changes and duplicate check timestamps fence stale results. No new migration or dependency; package inventory 33.
+- **Verification:** Test-first missing-method failures followed by passing focused tests. Race coverage healthsvc 96.8%, store 90.9%, events 91.8%. All 33 first-party packages >=90%; unchanged unfiltered coverage script reports only authorized excluded dependency flatted at 0%. Four-module vet, changed-Go gofmt, governance/lock/lexicon, core-web TypeScript 97/97 tests, README 10/10, diagrams 10/10, SVG no-drift, repo 25/25, lint (7 baseline warnings), audit high gate (1 moderate finding), build, smoke 1/1, E2E 6/6 and four-platform Go builds passed. Real engine up/down and Store restart test retains 2 samples and 0.50 availability. Fresh embedded browser matrix: 126/128 clean, 2 existing text warnings, 0 failing/axe/overflow/console errors (`test-results/ui-check/20261214T201810Z/summary.md`); no visual inspection claim. CI/merge pending at recording time.
+- **Remaining:** Authenticated API/export, CLI/supervisor activation/lifecycle, status monitor_id plus legacy component_id compatibility, and full binary up/down/outbox smoke. Slice1 and P3b remain open.
+
 ### [BB-056] 2026-12-14 19:26 (UTC) – [ARCH-LEXICON / v2.5.1] Slice1b Health Persistence Part
 - **Actor:** Engineering agent
 - **Type:** `FEATURE` | `TEST`

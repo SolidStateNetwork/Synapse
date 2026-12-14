@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Health Core Service, `BB-057`)
+- Add independently usable `internal/healthsvc` with validated CRUD, injected supervisor/clock/audit/transactional outbox, bounded due scheduling, refresh coalescing, failure/recovery thresholds and persisted incidents/samples/24-hour sample availability.
+- Atomically commit observations, incidents, exact certificate notification keys and final health events using `events.Outbox.PublishTx`; publication failure rolls back the entire result. Add daily 30-day retention and stale-result/configuration fencing.
+- Keep API/export, CLI/supervisor wiring, status compatibility and full binary smoke for the next integration part. Slice1 and P3b remain open; defaults, dependencies and version are unchanged.
+
 ### Added (P3b Slice1b Persistence Part, `BB-056`)
 - Add forward-only migration `0005` for monitor configuration/state, samples, incidents and exact certificate-expiry notification keys, with indexes, constraints and cascading deletion.
 - Add Core store monitor CRUD with an atomic 200-monitor ceiling; configuration updates preserve observed state/counters. Test fresh and v4 database upgrades, checksum enforcement, concurrent capacity, constraints and cascades.

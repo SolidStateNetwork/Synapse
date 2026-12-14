@@ -1,6 +1,6 @@
 # ADR-027: P3b Health Shadow Probes and Shared Network Policy
 
-- **Status:** Accepted for Probe Foundation and Slice1b persistence; service/integration delivery pending
+- **Status:** Accepted for Probe Foundation, persistence and Core service; runtime integration pending
 - **Date:** 2026-12-14
 - **Deciders:** The project owner
 
@@ -38,7 +38,8 @@ Slice1a delivers probeguard and the stateless probe engine, not complete Health 
 Slice1b persistence adds migration `0005` and configuration CRUD (200-monitor cap).
 Counters remain in `health_monitors`; CRUD preserves them. Samples retain optional
 verified leaf `not_after`; notification keys use (monitor, threshold, exact expiry).
-Service validation/scheduler/thresholds/retention/audit/events remain prospective.
+Core service commits results/incidents/cert keys and outbox events in one transaction;
+[service details](../health-service.md) cover validation, thresholds, retention and API.
 Slice1c API/CLI/wiring/status and full smoke acceptance remain pending; P3b stays open.
 Uptime Kuma, Beszel and the legacy exporter stay active; replacement requires
 owner approval and a subsequent 14-day shadow comparison.
