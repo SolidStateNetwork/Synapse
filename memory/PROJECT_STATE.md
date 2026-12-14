@@ -14,7 +14,7 @@
 | **Current Version** | **`v2.5.1`** |
 | **License** | Source-Available (Non-Commercial) — see [`LICENSE`](../LICENSE) |
 | **Architectural Paradigm** | **Core ("The Brain")** & **Muscle ("The Hands")** over Outbound-Only **mTLS 1.3 + Yamux Multiplexing** |
-| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 31 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `24/24` `ui` tests) |
+| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 32 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `24/24` `ui` tests) |
 
 ---
 
@@ -48,6 +48,8 @@
 ---
 
 ## 4. Current Test & Verification Status
+
+- **Slice1 engine continuation (`BB-054`, Draft #31):** `modules/health` now implements HTTP/TCP/TLS probes and token-guarded module.v1 endpoints, both process transports, shared SSRF policy, strict TLS/private CA roots, injectable clock, ordered batches, global eight-probe limit and largest-timeout-plus-two-second deadline. Focused engine race/coverage passed at `98.1%`; the first-party inventory is `32` packages (enumerated with four-module `go list`). CLI dispatch, supervisor registration, migration `0005`, persistence/scheduler/API/events/status integration and smoke acceptance remain pending. Slice1/P3b remain open; no merge.
 
 - **Slice1 foundation (`BB-054`, ADR-027):** Added stdlib-only `internal/probeguard`; widgets delegates URL/IP/DNS/dial policy without changing existing tests or HTTP transport behavior. Focused race/coverage: probeguard `98.5%`, widgets `97.0%`. Inventory is now `31` first-party packages. Health engine, migration `0005`, persistence/API/events and smoke acceptance are pending; P3b remains open. Full first-party race/coverage passed (`31/31 >=90%`); unfiltered coverage script reports only excluded third-party flatted (`0%`). Four-module vet, changed-Go gofmt, governance/lock/lexicon, core-web TypeScript and `97/97` tests, repo `25/25`, lint (7 baseline warnings), high-level audit (1 moderate finding) and diagram check passed. Browser: `126/128` clean, 2 existing text warnings, 0 failures/axe/overflow/console findings. WIP handoff: no health delivery or merge claimed.
 

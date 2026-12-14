@@ -41,7 +41,7 @@ python3 playbooks/scripts/verify-lexicon-completeness.py
 python3 .agents/scripts/render-agent-files.py --check
 python3 .agents/scripts/verify-skills-lock.py
 
-# 3. Go statement coverage (>= 90.0% across all 31 packages, with -race on Linux/CI)
+# 3. Go statement coverage (>= 90.0% across all 32 packages, with -race on Linux/CI)
 bash playbooks/scripts/verify-go-coverage.sh
 
 # 4. Embedded Go-Core UI drift check, TypeScript typecheck, unit/ratchet/README tests & production build
@@ -80,7 +80,7 @@ Every change ships on a single `<type>/<slug>` branch via pull request against `
   <img src="./readme/diagrams/ci-release-light.svg" alt="Pull requests pass required verification checks before merge commits and owner release tags trigger attested builds" />
 </picture>
 
-1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 31 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
+1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 32 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
 2. `Build & Publish Multi-Arch Binaries + GHCR Docker Images` (`release.yml` required check): Cross-compiles release binaries in dry-run mode (`PUBLISH=false`) on pull requests. It exports multi-arch OCI container archives and verifies Buildx provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
 3. Follow-up `ci.yml` jobs (must also pass before merge):
    - `E2E`: Runs the Playwright E2E and WCAG 2.1 AA `axe` suite against a production standalone `core-web` server.

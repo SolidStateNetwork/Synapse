@@ -37,6 +37,11 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+#### [BB-054] Engine continuation — 2026-12-14 (UTC)
+- **Completed:** Stateless `modules/health` HTTP/TCP/TLS engine, rights `[]`, token-guarded endpoints and Unix/loopback process contract tests. Shared guard, strict TLS with injectable clock/private roots, HEAD/GET fallback with 4 KiB bound, no proxies/redirects, 50-target/1 MiB limits, ordered output, global eight-probe slots and largest-timeout-plus-two-second batch deadline.
+- **Verification:** Focused engine `go test -race -coverprofile=test-results/health-coverage.out ./modules/health` passed (`98.1%`); synthetic-clock tests verify worker joining, cancellation and concurrent-batch limits. `npm run repo:check`: 25/25 match. Inventory enumerated across four modules: 32 packages. No browser rerun or full-slice gate claim in this part.
+- **Remaining:** CLI dispatch, supervisor registration, migration/persistence/scheduler/API/events/status integration and smoke acceptance. Draft #31 remains open; no merge and no completed Slice1/P3b claim.
+
 ### [BB-054] 2026-12-14 18:00 (UTC) – [ARCH-LEXICON / v2.5.1] P3b Slice1 Shared Probe-Guard Foundation
 - **Actor:** Engineering agent
 - **Type:** `ARCHITECTURE` | `SECURITY` | `TEST`

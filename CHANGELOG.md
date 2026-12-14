@@ -4,6 +4,10 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Slice1 Health Probe Engine, `BB-054`)
+- Add stateless `modules/health` with token-guarded manifests and HTTP/TCP/TLS probes, strict TLS, shared SSRF guard, bounded bodies/concurrency/deadlines, injectable clock, and Unix/HTTP process contract tests.
+- Core migration, persistence, scheduler, API, events, CLI dispatch and supervisor wiring remain pending; Slice1 and P3b are not complete.
+
 ### Changed (P3b Slice1 Probe-Guard Foundation, `BB-054`)
 - Extract widgets URL validation and SSRF-protected dialing into stdlib-only `internal/probeguard`, preserving the existing widgets tests and transport policy.
 - Record ADR-027's narrow shared-utility interpretation of N4 and planned health boundaries. Health engine, persistence, API and event delivery are not yet implemented; default modules and version remain unchanged.
