@@ -128,6 +128,52 @@ export function widgetToForm(item: WidgetItem): WidgetFormState {
   };
 }
 
+interface FocusableField {
+  focus: (options?: FocusOptions) => void;
+}
+
+interface FormRegion {
+  querySelector: (selector: string) => FocusableField | null;
+  scrollIntoView: (options: ScrollIntoViewOptions) => void;
+}
+
+/** Focus once per edit target; prevent native focus scrolling from competing with the requested motion. */
+export function focusFormOnOpen(
+  previous: string | null,
+  current: string | null,
+  region: FormRegion | null,
+  reducedMotion: boolean
+): string | null {
+  if (!current) return null;
+  if (!region) return previous;
+  if (previous === current) return previous;
+  region.querySelector(
+    'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])'
+  )?.focus({ preventScroll: true });
+  region.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" });
+  return current;
+}
+
+/** A deleted or disabled opener must not receive focus after closing an editor. */
+export function restoreFormFocus(opener: (FocusableField & { isConnected: boolean; disabled: boolean }) | null): void {
+  if (opener?.isConnected && !opener.disabled) opener.focus();
+}
+
+interface EscapeEvent {
+  key: string;
+  defaultPrevented: boolean;
+  isComposing: boolean;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+}
+
+export function cancelFormOnEscape(event: EscapeEvent, busy: boolean, onCancel?: () => void): void {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || busy || !onCancel) return;
+  event.preventDefault();
+  event.stopPropagation();
+  onCancel();
+}
+
 export const STATUS_STATES: readonly StatusState[] = [
   "operational",
   "degraded",

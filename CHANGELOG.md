@@ -4,6 +4,10 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (Slice0 Edit-Form Accessibility, `BB-053`)
+- Widget editors scroll into view and focus the title once per edit target, respect reduced motion, and return focus to the opener after cancel, save, or Escape. Existing status forms remain permanently visible and now have accessible names.
+- Regression coverage includes focus retention during field edits, Unicode-set icon validation, and browser assertions at 1440/390 px in German and English. The embedded assets are rebuilt; no backend, dependencies, or version changes.
+
 ### Added & Fixed (Embedded-UI Browser Check `scripts/ui-check/` & 390 px Table Fixes, `BB-052`)
 - **Committed browser check for the embedded UI** (`scripts/ui-check/`, `ui/package.json` `ui:check`): `node scripts/ui-check/run.mjs` builds a temporary `synapse`, completes first-start setup with random per-run passwords, seeds fixtures over `/api/v2`, and checks every view registered in `scripts/ui-check/views.mjs` (20 views) at `1440`/`390` px in `de`/`en` as admin, operator, and anonymous. Each row captures a full-page screenshot, runs `axe-core` with WCAG 2.1 AA tags, measures horizontal overflow, text clipping and mid-word breaks, and records console errors and failed requests; `result.json`, `summary.md`, `latest.{json,md}` land in gitignored `test-results/ui-check/`. Flags cover `--url`, `--binary`, `--no-build`, `--build-ui`, `--modules`, `--widths`, `--langs`, `--roles`, `--views`, `--out`, `--warn-only`, `--keep-server`; exit codes `0`/`1`/`2`. Unit, `TabID`-drift and real-browser self-tests run via `node --test "scripts/ui-check/*.test.mjs"` (also part of `cd ui && npm test`).
 - **Governance**: `.agents/rules/70-final-report.md` (rendered `AGENTS.md`) and `.agents/skills/synapse-ui/SKILL.md` now name this script as the mandatory embedded-UI check; `docs/DEVELOPMENT.md` and `docs/ENVIRONMENTS.md` document the commands and platform status (Linux executed; Termux and Windows documented only).

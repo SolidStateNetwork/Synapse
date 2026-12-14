@@ -37,6 +37,21 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+#### [BB-053] Completion follow-up — 2026-12-14 (UTC)
+- **Context:** Supersedes the WIP/STOP status below without rewriting the historical handoff. PR #30 contains Slice0 only. The project owner accepted the 15 unchanged formatting findings on main `d16c8b9` as baseline; only touched/new Go files require gofmt (none in this PR). No baseline or protected files were changed.
+- **Verification re-executed:** Embedded UI `npm ci`, `npm test` (`93/93`), `npm run typecheck`, build and static-asset drift passed. UI-only Node tests with `--test-coverage-lines=90`: `38/38`, `99.59%` aggregate lines; `viewHelpers.ts` `100%`. Mixed Node coverage remains `89.59%`: browser callbacks execute outside Node instrumentation, and orchestration paths also remain untested; this is not claimed as full UI-component coverage. No test command or threshold was weakened.
+- **Browser:** `node scripts/ui-check/run.mjs`: `128` rows, `126` clean, `2` existing desktop project-ID wrapping warnings, `0` failures, axe violations, overflow or console/request errors (`test-results/ui-check/20261214T171828Z/summary.md`). Visual inspection unavailable; automated checks do not substitute for a visual review.
+- **Other gates:** Core-web TypeScript, `97/97` tests, lint (`7` baseline warnings), high-severity audit (`1` moderate advisory), build, smoke `1/1`, E2E `6/6`, README suite `10/10`, diagram check `10/10`, repo settings `25/25`, governance/lock/lexicon, four-platform Go builds and four-module vet passed. Coverage script detects dependency `node_modules/flatted` at `0%`; explicit first-party race/coverage runs passed for all `30` packages (`>=90%`), retaining the previously authorized dependency exclusion. No claim that the unfiltered script passed.
+
+### [BB-053] 2026-12-14 17:41 (CET) – [CORE-WEB / v2.5.1] Slice0 Widget-Edit Focus and Named Status Forms (WIP; STOP)
+- **Actor:** Documentation agent (main-agent handoff)
+- **Type:** `UI` | `TEST`
+- **Affected Modules:** `CORE-WEB`
+- **Goal / Context:** Record Slice0 work in progress on `fix/ui-edit-form-focus`; no PR or merge yet, and no completed delivery claimed.
+- **Completed Steps:** Recorded the handed-off widget-edit focus/scroll handling, reduced-motion support, Escape cancellation and focus return. Status forms only receive accessible names and remain permanently visible; no status-form toggle workflow is claimed.
+- **Verification:** Results supplied by the main-agent handoff, not re-executed in this documentation-only run: `ui` `npm ci`, `npm test` (`93/93`) and build successful; `viewHelpers` `100%` line coverage, aggregate Node coverage including scripts `89.59%` (below `90%`). Browser matrix: `128` combinations, `126` pass, `2` warnings (`projects-rename`, `observability`, desktop), `0` failures, `0` axe violations; summary: `test-results/ui-check/20261214T163741Z/summary.md`. Core-web TypeScript check and `97/97` tests passed; `repo:check` `25/25`; governance gates green. Go race/coverage: all `30` first-party packages `>= 90%`; `flatted` excluded by explicit project-owner order; `go vet` passed across all `4` modules.
+- **STOP / Remaining:** `gofmt -l` lists `15` unchanged pre-existing files, including taboo paths; the main agent reports the exact list. No reformatting or taboo-path changes here. No gates, builds, browser checks or Git operations were performed in this documentation-only run; Slice0 remains WIP.
+
 ### [BB-052] 2026-12-14 08:30 (CET) – [CORE-WEB / v2.5.1] Committed Embedded-UI Browser Check `scripts/ui-check/` & Table/Focus Fixes at 390 px
 - **Actor:** OpenCode + Claude Sonnet 5.5 (continuation of an interrupted Antigravity run; its uncommitted work was kept and finished)
 - **Type:** `TEST` | `UI` | `ARCHITECTURE`
