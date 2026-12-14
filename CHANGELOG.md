@@ -4,13 +4,14 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
-### Added (P3b Slice1 Health Probe Engine, `BB-054`)
+### Added (P3b Slice1a Probe Foundation, `BB-054`)
 - Add stateless `modules/health` with token-guarded manifests and HTTP/TCP/TLS probes, strict TLS, shared SSRF guard, bounded bodies/concurrency/deadlines, injectable clock, and Unix/HTTP process contract tests.
-- Core migration, persistence, scheduler, API, events, CLI dispatch and supervisor wiring remain pending; Slice1 and P3b are not complete.
+- Return optional UTC RFC3339 `not_after` only from the verified TLS leaf certificate after a successful TLS probe; never infer expiry from rounded days.
+- Slice1b store/service and Slice1c API/CLI/supervisor wiring, events/status integration and full up/down/outbox smoke acceptance remain pending. This delivers Probe Foundation, not complete Health Core; Slice1 and P3b remain open.
 
 ### Changed (P3b Slice1 Probe-Guard Foundation, `BB-054`)
 - Extract widgets URL validation and SSRF-protected dialing into stdlib-only `internal/probeguard`, preserving the existing widgets tests and transport policy.
-- Record ADR-027's narrow shared-utility interpretation of N4 and planned health boundaries. Health engine, persistence, API and event delivery are not yet implemented; default modules and version remain unchanged.
+- Record ADR-027's narrow shared-utility interpretation of N4, accepted for Probe Foundation. Core persistence, API and event delivery remain pending; default modules and version remain unchanged.
 
 ### Fixed (Slice0 Edit-Form Accessibility, `BB-053`)
 - Widget editors scroll into view and focus the title once per edit target, respect reduced motion, and return focus to the opener after cancel, save, or Escape. Existing status forms remain permanently visible and now have accessible names.

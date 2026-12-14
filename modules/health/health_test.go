@@ -30,7 +30,7 @@ func TestHTTPAndTCPProbes(t *testing.T) {
 		{ID: "tcp", Kind: KindTCP, Target: strings.TrimPrefix(server.URL, "http://")},
 	})
 	for _, r := range results {
-		if r.State != StateUp || r.CheckedAt != now.Format(time.RFC3339) {
+		if r.State != StateUp || r.CheckedAt != now.Format(time.RFC3339) || r.NotAfter != "" {
 			t.Fatalf("unexpected result: %+v", r)
 		}
 	}

@@ -32,7 +32,7 @@
 | [`ADR-024`](./adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md) | `D9` / `D10` / `E19` | Strangler Stage 1 Front-Door Proxy, Signed Session Bridge, and Built-In TLS/ACME | Accepted | 2026-12-11 |
 | [`ADR-025`](./adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md) | `Z8` / `D1` / `D7` | Zero-Dependency `.deb`/`.rpm` Packaging (`nfpm`), `synapse install`, and `< 5 min` Fresh-VM Gate | Accepted | 2026-12-11 |
 | [`ADR-026`](./adr/ADR-026-p3a-widgets-status-shadow-modules.md) | `D5` / `ADR-011` / `ADR-012` | `P3a` `widgets` and `status` as Read-Only Shadow Modules with Core-Mediated Persistence | Accepted | 2026-12-13 |
-| [`ADR-027`](./adr/ADR-027-p3b-health-shadow-probes-and-shared-network-policy.md) | `N4` / `ADR-026` | P3b Health Shadow Probes and Shared Network Policy (incremental delivery) | Accepted | 2026-12-14 |
+| [`ADR-027`](./adr/ADR-027-p3b-health-shadow-probes-and-shared-network-policy.md) | `N4` / `ADR-026` | P3b Health Shadow Probes and Shared Network Policy (Slice1a Probe Foundation; Core delivery pending) | Accepted (foundation) | 2026-12-14 |
 
 ## 3. How New ADRs Are Created
 

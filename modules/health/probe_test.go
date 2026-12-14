@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -58,6 +59,26 @@ func TestTLSVerificationAndExpiry(t *testing.T) {
 				}
 				if kind == KindTLS && tc.class == "" && (r.CertDaysLeft == nil || *r.CertDaysLeft != int(tc.remaining/(24*time.Hour))) {
 					t.Fatalf("days: %+v", r)
+				}
+				body, err := json.Marshal(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var wire map[string]json.RawMessage
+				if err := json.Unmarshal(body, &wire); err != nil {
+					t.Fatal(err)
+				}
+				if kind == KindTLS && tc.class == "" {
+					var notAfter string
+					if err := json.Unmarshal(wire["not_after"], &notAfter); err != nil {
+						t.Fatalf("missing leaf expiry: %s (%v)", body, err)
+					}
+					parsed, err := time.Parse(time.RFC3339, notAfter)
+					if err != nil || !parsed.Equal(expiry) || notAfter != expiry.UTC().Format(time.RFC3339) {
+						t.Fatalf("not_after=%q, want actual leaf expiry %s", notAfter, expiry)
+					}
+				} else if _, present := wire["not_after"]; present {
+					t.Fatalf("unexpected expiry without verified TLS probe: %s", body)
 				}
 			}
 		})

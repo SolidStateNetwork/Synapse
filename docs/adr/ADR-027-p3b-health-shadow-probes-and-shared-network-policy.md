@@ -1,6 +1,6 @@
 # ADR-027: P3b Health Shadow Probes and Shared Network Policy
 
-- **Status:** Accepted; delivery is incremental, not a completed P3b claim
+- **Status:** Accepted for Slice1a Probe Foundation; Core integration delivery pending
 - **Date:** 2026-12-14
 - **Deciders:** The project owner
 
@@ -34,8 +34,9 @@ for the contract SDK; it does not prohibit shared, stateless stdlib utilities.
 
 ## Consequences
 
-The first delivery extracts probeguard only; health engine, migration, Core API,
-state machine and event compatibility remain pending until their tested parts land.
+Slice1a delivers probeguard and the stateless probe engine, not complete Health Core.
+Slice1b (store/service) and Slice1c (API/CLI/supervisor wiring, events/status and
+full up/down/outbox smoke acceptance) remain pending; P3b stays open.
 Uptime Kuma, Beszel and the legacy exporter stay active; replacement requires
 owner approval and a subsequent 14-day shadow comparison.
 

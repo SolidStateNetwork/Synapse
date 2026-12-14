@@ -50,6 +50,7 @@ type Result struct {
 	HTTPStatus   int    `json:"http_status"`
 	ErrorClass   string `json:"error_class"`
 	CertDaysLeft *int   `json:"cert_days_left"`
+	NotAfter     string `json:"not_after,omitempty"`
 	CheckedAt    string `json:"checked_at"`
 }
 
@@ -124,7 +125,9 @@ func (m *Module) probeOne(ctx context.Context, t Target) Result {
 				defer secure.Close()
 				err = secure.HandshakeContext(ctx)
 				if err == nil {
-					days := int(secure.ConnectionState().PeerCertificates[0].NotAfter.Sub(m.now()) / (24 * time.Hour))
+					expiry := secure.ConnectionState().PeerCertificates[0].NotAfter
+					res.NotAfter = expiry.UTC().Format(time.RFC3339)
+					days := int(expiry.Sub(m.now()) / (24 * time.Hour))
 					res.CertDaysLeft = &days
 					if days <= warningThreshold(t.CertWarnDays) {
 						res.State = StateDegraded
