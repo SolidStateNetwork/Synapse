@@ -37,6 +37,15 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-056] 2026-12-14 19:26 (UTC) – [ARCH-LEXICON / v2.5.1] Slice1b Health Persistence Part
+- **Actor:** Engineering agent
+- **Type:** `FEATURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Deliver the independently reviewable persistence part of Slice1b, not complete Health Core. Service and API integration remain prospective under ADR-027.
+- **Completed Steps:** Migration `0005` adds monitors with observation counters, samples, incidents (one open incident per monitor), exact certificate notification keys and cascade/index/enum constraints. Store configuration CRUD preserves observations and atomically caps monitors at 200. Fresh/v4 upgrades preserve existing data/checksums; concurrent-capacity and closed/corrupt-database tests added. No new package, dependencies, UI or protected-path edits.
+- **Verification:** Red migration tests failed on missing tables/version; red CRUD tests failed on missing API, then `go test -race -cover ./internal/store` passed at 92.0%. Unchanged coverage script executed all 32 first-party packages at >=90% and failed only for the authorized excluded dependency flatted (0%); no unfiltered passing claim. Four-module vet, changed-Go gofmt, diff check, governance/lock/lexicon, core-web TypeScript and 97/97 tests, README 10/10, diagrams 10/10, repo 25/25, lint (7 baseline warnings), audit high gate (1 moderate finding), build, smoke 1/1, E2E 6/6 and four-platform Go builds passed. Full browser run: 126/128 clean, 2 existing text warnings, 0 axe/overflow/console errors (`test-results/ui-check/20261214T192410Z/summary.md`). Visual inspection unavailable (model cannot read images); ShellCheck unavailable locally. CI/merge pending at recording time.
+- **Remaining:** healthsvc validation, injected caller/outbox/clock, scheduler, thresholds, incident transitions, daily retention, audit and final events/certificate dedup publication; API/export, CLI/supervisor wiring, status compatibility and full smoke. Slice1b, Slice1 and P3b remain open.
+
 ### [BB-055] 2026-12-14 19:00 (UTC) – [ARCH-LEXICON / v2.5.1] Probe Foundation Scope and Verified Leaf Expiry Closeout
 - **Actor:** Engineering agent
 - **Type:** `FEATURE` | `TEST`

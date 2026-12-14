@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Slice1b Persistence Part, `BB-056`)
+- Add forward-only migration `0005` for monitor configuration/state, samples, incidents and exact certificate-expiry notification keys, with indexes, constraints and cascading deletion.
+- Add Core store monitor CRUD with an atomic 200-monitor ceiling; configuration updates preserve observed state/counters. Test fresh and v4 database upgrades, checksum enforcement, concurrent capacity, constraints and cascades.
+- This is the persistence part only: healthsvc validation/scheduler/thresholds/retention/audit/events, API/export, wiring and status compatibility remain pending. No complete Slice1b, Slice1 or P3b delivery is claimed.
+
 ### Added (P3b Slice1a Probe Foundation, `BB-054`)
 - Add stateless `modules/health` with token-guarded manifests and HTTP/TCP/TLS probes, strict TLS, shared SSRF guard, bounded bodies/concurrency/deadlines, injectable clock, and Unix/HTTP process contract tests.
 - Return optional UTC RFC3339 `not_after` only from the verified TLS leaf certificate after a successful TLS probe; never infer expiry from rounded days.
