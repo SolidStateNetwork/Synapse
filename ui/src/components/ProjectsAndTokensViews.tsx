@@ -91,23 +91,23 @@ export function ProjectsPanel({
       <div className="syn-card">
         <div className="syn-section-head">
           <div>
-            <h2 className="syn-title">{t("projects.title")}</h2>
+            <h2 id="projects-heading" className="syn-title">{t("projects.title")}</h2>
             <p className="syn-subtitle">{t("projects.subtitle")}</p>
           </div>
           <span className="syn-badge">
             {t("projects.count_badge", { count: formatNumber(projects.length) })}
           </span>
         </div>
-        <div className="syn-table-wrap">
-          <table className="syn-table">
+        <div className="syn-table-wrap" role="region" tabIndex={0} aria-labelledby="projects-heading">
+          <table className="syn-table syn-table-stack">
             <thead>
               <tr>
-                <th>{t("projects.col_id")}</th>
-                <th>{t("projects.col_name")}</th>
-                <th>{t("projects.col_description")}</th>
-                <th>{t("projects.col_source")}</th>
-                <th>{t("projects.col_updated")}</th>
-                {isAdmin ? <th>{t("projects.col_actions")}</th> : null}
+                <th scope="col">{t("projects.col_id")}</th>
+                <th scope="col">{t("projects.col_name")}</th>
+                <th scope="col">{t("projects.col_description")}</th>
+                <th scope="col">{t("projects.col_source")}</th>
+                <th scope="col">{t("projects.col_updated")}</th>
+                {isAdmin ? <th scope="col">{t("projects.col_actions")}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -120,8 +120,10 @@ export function ProjectsPanel({
                   const isEditing = editingId === p.id;
                   return (
                     <tr key={p.id}>
-                      <td className="syn-mono">{p.id}</td>
-                      <td>
+                      <td className="syn-mono syn-ref" data-label={t("projects.col_id")}>
+                        {p.id}
+                      </td>
+                      <td data-label={t("projects.col_name")}>
                         {isEditing ? (
                           <input
                             className="syn-input"
@@ -133,7 +135,7 @@ export function ProjectsPanel({
                           <strong>{p.name}</strong>
                         )}
                       </td>
-                      <td>
+                      <td data-label={t("projects.col_description")}>
                         {isEditing ? (
                           <input
                             className="syn-input"
@@ -145,16 +147,18 @@ export function ProjectsPanel({
                           p.description || "—"
                         )}
                       </td>
-                      <td>
+                      <td data-label={t("projects.col_source")}>
                         <span className={p.source === "native" ? "syn-badge syn-badge-ok" : "syn-badge"}>
                           {p.source === "native"
                             ? t("projects.source_native")
                             : t("projects.source_legacy")}
                         </span>
                       </td>
-                      <td className="syn-mono">{formatDateTime(p.updated_at)}</td>
+                      <td className="syn-mono syn-nowrap" data-label={t("projects.col_updated")}>
+                        {formatDateTime(p.updated_at)}
+                      </td>
                       {isAdmin ? (
-                        <td>
+                        <td data-label={t("projects.col_actions")}>
                           {isEditing ? (
                             <div className="syn-actions">
                               <button
