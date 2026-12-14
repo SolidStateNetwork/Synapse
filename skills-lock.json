@@ -238,7 +238,7 @@
       "sourceType": "local",
       "skillPath": ".agents/skills/synapse-readme",
       "license": "Repository License (see LICENSE)",
-      "computedHash": "sha256:25ccdf0acd39727910c7eb0ec32d92ecebe2e3afb8bf553177a5330d4e86cfb4"
+      "computedHash": "sha256:ba9ad26dc0508ec89823863a8b33664ea9dd32e9f2a42b4a226bfef5ba130a23"
     },
     {
       "name": "synapse-release",

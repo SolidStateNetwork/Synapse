@@ -14,6 +14,8 @@
    - The final report must be the **final output block in the chat**.
    - It must be complete and factual: zero placeholders (`<todo>`, `...`), zero fabricated URLs, commit SHAs, run IDs, or metrics.
    - Mark any value that could not be determined explicitly as `"unbekannt"`.
+   - Evaluate README relevance on every run; record affected prose/assets and regenerate only affected outputs. Live `repo:check` is required only for metadata changes or explicit requests; otherwise record `entfällt (<Grund>)`.
+   - Report screenshot capture, automated axe checks, and visual inspection separately, each with evidence paths and actual outcome. Missing image capability or a prohibited/unavailable browser environment means `übersprungen (<Umgebung>: <Grund>)`, not a pass; name the outstanding reviewer/environment. Quality requirements remain open until verified.
    - Any gate that cannot run in the active environment (for example Docker or `go test -race` on Termux) must be reported as `"übersprungen (<Umgebung>: <Grund>)"` — **never** as `"bestanden"`.
 3. **Dual Persistence (Gitignored Local File + Chat Output):**
    - Save every final report as a UTF-8 Markdown file at:
@@ -70,9 +72,11 @@ Use the full 9-section structure below for all multi-step, feature, bugfix, CI, 
 | Go Coverage           | `verify-go-coverage.sh` (`>= 90%`)                                                                                                                              | `bestanden` / `übersprungen (<Umgebung>: <Grund>)`            |
 | Build & UI-Drift      | `npm run build`, 4-Plattform-`cmd/synapse`, `ui/`-Drift-Check                                                                                                   | `bestanden` / `rot`                                           |
 | Smoke / E2E           | `cmd/synapse /healthz`, `npm run e2e:smoke`, `npm run e2e`                                                                                                      | `bestanden` / `übersprungen (<Umgebung>: <Grund>)`            |
-| Browser-Verifikation  | Bei UI-Änderungen: Playwright-Screenshots jeder geänderten Ansicht bei `1440` px und `390` px, Sichtprüfung, WCAG 2.1 AA `axe` (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`); Pflicht für jedes Modell | `bestanden (<N> Ansichten, <V> axe-Verstöße)` / `übersprungen (<Umgebung>: <Grund>)` / `entfällt (keine UI-Änderung)` |
-| README-Check          | Abgleich `README.md` gegen `synapse-readme` (`tests/readme.test.ts`: Text, Mermaid-Diagramme, SVG `readme:svgs` und Produkt-Screenshots `readme:shots` geprüft) | `aktualisiert: ja (<Grund>)` / `aktualisiert: nein (<Grund>)` |
-| GitHub-Settings-Check | `cd apps/core-web && npm run repo:check` (nur lokal)                                                                                                            | `bestanden` / `rot (<Abweichung>)` / `übersprungen (<Grund>)` |
+| Screenshot-Aufnahme | Geänderte UI-Ansichten bei `1440` und `390` px; Artefaktpfade | `bestanden` / `übersprungen (<Umgebung>: <Grund>)` / `entfällt (keine UI-Änderung)` |
+| Automatisierte Browser-/axe-Prüfung | WCAG 2.1 AA (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`); Summary-Pfad | Tatsächliches Ergebnis oder `übersprungen (<Umgebung>: <Grund>)` / `entfällt` |
+| Visuelle Sichtprüfung | Tatsächlich betrachtete Bilder, Prüfer, Befunde; kein Rückschluss aus axe | `bestanden` / `übersprungen (<Umgebung>: <Grund>; Nachprüfung: <Prüfer/Umgebung>)` / `entfällt` |
+| README-Check          | Relevanzbewertung nach `synapse-readme`; betroffene Texte/Assets und tatsächlich ausgeführte Prüfungen benennen | `aktualisiert: ja (<Grund>)` / `aktualisiert: nein (<Grund>)` |
+| GitHub-Settings-Check | `cd apps/core-web && npm run repo:check` (nur lokal, bei Metadatenänderung oder explizitem Auftrag)                                                                                                            | `bestanden` / `rot (<Abweichung>)` / `übersprungen (<Grund>)` / `entfällt (<Grund>)` |
 
 ## 7. Tabus und Budgets
 
@@ -112,8 +116,8 @@ For small, self-contained tasks (for example single-question inspections or triv
 ## 3. PRs und Commits
 
 - **PR / Commit:** `<PR-Link oder "kein PR (reine Analyse)">` · **Blackbox:** `<[BB-XXX] oder "entfällt">` · **Merge-SHA:** `<SHA oder "entfällt">` · **Status:** `<Status>`
-- **README-Check (Text, Diagramme, SVG `readme:svgs` und Produkt-Screenshots `readme:shots` geprüft):** `<aktualisiert: ja (<Grund>) | aktualisiert: nein (<Grund>)>`
-- **GitHub-Settings-Check (`npm run repo:check`):** `<bestanden | rot (<Abweichung>) | übersprungen (<Grund>)>`
+- **README-Check (Relevanz, betroffene Texte/Assets, tatsächlich ausgeführte Prüfungen):** `<aktualisiert: ja (<Grund>) | aktualisiert: nein (<Grund>)>`
+- **GitHub-Settings-Check (`npm run repo:check`):** `<bestanden | rot (<Abweichung>) | übersprungen (<Grund>) | entfällt (<Grund>)>`
 
 ## 8. Offene Punkte und nächster Schritt
 

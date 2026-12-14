@@ -139,7 +139,7 @@ See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/
 ## Documentation
 
 - Guides: [Documentation Index](./docs/README.md) · [Capabilities and Security](./docs/CAPABILITIES.md) · [Installation Guide](./docs/INSTALL.md) · [Development Guide](./docs/DEVELOPMENT.md)
-- Rebuild specs: [Target Architecture](./docs/ARCHITECTURE.md) · [Roadmap](./docs/ROADMAP.md) · [Decisions Index](./docs/DECISIONS.md) (ADR-007 to ADR-025 in [ADR Directory](./docs/adr/)) · [Module Contract](./docs/contracts/module.v1.md)
+- Rebuild specs: [Target Architecture](./docs/ARCHITECTURE.md) · [Roadmap](./docs/ROADMAP.md) · [Decisions Index](./docs/DECISIONS.md) (canonical records in [ADR Directory](./docs/adr/)) · [Module Contract](./docs/contracts/module.v1.md)
 - Security and operations: [Security Policy](./SECURITY.md) · [Environments](./docs/ENVIRONMENTS.md) · [Report Template](./docs/REPORT_TEMPLATE.md)
 - Runtime specs and memory: [Runtime Architecture](./architecture/) · [Project State](./memory/PROJECT_STATE.md) · [Milestones](./memory/MILESTONES.md) · [Blackbox Log](./memory/BLACKBOX.md)
 - Governance and policies: [Agent Manual](./AGENTS.md) · [Contributing](./CONTRIBUTING.md) · [Privacy Policy](./PRIVACY.md) · [Changelog](./CHANGELOG.md)

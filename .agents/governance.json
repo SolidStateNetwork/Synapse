@@ -1,0 +1,27 @@
+{
+  "readFirst": {
+    "always": [
+      "memory/PROJECT_STATE.md",
+      "memory/MILESTONES.md",
+      ".agents/rules/reference/governance-details.md"
+    ],
+    "recent log and task-relevant evidence (do not preload archives)": [
+      "memory/BLACKBOX.md"
+    ],
+    "running runtime changes": [
+      "architecture/00-product-vision.md",
+      "architecture/01-tech-stack-and-monorepo.md",
+      "architecture/02-mtls-tunnel-and-axon-agent.md",
+      "architecture/03-ai-orchestrator-and-mcp-server.md",
+      "architecture/04-resilience-security-and-ota.md"
+    ],
+    "Go Core, rebuild or module changes": [
+      "docs/README.md",
+      "docs/VISION.md",
+      "docs/ARCHITECTURE.md",
+      "docs/ROADMAP.md",
+      "docs/DECISIONS.md",
+      "docs/contracts/module.v1.md"
+    ]
+  }
+}

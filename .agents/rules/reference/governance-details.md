@@ -4,10 +4,7 @@
 
 ## 1. Mandatory Pre-Change Reading List
 
-1. [`memory/PROJECT_STATE.md`](../../../memory/PROJECT_STATE.md) — Subsystem matrix, port map, security tiers (`TIER_1`–`TIER_3`), coverage/test counts, rebuild status, and active version (`v2.5.1`).
-2. [`memory/BLACKBOX.md`](../../../memory/BLACKBOX.md) — Chronological `[BB-XXX]` engineering log (newest first, `<= 650` lines) and foundational `ADR-001`–`ADR-006`.
-3. [`memory/MILESTONES.md`](../../../memory/MILESTONES.md) — Completed `v2.5.1` phases and planned rebuild phases (`P0`–`P10`).
-4. [`docs/README.md`](../../../docs/README.md), [`docs/DECISIONS.md`](../../../docs/DECISIONS.md) (`ADR-007`–`ADR-023`), [`docs/contracts/module.v1.md`](../../../docs/contracts/module.v1.md), and [`architecture/`](../../../architecture/) (`00`–`04`).
+Follow the scoped [canonical read-first inventory](./inventory.md), maintained in `.agents/governance.json`. Read recent log entries and task-relevant sections rather than preloading history. Running-runtime architecture and Go Core/rebuild sources are separate scopes.
 
 ## 2. Quality, Modularization, Browser & Drift Gates (Sequential Execution)
 
@@ -52,7 +49,7 @@ Do **not** modify, refactor, or reformat without an explicit task order and `dif
 ## 5. Architecture Compliance (`v2.5.1` & Single-Binary Rebuild)
 
 - **Active `v2.5.1` Runtime (`architecture/00`–`04`):** Core ("The Brain") & Muscle ("The Hands") separation over outbound ECDSA P-256 mTLS 1.3 + Yamux, 3 Autonomy Tiers (`TIER_1`–`TIER_3`) + Self-Lockout Guard, 42-tool parity across WebUI/Orchestrator/`/api/mcp`, `AES-256-GCM` `Secrets.enc`, `SHA-256` `Audit.jsonl`, and Pre-Flight Checkpoints (`chk-...`).
-- **Rebuild Track (`docs/` & `modules/`):** Conform to [`docs/VISION.md`](../../../docs/VISION.md), [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md), [`docs/ROADMAP.md`](../../../docs/ROADMAP.md), [`docs/DECISIONS.md`](../../../docs/DECISIONS.md) (`ADR-007`–`ADR-023`), and [`docs/contracts/module.v1.md`](../../../docs/contracts/module.v1.md) (process isolation, `/manifest`, `/healthz`, `N`/`N-1`, timeouts + circuit breaker, zero cross-module Go imports; ADR required in `docs/adr/` before replacing any built-in tool per `ADR-013`).
+- **Rebuild Track (`docs/` & `modules/`):** Conform to [`docs/VISION.md`](../../../docs/VISION.md), [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md), [`docs/ROADMAP.md`](../../../docs/ROADMAP.md), [`docs/DECISIONS.md`](../../../docs/DECISIONS.md) (canonical ADR inventory), and [`docs/contracts/module.v1.md`](../../../docs/contracts/module.v1.md) (process isolation, `/manifest`, `/healthz`, `N`/`N-1`, timeouts + circuit breaker, zero cross-module Go imports; ADR required in `docs/adr/` before replacing any built-in tool per `ADR-013`).
 
 ## 6. Agent Skills Policy, Overrides & Load Matrix
 

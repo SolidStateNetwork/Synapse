@@ -37,6 +37,15 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-059] 2026-12-14 23:00 (UTC) – [ARCH-LEXICON / v2.5.1] Scoped Governance Inventory and Honest Evidence
+- **Actor:** Engineering agent
+- **Type:** `ARCHITECTURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Apply approved governance maintenance without changing merge policy, protected ADRs, runtime code, dependencies or historical entries.
+- **Completed Steps:** Added canonical scoped read-first manifest and deterministic ADR/skill inventory with lock/folder/category/index drift checks and unit/integration tests, reached through the existing renderer check without workflow edits. Confirmed 28 third-party plus 8 local skills correctly total 36. Replaced stale ADR ceilings with decisions-index references; made README assets/live metadata checks impact-based and separated screenshots, automated axe and actual visual inspection with explicit skipped-step/follow-up evidence.
+- **Verification:** Eight Python tests, inventory and renderer checks, skills-lock and lexicon verification passed. Offline diagram check verified 10 SVGs; banner generator executed with no tracked asset drift. Core-web npm test could not load missing typescript; local tsc and eslint are absent, with no packages installed. Browser, axe and visual inspection skipped under the task environment restriction; no UI views changed. Live repo check not applicable (no metadata changes). PR CI pending at recording time; no merge performed.
+
+
 ### [BB-058] 2026-12-14 21:10 (UTC) – [SYNAPSE-CORE-P3B / v2.5.1] Health Slice1 Integration
 - **Actor:** Engineering agent
 - **Type:** `FEATURE` | `SECURITY` | `TEST`

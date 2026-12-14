@@ -1,13 +1,13 @@
 ---
 name: synapse-readme
-description: Maintain the product-showcase README.md (zero raster images, expandable <details> depth), --syn-* Light/Dark hero-banner and social-preview SVGs (docs/readme/ via readme:svgs), .mmd-sourced Light/Dark diagram SVGs (docs/readme/diagrams/ via readme:diagrams), internal English dark-theme UI screenshots in docs (docs/readme/shots/ via readme:shots), and GitHub repository metadata (.github/repo-settings.json via repo:check / repo:apply). Load on demand for README, documentation, UI layout, release, or repository metadata changes, and verify on every task run.
+description: Maintain the product-showcase README.md (zero raster images, expandable <details> depth), --syn-* Light/Dark hero-banner and social-preview SVGs (docs/readme/ via readme:svgs), .mmd-sourced Light/Dark diagram SVGs (docs/readme/diagrams/ via readme:diagrams), internal English dark-theme UI screenshots in docs (docs/readme/shots/ via readme:shots), and GitHub repository metadata (.github/repo-settings.json via repo:check / repo:apply). Load on demand for README, documentation, UI layout, release, or repository metadata changes, and evaluate relevance on every task run.
 ---
 
 # Synapse Product-Showcase README, `--syn-*` Light/Dark SVGs, Docs Screenshots & Repository Metadata
 
 ## When to use
 
-Load on demand whenever editing [`README.md`](../../../README.md), [`docs/CAPABILITIES.md`](../../../docs/CAPABILITIES.md), [`docs/INSTALL.md`](../../../docs/INSTALL.md), [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md), [`docs/ROADMAP.md`](../../../docs/ROADMAP.md), [`docs/readme/`](../../../docs/readme/), [`scripts/readme/`](../../../scripts/readme/), [`.github/repo-settings.json`](../../../.github/repo-settings.json), [`scripts/repo/github-settings.mjs`](../../../scripts/repo/github-settings.mjs), visible Control Center UI views, or release/version metadata. Every task run must evaluate `README.md` against this skill (`README-Check`: prose, `readme:svgs`, `readme:diagrams`, and `docs/` `readme:shots`) and execute `cd apps/core-web && npm run repo:check` (`GitHub-Settings-Check`).
+Load on demand whenever editing [`README.md`](../../../README.md), [`docs/CAPABILITIES.md`](../../../docs/CAPABILITIES.md), [`docs/INSTALL.md`](../../../docs/INSTALL.md), [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md), [`docs/ROADMAP.md`](../../../docs/ROADMAP.md), [`docs/readme/`](../../../docs/readme/), [`scripts/readme/`](../../../scripts/readme/), [`.github/repo-settings.json`](../../../.github/repo-settings.json), [`scripts/repo/github-settings.mjs`](../../../scripts/repo/github-settings.mjs), visible Control Center UI views, or release/version metadata. Every task run must evaluate relevance and record its impact decision. Validate affected prose and offline evidence; regenerate only affected assets using the triggers in section 4. Run live `cd apps/core-web && npm run repo:check` only when repository metadata is affected or explicitly requested, not for unrelated or read-only chat.
 
 ## 1. Product-Showcase Structure, Zero-Raster Policy & Tone (`README.md`)
 
@@ -73,10 +73,10 @@ Load on demand whenever editing [`README.md`](../../../README.md), [`docs/CAPABI
 Update in the **same pull request** whenever a change:
 
 1. Visibly alters UI layout or styling of a screenshot-covered Control Center view -> regenerate `cd apps/core-web && npm run readme:shots` (referenced in `docs/DEVELOPMENT.md`) and inspect all PNGs.
-2. Changes architecture, HTTP listeners/ports, CLI flags, `module.v1` supervision, installation/enrollment commands, CI/release workflows, or Strangler roadmap phase status -> update `README.md` and `docs/{CAPABILITIES,INSTALL,DEVELOPMENT,ROADMAP}.md`, edit `scripts/readme/diagrams/*.mmd`, and run `cd apps/core-web && npm run readme:diagrams` (local scratch `npm ci`; verified offline via SHA-256 in CI).
+2. Changes architecture, HTTP listeners/ports, CLI flags, `module.v1` supervision, installation/enrollment commands, CI/release workflows, or Strangler roadmap phase status -> review the corresponding claims in `README.md` and `docs/{CAPABILITIES,INSTALL,DEVELOPMENT,ROADMAP}.md`. Update only affected claims. Edit and regenerate only diagrams whose depicted content changes; a documentation-only reference correction does not trigger diagram rendering.
 3. Bumps the semantic version or edits `.github/repo-settings.json` `description` -> update `README.md` and regenerate `hero-banner-{light,dark}.svg` + `social-preview.svg` via `cd apps/core-web && npm run readme:svgs`.
 
-If none of these triggers apply, leave `README.md` and `docs/readme/` untouched and record `aktualisiert: nein (<konkreter Grund>)` under `README-Check` in the final report.
+If none of these triggers apply, leave `README.md` and `docs/readme/` untouched and record `aktualisiert: nein (<konkreter Grund>)` under `README-Check` in the final report. Separate screenshot capture, automated axe checks, and visual inspection with evidence paths. If image capability or the permitted environment is unavailable, report `übersprungen (<Umgebung>: <Grund>)` for that step and name the outstanding reviewer/environment; captured PNGs never imply visual inspection.
 
 ## 5. GitHub Repository Metadata (`.github/repo-settings.json`)
 
