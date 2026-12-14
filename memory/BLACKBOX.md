@@ -37,6 +37,14 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-054] 2026-12-14 18:00 (UTC) – [ARCH-LEXICON / v2.5.1] P3b Slice1 Shared Probe-Guard Foundation
+- **Actor:** Engineering agent
+- **Type:** `ARCHITECTURE` | `SECURITY` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Split Slice1 into independently reviewable parts rather than exceed the file budget; this part does not deliver health.
+- **Completed Steps:** Extracted widgets URL/IP/DNS/dial policy to stdlib-only `internal/probeguard` with compatibility wrappers and unchanged existing widgets tests. ADR-027 explains why shared non-wire utilities do not violate the contract's cross-module-import prohibition; no module imports another. Updated package inventory to 31.
+- **Verification:** Focused `go test -race -cover ./internal/probeguard ./modules/widgets` passed: `98.5%` and `97.0%`. Full first-party race/coverage passed (`31/31 >=90%`); the unchanged unfiltered script reports only excluded third-party flatted (`0%`). Four-module vet, changed-Go gofmt, governance/lock/lexicon, core-web TypeScript and `97/97` tests, repo `25/25`, lint (7 baseline warnings), high-level audit (1 moderate finding) and diagram check passed. Browser `126/128` clean, 2 existing text warnings, 0 failures/axe/overflow/console findings; visual inspection unavailable. CI pending. WIP budget handoff: health engine, migration `0005`, persistence/API/events and smoke acceptance remain open; no merge claimed.
+
 #### [BB-053] Completion follow-up — 2026-12-14 (UTC)
 - **Context:** Supersedes the WIP/STOP status below without rewriting the historical handoff. PR #30 contains Slice0 only. The project owner accepted the 15 unchanged formatting findings on main `d16c8b9` as baseline; only touched/new Go files require gofmt (none in this PR). No baseline or protected files were changed.
 - **Verification re-executed:** Embedded UI `npm ci`, `npm test` (`93/93`), `npm run typecheck`, build and static-asset drift passed. UI-only Node tests with `--test-coverage-lines=90`: `38/38`, `99.59%` aggregate lines; `viewHelpers.ts` `100%`. Mixed Node coverage remains `89.59%`: browser callbacks execute outside Node instrumentation, and orchestration paths also remain untested; this is not claimed as full UI-component coverage. No test command or threshold was weakened.

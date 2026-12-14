@@ -14,7 +14,7 @@
 | **Current Version** | **`v2.5.1`** |
 | **License** | Source-Available (Non-Commercial) — see [`LICENSE`](../LICENSE) |
 | **Architectural Paradigm** | **Core ("The Brain")** & **Muscle ("The Hands")** over Outbound-Only **mTLS 1.3 + Yamux Multiplexing** |
-| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 30 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `24/24` `ui` tests) |
+| **Code Quality Gates** | Go `< 500` lines/file (`>= 90%` coverage across 31 packages) · TypeScript/React `< 600` lines/file (`97/97` `core-web` incl. `G1` architecture ratchets, `src/ui`, `G2`/`BB-047` `readme.test.ts`, & `P2c` `front-door-trust.test.ts` + `24/24` `ui` tests) |
 
 ---
 
@@ -48,6 +48,8 @@
 ---
 
 ## 4. Current Test & Verification Status
+
+- **Slice1 foundation (`BB-054`, ADR-027):** Added stdlib-only `internal/probeguard`; widgets delegates URL/IP/DNS/dial policy without changing existing tests or HTTP transport behavior. Focused race/coverage: probeguard `98.5%`, widgets `97.0%`. Inventory is now `31` first-party packages. Health engine, migration `0005`, persistence/API/events and smoke acceptance are pending; P3b remains open. Full first-party race/coverage passed (`31/31 >=90%`); unfiltered coverage script reports only excluded third-party flatted (`0%`). Four-module vet, changed-Go gofmt, governance/lock/lexicon, core-web TypeScript and `97/97` tests, repo `25/25`, lint (7 baseline warnings), high-level audit (1 moderate finding) and diagram check passed. Browser: `126/128` clean, 2 existing text warnings, 0 failures/axe/overflow/console findings. WIP handoff: no health delivery or merge claimed.
 
 - **Slice0 (`BB-053`, PR #30):** Widget edit now scrolls/focuses once per target, respects reduced motion, and restores opener focus on save/cancel/Escape. Status forms are permanently visible and now named; project rename stays inline. Re-executed: UI `93/93`, typecheck/build/drift clean; UI-only Node tests `38/38` with enforced `90%` line threshold (`99.59%` aggregate, `viewHelpers` `100%`). Mixed Node/scripts coverage `89.59%` includes browser callbacks outside Node instrumentation and untested orchestration, not a UI-component coverage claim. Browser `128` rows: `126` clean, `2` existing desktop ID-wrap warnings, `0` failures/axe/overflow/console errors; visual review unavailable. Core-web `97/97`, TypeScript/build/lint (`7` baseline warnings), smoke `1/1`, E2E `6/6`, README `10/10`, diagrams `10/10`, repo `25/25`, governance and four-platform Go builds passed. First-party race/coverage: `30` packages `>=90%`; four-module vet passed. Unfiltered coverage script still detects third-party `node_modules/flatted` (`0%`); explicit first-party execution uses the previously authorized dependency exclusion. The project owner accepted the `15` unchanged gofmt findings on main `d16c8b9` as baseline; no Go files changed and no baseline reformatted. P3b remains open.
 

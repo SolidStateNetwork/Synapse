@@ -4,6 +4,10 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Changed (P3b Slice1 Probe-Guard Foundation, `BB-054`)
+- Extract widgets URL validation and SSRF-protected dialing into stdlib-only `internal/probeguard`, preserving the existing widgets tests and transport policy.
+- Record ADR-027's narrow shared-utility interpretation of N4 and planned health boundaries. Health engine, persistence, API and event delivery are not yet implemented; default modules and version remain unchanged.
+
 ### Fixed (Slice0 Edit-Form Accessibility, `BB-053`)
 - Widget editors scroll into view and focus the title once per edit target, respect reduced motion, and return focus to the opener after cancel, save, or Escape. Existing status forms remain permanently visible and now have accessible names.
 - Regression coverage includes focus retention during field edits, Unicode-set icon validation, and browser assertions at 1440/390 px in German and English. The embedded assets are rebuilt; no backend, dependencies, or version changes.
