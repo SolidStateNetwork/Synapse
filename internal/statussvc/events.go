@@ -11,8 +11,10 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 )
 
-// healthEventPayload is the provisional P3b payload schema of health.check.* events.
+// healthEventPayload accepts final monitor references and deprecated component IDs.
 type healthEventPayload struct {
+	MonitorID   string `json:"monitor_id"`
+	State       string `json:"state"`
 	ComponentID string `json:"component_id"`
 }
 
@@ -44,6 +46,24 @@ func (s *Service) applyHealthEvent(ctx context.Context, env modulecontract.Event
 	}
 	var payload healthEventPayload
 	if err := json.Unmarshal(env.Payload, &payload); err != nil {
+		return nil
+	}
+	if id := strings.TrimSpace(payload.MonitorID); id != "" {
+		switch payload.State {
+		case "down":
+			state = stateMajorOutage
+		case "degraded":
+			state = "degraded"
+		case "up", "recovered":
+			state = stateOperational
+		case "": // Topic supplies the state for compatible producers.
+		default:
+			return nil
+		}
+		_, err := s.store.WriterDB().ExecContext(ctx, `UPDATE status_components SET observed_state=?,observed_at=? WHERE source_kind='health' AND source_ref=?`, state, s.nowTS(), id)
+		if err != nil {
+			return fmt.Errorf("statussvc: apply monitor event: %w", err)
+		}
 		return nil
 	}
 	id := strings.TrimSpace(payload.ComponentID)

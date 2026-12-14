@@ -14,6 +14,37 @@ func envelope(topic, payload string) modulecontract.EventEnvelope {
 		IdempotencyKey: "k-" + topic, Payload: json.RawMessage(payload), CreatedAt: "2026-01-01T00:00:00Z"}
 }
 
+func TestFinalMonitorEvents(t *testing.T) {
+	env := newEnv(t)
+	ctx := context.Background()
+	env.mustPage(t, "main", "Main")
+	env.mustPage(t, "second", "Second")
+	env.mustComponent(t, "main", ComponentInput{Name: "First", SourceKind: "health", SourceRef: "monitor-1"})
+	env.mustComponent(t, "second", ComponentInput{Name: "Second", SourceKind: "health", SourceRef: "monitor-1"})
+	env.mustComponent(t, "main", ComponentInput{Name: "Other", SourceKind: "health", SourceRef: "other"})
+	for _, tc := range []struct{ state, want string }{{"down", "major_outage"}, {"degraded", "degraded"}, {"up", "operational"}, {"recovered", "operational"}} {
+		t.Run(tc.state, func(t *testing.T) {
+			if err := env.svc.HandleEvent(ctx, envelope(TopicHealthDown, `{"monitor_id":"monitor-1","state":"`+tc.state+`"}`)); err != nil {
+				t.Fatal(err)
+			}
+			for _, slug := range []string{"main", "second"} {
+				page, err := env.svc.GetPage(ctx, slug, RoleAdmin)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, c := range page.Components {
+					if c.SourceRef == "monitor-1" && c.State != tc.want {
+						t.Fatalf("%+v", c)
+					}
+					if c.SourceRef == "other" && c.ObservedState != "unknown" {
+						t.Fatal("unrelated component changed")
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestHandleEventHealthTransitions(t *testing.T) {
 	env := newEnv(t)
 	ctx := context.Background()

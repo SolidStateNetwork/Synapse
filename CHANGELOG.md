@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Health Integration, `BB-058`)
+- Add authenticated `/api/v2/health` monitor CRUD, samples, incidents, coalesced refresh and target-free JSON/CSV export with existing session, role and CSRF semantics. Reads remain available from SQLite when the module is disabled; probe/refresh operations return `503`.
+- Register `health` as an opt-in `module.v1` process with scheduler lifecycle and final monitor-based status event handling, while retaining deprecated `component_id` event compatibility and the `echo`-only default.
+- Complete the built-binary local-port smoke for `up`, thresholded `down`, outbox delivery, status resolution and clean shutdown. Health UI, uptime history, host telemetry, Axon A/B and minisign remain future P3b slices.
+
 ### Added (P3b Health Core Service, `BB-057`)
 - Add independently usable `internal/healthsvc` with validated CRUD, injected supervisor/clock/audit/transactional outbox, bounded due scheduling, refresh coalescing, failure/recovery thresholds and persisted incidents/samples/24-hour sample availability.
 - Atomically commit observations, incidents, exact certificate notification keys and final health events using `events.Outbox.PublishTx`; publication failure rolls back the entire result. Add daily 30-day retention and stale-result/configuration fencing.

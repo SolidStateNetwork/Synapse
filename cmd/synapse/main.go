@@ -28,6 +28,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
+	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
 	"github.com/SolidStateNetwork/Synapse/modules/widgets"
 )
@@ -203,6 +204,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Projects:  projSvc,
 		Tokens:    tokIssuer,
 		Widgets:   domain.widgets,
+		Health:    domain.health,
 		Status:    domain.status,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
@@ -274,6 +276,8 @@ func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.W
 		return echo.RunProcess(ctx, args[1:], version, stdout, stderr)
 	case widgets.ModuleName:
 		return widgets.RunProcess(ctx, args[1:], version, stdout, stderr)
+	case health.ModuleName:
+		return health.RunProcess(ctx, args[1:], version, stdout, stderr)
 	case status.ModuleName:
 		return status.RunProcess(ctx, args[1:], version, stdout, stderr)
 	default:
