@@ -39,8 +39,8 @@ func TestOpenFromEnvWALAndForwardOnlyMigrations(t *testing.T) {
 	}
 
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != 4 || applied[0].Version != 1 || applied[1].Version != 2 || applied[2].Version != 3 || applied[3].Version != 4 {
-		t.Fatalf("expected 4 applied migrations (v1, v2, v3, v4), got %+v (%v)", applied, err)
+	if err != nil || len(applied) != 5 || applied[0].Version != 1 || applied[1].Version != 2 || applied[2].Version != 3 || applied[3].Version != 4 || applied[4].Version != 5 {
+		t.Fatalf("expected 5 applied migrations (v1 through v5), got %+v (%v)", applied, err)
 	}
 
 	// Re-opening existing DB is idempotent
