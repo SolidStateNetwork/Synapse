@@ -9,6 +9,7 @@ import (
 
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
+	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
@@ -16,6 +17,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
 	"github.com/SolidStateNetwork/Synapse/internal/widgetsvc"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
+	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
 	"github.com/SolidStateNetwork/Synapse/modules/widgets"
 )
@@ -65,6 +67,9 @@ func initSupervisorAndModules(
 	if enabledSet[status.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: status.ModuleName, AllowedRights: status.DefaultRights()})
 	}
+	if enabledSet[health.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: health.ModuleName, AllowedRights: health.DefaultRights()})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -85,6 +90,7 @@ func initSupervisorAndModules(
 
 // domainServices bundles the Core-side services that persist widgets/status data and drive the modules.
 type domainServices struct {
+	health  *healthsvc.Service
 	widgets *widgetsvc.Service
 	status  *statussvc.Service
 	stop    func()
@@ -110,14 +116,24 @@ func initDomainServices(
 	if err != nil {
 		return nil, fmt.Errorf("init status service: %w", err)
 	}
+	hsvc, err := healthsvc.New(healthsvc.Config{Store: st, Audit: aud, Outbox: outbox, ModuleCaller: sup})
+	if err != nil {
+		return nil, fmt.Errorf("init health service: %w", err)
+	}
+	if enabledSet[health.ModuleName] {
+		if err := hsvc.Start(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if enabledSet[widgets.ModuleName] {
 		wsvc.Start(ctx)
 	}
 	if enabledSet[status.ModuleName] {
 		if err := outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
 			wsvc.Stop()
+			hsvc.Stop()
 			return nil, fmt.Errorf("register status consumer: %w", err)
 		}
 	}
-	return &domainServices{widgets: wsvc, status: ssvc, stop: wsvc.Stop}, nil
+	return &domainServices{health: hsvc, widgets: wsvc, status: ssvc, stop: func() { hsvc.Stop(); wsvc.Stop() }}, nil
 }

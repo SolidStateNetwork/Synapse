@@ -37,6 +37,13 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-058] 2026-12-14 21:10 (UTC) – [SYNAPSE-CORE-P3B / v2.5.1] Health Slice1 Integration
+- **Actor:** Engineering agent
+- **Type:** `FEATURE` | `SECURITY` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Complete the remaining P3b Slice1 integration after the merged health probe, persistence and Core-service work.
+- **Completed Steps:** Added authenticated `/api/v2/health` monitor CRUD, samples, incidents, coalesced refresh and target-free JSON/CSV export. Reused existing session, RBAC and CSRF middleware, strict JSON validation, PATCH merge-before-validation, immutable IDs and safe errors. Registered `health` as an opt-in module with scheduler lifecycle and `synapse module health` dispatch while keeping the default `echo` module. Updated status event consumption to resolve `monitor_id`, map `down/degraded/up/recovered`, and retain deprecated `component_id` compatibility. Updated health/module documentation, ADR-027 status, roadmap, changelog, project state and milestones.
+- **Verification:** Focused race coverage passed for API `91.8%`, CLI `90.1%`, statussvc `96.4%`, healthsvc `96.8%` and module health `98.1%`; full `go test ./...` passed; four-module vet, changed-file gofmt and diff checks passed. Governance renderer, skills lock and clean-room checks passed. Full binary smoke proved opt-in module inventory, local-port `up`, thresholded `down`, target-free outbox event, status `major_outage`, incidents, clean stop and echo-only default. Core-web typecheck, `97/97` tests, repo check, README diagrams/SVG generation, lint (7 baseline warnings), audit (1 moderate advisory), build, smoke E2E `1/1` and E2E `6/6` passed. Browser UI-check was run separately as a backend-only regression requirement; visual inspection status is recorded in the final report.
 ### [BB-057] 2026-12-14 20:24 (UTC) – [ARCH-LEXICON / v2.5.1] Transactional Health Core Service
 - **Actor:** Engineering agent
 - **Type:** `FEATURE` | `TEST`

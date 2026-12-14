@@ -1,9 +1,6 @@
 # Health Core Service Integration
 
-The `internal/healthsvc` service is usable independently of the embedded UI and AI.
-It is not yet activated by `cmd/synapse`; authenticated API/export, supervisor wiring
-and status consumer compatibility belong to the next integration part. Full Slice1
-and P3b remain open. Default modules remain `echo`; no monitoring tool is retired.
+The `internal/healthsvc` service is activated by `cmd/synapse` when `health` is enabled. Authenticated API/export, supervisor wiring, status monitor resolution and full binary smoke are integrated in P3b shadow mode. Default modules remain `echo`; no monitoring tool is retired.
 
 ## Dependencies and public API
 
@@ -77,22 +74,24 @@ post-commit publish gap or separate pending-event table/migration.
 
 `health.check.down` / `health.check.recovered` payload:
 `monitor_id`, `name`, optional `component_ref`, `state`, `previous`, `checked_at`,
-`consecutive_failures`, `error_class`. This service omits `component_ref`; next-step
-status integration resolves monitor IDs to components. Idempotency keys are
+`consecutive_failures`, `error_class`. Status resolves `monitor_id` to health components and accepts deprecated `component_id` payloads. This service omits `component_ref` unless a future component mapping supplies it. Idempotency keys are
 `health:<monitor_id>:<down|recovered>:<unix transition seconds>`.
 
 `health.cert.expiring` payload: `monitor_id`, `name`, `days_left`, `threshold`,
 `not_after`. Exact verified leaf expiry determines threshold crossing, not rounded
 `days_left`. Keys include monitor, threshold and exact expiry. Renewal creates a new
 dedup identity. HTTP/TCP and failed TLS probes cannot generate certificate warnings.
-Events contain no target URL, host, IP or raw network error. Existing provisional
-status consumers are not changed in this part.
+Events contain no target URL, host, IP or raw network error. Status maps `down` to `major_outage`, `degraded` to `degraded`, and `up`/`recovered` to `operational`.
 
-## Next integration acceptance
+## HTTP API and export
 
-Add authenticated `/api/v2/health` CRUD/samples/incidents/refresh and sanitized
-JSON/CSV export, role/CSRF/module-off tests, CLI module dispatch, opt-in supervisor
-registration and service lifecycle. Update status to resolve `monitor_id`, retaining
-legacy `component_id` compatibility. Then run the actual binary up/down/outbox smoke
-with `--modules echo,widgets,status,health`; the current real-engine service test is
-not a substitute for that still-pending end-to-end wiring acceptance.
+All routes require an authenticated admin/operator session; configuration writes require admin and all non-GET methods enforce existing CSRF checks. JSON responses include `ok` and `mode: shadow`; CSV rows include a `mode` column. Monitors never expose targets, including to admins. PATCH merges prior configuration before strict validation, and IDs cannot change.
+
+- `GET/POST /api/v2/health/monitors`; `GET/PATCH/DELETE /monitors/{id}`.
+- `GET /monitors/{id}/samples?limit=1..500`; `GET /incidents` (all open plus last 50 resolved).
+- `POST /refresh` (admin/operator, coalesced 5 seconds); disabled module gives `503`, while reads remain `200` from SQLite.
+- `GET /export?from=<RFC3339>&to=<RFC3339>&format=json|csv` requires `from < to`, uses UTC `[from,to)`, sample-weighted availability and raw probe state changes. The preceding sample determines whether the first in-window sample is a change. Exports cap at 200 monitors and 10,000 transitions; excess returns `413`, never silent truncation. Narrow the range to retry. Targets and raw errors are omitted.
+
+## Integration acceptance
+
+Authenticated `/api/v2/health` CRUD/samples/incidents/refresh, sanitized JSON/CSV export, role/CSRF/module-off tests, CLI dispatch, opt-in supervisor registration, service lifecycle and monitor-based status compatibility are implemented. The binary smoke uses `--modules echo,widgets,status,health` and proves up/down/outbox delivery; default startup remains echo-only.
