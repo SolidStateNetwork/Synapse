@@ -63,6 +63,11 @@
    - On Termux, `readme:shots` acquires the same global workstation `flock` (`~/.cache/termux-proot-browser.lock`, exit `75` on timeout), syncs the working tree into an isolated `/root/synapse-readme-shots` Ubuntu directory (leaving `/root/synapse-browser` untouched), runs slim headless Chromium, and copies only `docs/readme/shots/*.png` back.
    - `docs/readme/shots/` is the **only** directory for committed product screenshots; `test-results/shots/` remains gitignored for E2E and PR verification captures.
 
+8. **Embedded UI Browser Check (`scripts/ui-check/run.mjs`, documented, not yet executed on Termux):**
+   - Run it through the `node` mode, whose working directory is `apps/core-web` of the Ubuntu clone (committed `HEAD` only): `~/bin/synapse-browser node ../../scripts/ui-check/run.mjs [flags]`.
+   - The script builds `synapse` with Go only if Go is installed inside `proot`; otherwise build a Linux binary on the Termux host (`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o ~/synapse-ui-check/synapse ./cmd/synapse`) and pass `--binary /termux-home/synapse-ui-check/synapse`.
+   - Results stay in the Ubuntu clone under `test-results/ui-check/` unless `--out /termux-home/synapse-ui-check/<name>` writes them into the Termux home through the `/termux-home` bind mount (the `~/synapse-shots/` copy step only runs for the `e2e`/`smoke` modes).
+
 ### 1.4 Known Termux Platform Boundaries
 
 The following checks cannot execute natively on Android/Termux (`android/arm64`) and **must always be reported as `"übersprungen (Termux: <Grund>)"` — never as `"bestanden"` — and verified green in GitHub Actions CI**:
@@ -100,6 +105,7 @@ npm run e2e
 
 - **Test Data Isolation & Teardown:** Each Playwright run provisions a unique temporary `SYNAPSE_DATA_DIR` under the OS temp directory (`synapse-e2e-data-<uuid>`), resets state deterministically between specs, and deletes the entire temporary directory in `global-teardown.ts`.
 - **Screenshots:** E2E verification captures stay exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed); committed dark-theme UI verification screenshots for `docs/DEVELOPMENT.md` are generated via `cd apps/core-web && npm run readme:shots` into `docs/readme/shots/`.
+- **Embedded UI Browser Check:** On Linux, macOS, Windows, and CI run `node scripts/ui-check/run.mjs` (or `cd ui && npm run ui:check`) from the repository root after `cd apps/core-web && npm ci && npx playwright install chromium`; it needs Go for the default build (or `--binary <path>`, `synapse.exe` on Windows) and sets `--no-sandbox` when `SYNAPSE_CHROMIUM_NO_SANDBOX=1`. Output lands in `test-results/ui-check/` ([`scripts/ui-check/README.md`](../scripts/ui-check/README.md)).
 
 ---
 

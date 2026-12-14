@@ -1,0 +1,83 @@
+// Registry drift tests: every App.tsx tab needs a registered view, and every view is well-formed.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadCatalogs } from "./catalog.mjs";
+import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+function tabIdsFromApp() {
+  const src = fs.readFileSync(path.join(REPO_ROOT, "ui", "src", "App.tsx"), "utf8");
+  const m = src.match(/type\s+TabID\s*=\s*([^;]+);/);
+  assert.ok(m, "ui/src/App.tsx must declare `type TabID = ...;`");
+  const ids = [...m[1].matchAll(/"([a-z0-9_-]+)"/g)].map((x) => x[1]);
+  assert.ok(ids.length > 0, "TabID union must list string literals");
+  return ids;
+}
+
+test("every TabID in ui/src/App.tsx has at least one registered view", () => {
+  const registered = new Set(VIEWS.filter((v) => v.tab).map((v) => v.tab));
+  const missing = tabIdsFromApp().filter((id) => !registered.has(id));
+  assert.deepEqual(missing, [], `register a view in scripts/ui-check/views.mjs for: ${missing.join(", ")}`);
+});
+
+test("TAB_LABELS covers exactly the TabID union", () => {
+  assert.deepEqual(Object.keys(TAB_LABELS).sort(), tabIdsFromApp().sort());
+});
+
+test("view ids are unique and every view declares roles, phase, description and prepare()", () => {
+  const ids = VIEWS.map((v) => v.id);
+  assert.equal(new Set(ids).size, ids.length, `duplicate ids: ${ids.filter((id, i) => ids.indexOf(id) !== i)}`);
+  for (const v of VIEWS) {
+    assert.match(v.id, /^[a-z0-9-]+$/, `${v.id}: id must be lowercase kebab-case`);
+    assert.ok(Array.isArray(v.roles) && v.roles.length > 0, `${v.id}: roles required`);
+    for (const r of v.roles) assert.ok(ALL_ROLES.includes(r), `${v.id}: unknown role ${r}`);
+    assert.ok(["pre-setup", "anonymous", "session"].includes(v.phase), `${v.id}: phase`);
+    if (v.phase !== "session") assert.deepEqual(v.roles, ["anonymous"], `${v.id}: signed-out views use role anonymous`);
+    if (v.phase === "session") assert.ok(!v.roles.includes("anonymous"), `${v.id}: session views need a signed-in role`);
+    assert.equal(typeof v.description, "string");
+    assert.ok(v.description.length > 10, `${v.id}: description`);
+    assert.equal(typeof v.prepare, "function", `${v.id}: prepare()`);
+    if (v.tab) assert.ok(v.tab in TAB_LABELS, `${v.id}: tab ${v.tab} unknown`);
+  }
+});
+
+test("admin-only tabs are never registered for the operator role", () => {
+  for (const v of VIEWS.filter((x) => ADMIN_ONLY_TABS.includes(x.tab))) {
+    assert.deepEqual(v.roles, ["admin"], `${v.id} must be admin-only`);
+  }
+});
+
+test("every catalog key a view relies on exists in both de and en", () => {
+  const { en, de } = loadCatalogs(REPO_ROOT);
+  const keys = new Set([...Object.values(TAB_LABELS), ...VIEWS.flatMap((v) => v.labels || [])]);
+  for (const key of keys) {
+    assert.ok(key in en, `en catalog lacks ${key}`);
+    assert.ok(key in de, `de catalog lacks ${key}`);
+  }
+});
+
+test("planViews filters by view id and role, and skips seeded/mutating views in --url mode", () => {
+  const spawned = planViews(VIEWS, { views: null, roles: ["admin", "operator"], mode: "spawned", haveCreds: { admin: true, operator: true } });
+  assert.ok(spawned.planned.some((p) => p.view.id === "setup" && p.role === "anonymous"));
+  assert.ok(spawned.planned.some((p) => p.view.id === "widgets" && p.role === "operator"));
+  assert.ok(!spawned.planned.some((p) => p.view.id === "audit" && p.role === "operator"));
+  assert.deepEqual(spawned.skipped, []);
+
+  const filtered = planViews(VIEWS, { views: ["widgets", "status"], roles: ["admin"], mode: "spawned", haveCreds: { admin: true, operator: true } });
+  assert.deepEqual([...new Set(filtered.planned.map((p) => `${p.view.id}:${p.role}`))].sort(), ["status:admin", "widgets:admin"]);
+
+  const url = planViews(VIEWS, { views: null, roles: ["admin", "operator"], mode: "url", haveCreds: { admin: true, operator: false } });
+  assert.ok(!url.planned.some((p) => p.view.id === "setup"));
+  assert.ok(!url.planned.some((p) => p.view.seeded || p.view.mutates));
+  assert.ok(!url.planned.some((p) => p.role === "operator"));
+  assert.ok(url.skipped.some((s) => s.id === "setup" && /--url/.test(s.reason)));
+  assert.ok(url.skipped.some((s) => s.role === "operator" && /credentials/.test(s.reason)));
+});
+
+test("planViews rejects unknown view ids", () => {
+  assert.throws(() => planViews(VIEWS, { views: ["nope"], roles: ["admin"], mode: "spawned", haveCreds: { admin: true, operator: true } }), /unknown view/);
+});

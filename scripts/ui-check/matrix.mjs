@@ -1,0 +1,137 @@
+// Visits planned views per (width, language, role) context and records one result row per capture.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { loginViaForm, newViewContext } from "./browser.mjs";
+import { createTranslator } from "./catalog.mjs";
+import { classifyRow, createConsoleCollector, evaluateLayout, measureLayout, runAxe, truncate } from "./checks.mjs";
+import { shotName } from "./report.mjs";
+import { ADMIN_ONLY_TABS, TAB_LABELS } from "./views.mjs";
+
+const VIEW_TIMEOUT_MS = 15000;
+
+function displayPath(repoRoot, file) {
+  const rel = path.relative(repoRoot, file);
+  return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
+}
+
+function makeHelpers({ page, base, catalogs, lang, seeded }) {
+  const tr = createTranslator(catalogs, lang);
+  const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
+  return {
+    page,
+    seeded,
+    t: tr.t,
+    re: tr.re,
+    goto: (p) => page.goto(base + p),
+    tab: (id) => nav().getByRole("button", { name: tr.re(TAB_LABELS[id]) }).click(),
+    tabCount: (id) => nav().getByRole("button", { name: tr.re(TAB_LABELS[id]) }).count(),
+    throwawaySecret: () => crypto.randomBytes(12).toString("base64url"),
+  };
+}
+
+async function capture(h, { view, role, width, lang, ctx }) {
+  const started = performance.now();
+  const file = path.join(ctx.shotsDir, shotName({ id: view.id, role: role === "anonymous" ? "anon" : role, width, lang }));
+  const row = { id: view.id, role, width, lang, status: "pass", reasons: [], screenshot: displayPath(ctx.repoRoot, file) };
+  let axe = { violations: [], nodes: 0 };
+  let layout = evaluateLayout({ innerWidth: width, scrollWidth: width }, { width });
+  let langOk = true;
+  let error = null;
+  try {
+    await view.prepare(h);
+    await h.page.waitForLoadState("networkidle");
+    await h.page.screenshot({ path: file, fullPage: true });
+    axe = await runAxe(h.page, ctx.AxeBuilder);
+    if (axe.engine) ctx.versions.axeCore = axe.engine;
+    layout = evaluateLayout(await h.page.evaluate(measureLayout, { maxItems: 10 }), { width });
+    langOk = (await h.page.evaluate(() => document.documentElement.lang)) === lang;
+    if (view.facts) row.facts = await view.facts(h);
+  } catch (err) {
+    error = truncate(err?.message || String(err), 500);
+    await h.page.screenshot({ path: file, fullPage: true }).catch(() => {});
+  }
+  try {
+    if (!error && view.cleanup) await view.cleanup(h);
+  } catch (err) {
+    error = `cleanup failed: ${truncate(err?.message || String(err), 300)}`;
+  }
+  if (error) await h.goto("/").catch(() => {});
+  const consoleRes = ctx.collector.drain();
+  const cls = classifyRow({ axe, layout, console: consoleRes, langOk, error });
+  Object.assign(row, {
+    status: cls.status,
+    reasons: cls.reasons,
+    axe: { violations: axe.violations, nodes: axe.nodes },
+    overflow: layout.overflow,
+    textWarnings: layout.textWarnings,
+    console: consoleRes,
+    langOk,
+    durationMs: Math.round(performance.now() - started),
+  });
+  if (error) row.error = error;
+  ctx.log(`[ui-check] ${row.status.padEnd(4)} ${view.id} · ${role} · ${width} · ${lang}${row.reasons.length ? ` — ${row.reasons.join("; ")}` : ""}`);
+  return row;
+}
+
+/**
+ * Runs one browser context: optional UI login for `role`, operator admin-tab absence checks, then every
+ * planned view in registry order. Returns { rows, expectedAbsent }.
+ */
+export async function runGroup(ctx, { width, lang, role, items, creds }) {
+  const context = await newViewContext(ctx.browser, { width, lang });
+  context.setDefaultTimeout(VIEW_TIMEOUT_MS);
+  const page = await context.newPage();
+  // Signed out until the UI login succeeds; expected 401s are only tolerated in this phase.
+  let phase = "anonymous";
+  const collector = createConsoleCollector(page, () => phase);
+  const h = makeHelpers({ page, base: ctx.base, catalogs: ctx.catalogs, lang, seeded: ctx.seeded });
+  const local = { ...ctx, collector };
+  const rows = [];
+  const expectedAbsent = [];
+  try {
+    if (role !== "anonymous") {
+      try {
+        await loginViaForm(h, creds);
+      } catch (err) {
+        const message = `login as ${role} failed: ${truncate(err?.message || String(err), 300)}`;
+        for (const { view } of items) {
+          rows.push({ id: view.id, role, width, lang, status: "fail", reasons: [message], error: message, axe: { violations: [], nodes: 0 }, overflow: {}, textWarnings: [], console: collector.drain() });
+        }
+        ctx.log(`[ui-check] fail ${message} (${width} · ${lang})`);
+        return { rows, expectedAbsent };
+      }
+      phase = "session";
+      if (role === "operator") {
+        for (const tab of ADMIN_ONLY_TABS) expectedAbsent.push({ role, view: tab, width, lang, absent: (await h.tabCount(tab)) === 0 });
+      }
+    }
+    for (const { view } of items) rows.push(await capture(h, { view, role, width, lang, ctx: local }));
+  } finally {
+    await context.close().catch(() => {});
+  }
+  return { rows, expectedAbsent };
+}
+
+/** Admin must see every seeded widget, the operator only those without an admin-only role restriction. */
+export function widgetRoleCheck(rows, seedFacts) {
+  const tiles = (role) => rows.filter((r) => r.id === "widgets" && r.role === role && r.facts).map((r) => r.facts.widgetTiles);
+  const admin = tiles("admin");
+  const operator = tiles("operator");
+  if (!seedFacts || admin.length === 0 || operator.length === 0) return null;
+  const expectAdmin = seedFacts.widgets;
+  const expectOperator = seedFacts.widgets - seedFacts.adminOnlyWidgets;
+  const ok = admin.every((n) => n === expectAdmin) && operator.every((n) => n === expectOperator) && expectOperator < expectAdmin;
+  return {
+    id: "widgets-role-filter",
+    ok,
+    admin: [...new Set(admin)],
+    operator: [...new Set(operator)],
+    detail: `admin sees ${[...new Set(admin)].join("/")} tile(s) (expected ${expectAdmin}), operator sees ${[...new Set(operator)].join("/")} (expected ${expectOperator})`,
+  };
+}
+
+export function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}

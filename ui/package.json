@@ -12,7 +12,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test --experimental-test-coverage src/__tests__/api.test.ts src/__tests__/i18n.test.ts src/__tests__/viewHelpers.test.ts src/__tests__/layout.test.ts"
+    "test": "node --experimental-strip-types --test --experimental-test-coverage src/__tests__/api.test.ts src/__tests__/i18n.test.ts src/__tests__/viewHelpers.test.ts src/__tests__/layout.test.ts \"../scripts/ui-check/*.test.mjs\"",
+    "ui:check": "node ../scripts/ui-check/run.mjs"
   },
   "dependencies": {
     "react": "19.0.0",

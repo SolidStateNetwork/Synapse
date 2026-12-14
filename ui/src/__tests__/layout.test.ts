@@ -5,6 +5,13 @@ import { readFileSync } from "node:fs";
 // Source-level layout ratchets for the 390 px browser verification (P3a widgets/status views).
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const statusViews = readFileSync(new URL("../components/StatusViews.tsx", import.meta.url), "utf8");
+const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
+const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
+const tableSources: Record<string, string> = {
+  "StatusViews.tsx": statusViews,
+  "DashboardViews.tsx": dashboardViews,
+  "ProjectsAndTokensViews.tsx": projectViews,
+};
 
 function ruleBody(selector: string, source: string): string {
   const start = source.indexOf(`${selector} {`);
@@ -48,6 +55,43 @@ test("timestamps and internal references do not break mid-word", () => {
   assert.ok(css.indexOf(".syn-ref {") > css.indexOf(".syn-mono {"), ".syn-ref must override .syn-mono");
   assert.doesNotMatch(statusViews, /<td className="syn-mono">/);
   assert.match(statusViews, /className="syn-mono syn-ref"/);
+});
+
+// scripts/ui-check found modules/projects/nodes/audit/jobs tables scrolling horizontally at 390 px.
+test("every data table stacks on compact viewports and labels its cells", () => {
+  for (const [file, source] of Object.entries(tableSources)) {
+    const tables = source.match(/<table className="[^"]*"/g) ?? [];
+    assert.ok(tables.length > 0, `${file}: expected tables`);
+    for (const table of tables) {
+      assert.match(table, /syn-table-stack/, `${file}: ${table}`);
+    }
+    for (const cell of source.match(/<td\b[^>]*>/g) ?? []) {
+      assert.ok(/data-label=|colSpan=/.test(cell), `${file}: cell without data-label: ${cell}`);
+    }
+  }
+});
+
+test("scrollable table wrappers are keyboard-focusable named regions", () => {
+  for (const [file, source] of Object.entries(tableSources)) {
+    const wraps = source.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+    assert.ok(wraps.length > 0, `${file}: expected table wrappers`);
+    for (const wrap of wraps) {
+      assert.match(wrap, /role="region"/, `${file}: ${wrap}`);
+      assert.match(wrap, /tabIndex=\{0\}/, `${file}: ${wrap}`);
+      assert.match(wrap, /aria-labelledby=/, `${file}: ${wrap}`);
+    }
+  }
+});
+
+test("monospace table cells never use break-all on their own", () => {
+  for (const [file, source] of Object.entries(tableSources)) {
+    assert.doesNotMatch(source, /<td className="syn-mono"/, `${file}: use syn-mono syn-ref or syn-mono syn-nowrap`);
+  }
+});
+
+test("the audit table gets the full card width instead of sharing a grid row", () => {
+  const panel = dashboardViews.slice(dashboardViews.indexOf("export function AuditAndJobsAdminPanel"));
+  assert.match(panel, /return \(\s*<div className="syn-stack">/);
 });
 
 test("snapshot preview renders an empty-state text instead of an empty list", () => {
