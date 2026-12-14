@@ -37,6 +37,12 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+#### [BB-053] Completion follow-up — 2026-12-14 (UTC)
+- **Context:** Supersedes the WIP/STOP status below without rewriting the historical handoff. PR #30 contains Slice0 only. The project owner accepted the 15 unchanged formatting findings on main `d16c8b9` as baseline; only touched/new Go files require gofmt (none in this PR). No baseline or protected files were changed.
+- **Verification re-executed:** Embedded UI `npm ci`, `npm test` (`93/93`), `npm run typecheck`, build and static-asset drift passed. UI-only Node tests with `--test-coverage-lines=90`: `38/38`, `99.59%` aggregate lines; `viewHelpers.ts` `100%`. Mixed Node coverage remains `89.59%`: browser callbacks execute outside Node instrumentation, and orchestration paths also remain untested; this is not claimed as full UI-component coverage. No test command or threshold was weakened.
+- **Browser:** `node scripts/ui-check/run.mjs`: `128` rows, `126` clean, `2` existing desktop project-ID wrapping warnings, `0` failures, axe violations, overflow or console/request errors (`test-results/ui-check/20261214T171828Z/summary.md`). Visual inspection unavailable; automated checks do not substitute for a visual review.
+- **Other gates:** Core-web TypeScript, `97/97` tests, lint (`7` baseline warnings), high-severity audit (`1` moderate advisory), build, smoke `1/1`, E2E `6/6`, README suite `10/10`, diagram check `10/10`, repo settings `25/25`, governance/lock/lexicon, four-platform Go builds and four-module vet passed. Coverage script detects dependency `node_modules/flatted` at `0%`; explicit first-party race/coverage runs passed for all `30` packages (`>=90%`), retaining the previously authorized dependency exclusion. No claim that the unfiltered script passed.
+
 ### [BB-053] 2026-12-14 17:41 (CET) – [CORE-WEB / v2.5.1] Slice0 Widget-Edit Focus and Named Status Forms (WIP; STOP)
 - **Actor:** Documentation agent (main-agent handoff)
 - **Type:** `UI` | `TEST`

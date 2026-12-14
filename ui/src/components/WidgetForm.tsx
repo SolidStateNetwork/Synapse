@@ -123,7 +123,7 @@ export function WidgetForm({ mode, initial, busy, onSubmit, onCancel }: WidgetFo
             <input
               id={fid("icon")}
               className="syn-input syn-mono"
-                pattern="[a-z0-9\-]{1,32}"
+              pattern="[a-z0-9\-]{1,32}"
               value={form.icon}
               onChange={(ev) => update("icon", ev.target.value)}
             />
