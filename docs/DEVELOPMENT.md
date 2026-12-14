@@ -54,7 +54,13 @@ cd apps/core-web && npm run readme:svgs && git diff --exit-code ../../docs/readm
 cd apps/core-web && npm run readme:diagrams && npm run readme:diagrams:check
 cd apps/core-web && npm run readme:shots
 cd apps/core-web && npm run e2e:smoke && npm run e2e && npm run repo:check
+
+# 6. Embedded Go-Core UI browser check (mandatory after ui/ changes; needs Go plus apps/core-web Playwright + Chromium)
+node --test "scripts/ui-check/*.test.mjs"   # unit, TabID-registry drift and real-browser self-tests (also part of cd ui && npm test)
+node scripts/ui-check/run.mjs                # or: cd ui && npm run ui:check
 ```
+
+The embedded UI browser check ([`scripts/ui-check/`](../scripts/ui-check/README.md)) builds a temporary `synapse`, seeds it over `/api/v2`, and checks every view registered in `scripts/ui-check/views.mjs` at `1440`/`390` px in `de`/`en` as admin and operator: WCAG 2.1 AA `axe`, horizontal overflow, text clipping, console errors, and failed requests. It writes `test-results/ui-check/<UTC-timestamp>/{result.json,summary.md,shots/}` plus `test-results/ui-check/latest.{json,md}` (gitignored) and exits `0` when clean, `1` on findings, and `2` on usage, build, or setup errors. Paste `summary.md` into the final report.
 
 ## Control Center UI Baseline Captures
 

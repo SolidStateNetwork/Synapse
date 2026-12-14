@@ -262,7 +262,7 @@
       "sourceType": "local",
       "skillPath": ".agents/skills/synapse-ui",
       "license": "Repository License (see LICENSE)",
-      "computedHash": "sha256:71e1ec5ac654424cbe6bdb5f34bb6c6b64bd21d8d77cc696b474652cebc09555"
+      "computedHash": "sha256:5ad869fb212bc5f5e40568d90e7a654272e9dfb14c203914a6e03a22889e17a6"
     },
     {
       "name": "systematic-debugging",
