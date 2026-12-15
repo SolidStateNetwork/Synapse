@@ -75,6 +75,12 @@ func TestSnapshotRequestDoesNotLeakSources(t *testing.T) {
 	}
 	wantStates := []string{"unknown", "major_outage", "maintenance"}
 	for i, c := range req.Components {
+		if i == 0 && (len(c.Uptime) != 30 || c.Uptime30D != nil) {
+			t.Fatalf("health without samples needs 30 null days: %+v", c)
+		}
+		if i != 0 && len(c.Uptime) != 0 {
+			t.Fatal("non-health component received uptime")
+		}
 		if c.State != wantStates[i] || c.SortOrder != i {
 			t.Fatalf("component %d: %+v", i, c)
 		}

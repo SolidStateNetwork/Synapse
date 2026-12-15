@@ -4,12 +4,15 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
-### Changed (Governance Inventory and Evidence, `BB-059`)
+### Changed (Governance Inventory and Evidence, `BB-060`)
 - Centralize scoped read-first sources in `.agents/governance.json` and generate the ADR/skill inventory with dependency-free drift and category checks through the existing agent-renderer CI entrypoint.
 - Replace stale highest-ADR references with the canonical decisions index; keep protected ADR files and all merge-policy wording unchanged.
 - Make README asset regeneration and live metadata checks impact-based. Separate screenshot capture, automated axe checks and visual inspection, with explicit skipped-step evidence and outstanding review requirements.
 - Keep historical Blackbox entries intact; current summaries point to dated evidence instead of repeating stale test totals.
 
+### Added (P3b Slice2 Uptime Backend, `BB-059`)
+- Compute 30 consecutive UTC calendar buckets and nullable sample-weighted availability from health samples, excluding future measurements and preserving no-data days.
+- Forward uptime only for health-sourced status components; validate and include allowlisted date/ratio data in deterministic snapshot hashes without source references, monitor IDs or hosts. Health UI and accessible bars remain pending.
 
 ### Added (P3b Health Integration, `BB-058`)
 - Add authenticated `/api/v2/health` monitor CRUD, samples, incidents, coalesced refresh and target-free JSON/CSV export with existing session, role and CSRF semantics. Reads remain available from SQLite when the module is disabled; probe/refresh operations return `503`.

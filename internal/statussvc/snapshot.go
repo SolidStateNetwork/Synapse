@@ -19,10 +19,12 @@ type snapshotPage struct {
 }
 
 type snapshotComponentInput struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	SortOrder int    `json:"sort_order"`
-	State     string `json:"state"`
+	ID        string            `json:"id"`
+	Name      string            `json:"name"`
+	SortOrder int               `json:"sort_order"`
+	State     string            `json:"state"`
+	Uptime    []store.HealthDay `json:"uptime,omitempty"`
+	Uptime30D *float64          `json:"uptime_30d"`
 }
 
 type snapshotRequest struct {
@@ -73,9 +75,16 @@ func (s *Service) buildSnapshotRequest(ctx context.Context, page store.StatusPag
 		GeneratedAt: s.nowTS(),
 	}
 	for _, c := range comps {
-		req.Components = append(req.Components, snapshotComponentInput{
+		input := snapshotComponentInput{
 			ID: c.ID, Name: c.Name, SortOrder: c.SortOrder, State: resolveState(c, pings),
-		})
+		}
+		if c.SourceKind == "health" {
+			input.Uptime, input.Uptime30D, err = s.store.HealthDailyAvailability(ctx, c.SourceRef, s.nowTime())
+			if err != nil {
+				return snapshotRequest{}, mapStoreErr("health uptime", err)
+			}
+		}
+		req.Components = append(req.Components, input)
 	}
 	for _, i := range incs {
 		req.Incidents = append(req.Incidents, toIncident(i))

@@ -37,14 +37,22 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
-### [BB-059] 2026-12-14 23:00 (UTC) – [ARCH-LEXICON / v2.5.1] Scoped Governance Inventory and Honest Evidence
+### [BB-060] 2026-12-14 23:00 (UTC) – [ARCH-LEXICON / v2.5.1] Scoped Governance Inventory and Honest Evidence
 - **Actor:** Engineering agent
 - **Type:** `ARCHITECTURE` | `TEST`
 - **Affected Modules:** `ARCH-LEXICON`
 - **Goal / Context:** Apply approved governance maintenance without changing merge policy, protected ADRs, runtime code, dependencies or historical entries.
 - **Completed Steps:** Added canonical scoped read-first manifest and deterministic ADR/skill inventory with lock/folder/category/index drift checks and unit/integration tests, reached through the existing renderer check without workflow edits. Confirmed 28 third-party plus 8 local skills correctly total 36. Replaced stale ADR ceilings with decisions-index references; made README assets/live metadata checks impact-based and separated screenshots, automated axe and actual visual inspection with explicit skipped-step/follow-up evidence.
-- **Verification:** Eight Python tests, inventory and renderer checks, skills-lock and lexicon verification passed. Offline diagram check verified 10 SVGs; banner generator executed with no tracked asset drift. Core-web npm test could not load missing typescript; local tsc and eslint are absent, with no packages installed. Browser, axe and visual inspection skipped under the task environment restriction; no UI views changed. Live repo check not applicable (no metadata changes). PR CI pending at recording time; no merge performed.
+- **Verification:** After merging current main: eight inventory tests, renderer, skills-lock, lexicon, four-module Go tests/vet, core-web typecheck and 97 tests passed; lint retained seven baseline warnings. Embedded browser regression: 126/128 clean, zero failures and two existing text warnings (`test-results/ui-check/20261215T083157Z/summary.md`); no new visual inspection claim. Local race coverage could not execute because cgo is disabled; CI remains authoritative. Protected paths and runtime implementation were not edited by this conflict resolution. PR CI pending; no merge claimed.
 
+### [BB-059] 2026-12-14 21:55 (UTC) – [ARCH-LEXICON / v2.5.1] Slice2 UTC Uptime Backend
+- **Actor:** Engineering agent
+- **Type:** `FEATURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Split Slice2 into bounded backend and UI parts; this part does not deliver the Health tab or bars.
+- **Completed Steps:** Added sample-weighted 30-day UTC buckets (today plus 29 days), nullable no-data ratios and future-sample exclusion. Core forwards uptime only for health sources. Status renderer validates consecutive dates and finite ratios, allowlists uptime fields and includes them in deterministic hashes. No dependencies, migrations or protected-path changes.
+- **Verification:** Focused race coverage store 91.0%, statussvc 96.2%, status 97.7%. Full coverage script ran all 33 first-party packages at >=90% and failed only for the authorized excluded third-party flatted (0%); no script change. Four-module vet, changed-file gofmt and diff check passed. Core-web typecheck and 97/97 tests, README 10/10, diagram check 10/10, repo settings 25/25 passed. Browser regression 126/128 clean, 2 existing warnings, 0 failures (`test-results/ui-check/20261214T215055Z/summary.md`); no visual inspection claim. CI/merge pending.
+- **Remaining:** Health UI, accessible uptime bars, localization and expanded browser fixtures/registry; Slice2 and P3b remain open.
 
 ### [BB-058] 2026-12-14 21:10 (UTC) – [SYNAPSE-CORE-P3B / v2.5.1] Health Slice1 Integration
 - **Actor:** Engineering agent

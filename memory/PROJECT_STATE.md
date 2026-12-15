@@ -51,7 +51,9 @@
 
 Current results must come from the current run's saved report and PR CI checks. The dated snapshots below describe their original scope only; later delivery can supersede pending items and counts. Source inventory and skill categories are generated in [inventory.md](../.agents/rules/reference/inventory.md), not inferred from these historical test totals.
 
-- **Governance maintenance (`BB-059`):** Canonical scoped read-first manifest, dependency-free inventory/drift checks, impact-based README/metadata checks, and separate screenshot/axe/visual outcomes. Merge-policy wording and protected ADR files are unchanged.
+- **Governance maintenance (`BB-060`):** Canonical scoped read-first manifest, dependency-free inventory/drift checks, impact-based README/metadata checks, and separate screenshot/axe/visual outcomes. Merge-policy wording and protected ADR files are unchanged.
+
+- **Slice2 uptime backend (`BB-059`):** Added Core sample-weighted 30-day UTC calendar buckets, nullable aggregate and health-source-only snapshot forwarding. Renderer validates consecutive dates/finite ratios and includes uptime in deterministic hashes without source references. Focused race coverage: store 91.0%, statussvc 96.2%, status 97.7%. Health UI and accessible bars are pending; Slice2/P3b remain open.
 
 - **Health Slice1 integration (`BB-058`):** Authenticated `/api/v2/health` CRUD, samples, incidents, refresh and target-free JSON/CSV export use unchanged session/RBAC/CSRF middleware. SQLite reads work with the module disabled; refresh returns `503`. Opt-in supervisor/scheduler lifecycle and monitor-based status events retain deprecated `component_id` compatibility. Built binary smoke passed up/down threshold, outbox delivery, status resolution, clean stop and echo-only default. Inventory remains 33 packages. Slice1 complete; Health UI, uptime bars, hosts, Axon A/B and minisign remain open.
 
