@@ -54,6 +54,17 @@ export function useControlCenterController() {
   const [flowView, setFlowView] = useState<FlowView>("peers");
   const [focusedCanvasNode, setFocusedCanvasNode] = useState<string | null>(null);
   const [copilotDrawerOpen, setCopilotDrawerOpen] = useState(true);
+
+  useEffect(() => {
+    const compact = window.matchMedia("(max-width: 767px)");
+    const syncLayout = () => {
+      setSidebarCollapsed(compact.matches);
+      setCopilotDrawerOpen(!compact.matches);
+    };
+    syncLayout();
+    compact.addEventListener("change", syncLayout);
+    return () => compact.removeEventListener("change", syncLayout);
+  }, []);
   const [settingsTab, setSettingsTab] = useState<
     "system-update" | "watchdog-rbac" | "setup-keys" | "secrets-vault" | "ai-providers" | "mcp-server" | "debug-console" | "language"
   >("system-update");

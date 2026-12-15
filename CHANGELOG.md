@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (Compact Core-Web Dashboard, `BB-062`)
+- Preserve dashboard width on narrow screens with collapsed navigation, overlay side panels, a wrapping header and fully reachable canvas controls. Keep desktop sidebar and Copilot defaults.
+- Assert stable 390 px layout and panel/navigation interactions before screenshots; run dashboard axe checks at 390 and 1440 px without increasing baselines.
+- Complete missing English dashboard phrases and regenerate the documented dark-theme product captures.
+
 ### Added (Accessible Status Uptime, `BB-061`)
 - Render health snapshot availability as 30 UTC-day bars with symbols, explicit no-data states, localized sample-weighted totals and keyboard-accessible daily details. Manual/widget components remain without fabricated uptime.
 - Cover real no-data API snapshots and explicitly synthetic mixed-state responses in the bilingual desktop/mobile browser matrix.

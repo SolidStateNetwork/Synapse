@@ -188,9 +188,9 @@ const CopilotDrawer = React.memo(function CopilotDrawer(
         }
       }}
       style={{
-        width: `${copilotWide ? 600 : copilotWidth}px`,
+        width: `min(100%, ${copilotWide ? 600 : copilotWidth}px)`,
       }}
-      className="relative flex shrink-0 flex-col border-l border-nb-gray-900 bg-nb-gray-940"
+      className="absolute inset-y-0 right-0 z-30 flex max-w-full shrink-0 flex-col md:relative md:z-auto border-l border-nb-gray-900 bg-nb-gray-940"
     >
       <div
         title="Mit der Maus ziehen, um die Breite des KI-Chats frei anzupassen"
