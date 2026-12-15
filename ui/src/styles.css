@@ -511,3 +511,33 @@ body {
     text-transform: uppercase;
   }
 }
+
+.syn-uptime {
+  margin: 0.6rem 0 1rem;
+  max-width: 100%;
+}
+
+.syn-uptime-bars {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0.5rem 0;
+}
+
+.syn-uptime-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 1.8rem;
+  font-size: 0.65rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+
+.syn-uptime-up { color: var(--ok); }
+.syn-uptime-partial { color: var(--warn); }
+.syn-uptime-down { color: var(--err); }
+.syn-uptime-unknown { color: var(--text-muted); border-style: dashed; }
+.syn-uptime summary { cursor: pointer; }
+.syn-uptime summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

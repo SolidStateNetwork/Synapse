@@ -103,3 +103,25 @@ test("STATUS_STATES lists every status-page state exactly once", () => {
   assert.equal(new Set(STATUS_STATES).size, 6);
   assert.ok(STATUS_STATES.includes("partial_outage"));
 });
+
+// Uptime presentation must preserve missing observations and UTC dates.
+const { uptimePercent, uptimeTone, uptimeDate } = await import("../uptime.ts");
+
+test("uptime presentation distinguishes unknown, outage, partial and healthy samples", () => {
+  for (const ratio of [null, undefined, NaN, Infinity, -0.1, 1.1]) {
+    assert.equal(uptimePercent(ratio, "en"), null);
+    assert.equal(uptimeTone(ratio), "unknown");
+  }
+  assert.equal(uptimePercent(0, "en"), "0%");
+  assert.equal(uptimePercent(1, "en"), "100%");
+  assert.equal(uptimePercent(0.875, "en"), "87.5%");
+  assert.match(uptimePercent(0.875, "de") ?? "", /87,5/);
+  assert.equal(uptimeTone(0), "down");
+  assert.equal(uptimeTone(0.99), "partial");
+  assert.equal(uptimeTone(1), "up");
+});
+
+test("uptime dates stay on their UTC calendar day", () => {
+  assert.equal(uptimeDate("2026-12-01", "en"), "Dec 1, 2026");
+  assert.equal(uptimeDate("2026-12-01", "de"), "1. Dez. 2026");
+});
