@@ -38,8 +38,37 @@ test.describe("Synapse Core-Web Smoke Suite (@smoke)", () => {
     // 2. Complete setup -> authenticated Dashboard -> capture 390 & 1440 px screenshots
     await completeFirstStartSetupViaUi(page, creds);
     await expect(page.getByRole("button", { name: "Übersicht" })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(async () => page.locator("main").evaluate((el) => el.clientWidth))
+      .toBeGreaterThanOrEqual(320);
+    await expect
+      .poll(async () => page.locator("main").evaluate((el) => el.getBoundingClientRect().right))
+      .toBeLessThanOrEqual(390);
+    const toolbar = page
+      .locator('[data-canvas-modal="true"]')
+      .filter({ has: page.getByTitle("Zoom In", { exact: true }) });
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTitle("Ansicht zentrieren", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(
+      page.getByRole("button", { name: "Self-Healing (0)", exact: true })
+    ).toBeInViewport({ ratio: 1 });
     await saveViewportShot(page, "smoke-dashboard-390.png", 390, 844);
     await saveViewportShot(page, "smoke-dashboard-1440.png", 1440, 900);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTitle("Sidebar ausklappen", { exact: true })).toBeVisible();
+    const copilot = page.getByRole("button", { name: "AI Copilot", exact: true });
+    await expect(copilot).toBeInViewport();
+    await copilot.click();
+    await expect(page.getByPlaceholder("Frage Synapse AI (@ Kontext, Bilder)...")).toBeInViewport();
+    await copilot.click();
+    await page.getByTitle("Sidebar ausklappen", { exact: true }).click();
+    await page.getByRole("button", { name: "Services", exact: true }).click();
+    await expect
+      .poll(async () => page.locator("main").evaluate((el) => el.clientWidth))
+      .toBeGreaterThanOrEqual(320);
 
     // 3. Logout -> Login screen loads cleanly -> capture 390 & 1440 px screenshots
     await logoutViaSessionEndpoint(page);

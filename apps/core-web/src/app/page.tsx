@@ -41,7 +41,7 @@ export default function SynapseNetBirdControlCenter() {
   }
 
   return (
-    <div className="dark flex h-screen w-screen overflow-hidden bg-nb-gray-950 text-nb-gray-100">
+    <div className="dark relative flex h-screen w-screen overflow-hidden bg-nb-gray-950 text-nb-gray-100">
       <ControlCenterSidebar
         sidebarCollapsed={c.sidebarCollapsed}
         setSidebarCollapsed={c.setSidebarCollapsed}
@@ -63,7 +63,7 @@ export default function SynapseNetBirdControlCenter() {
         onRunSystemUpdate={c.handleRunSystemUpdate}
       />
 
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <ControlCenterHeader
           activeProject={c.activeProject}
           activeNavLabel={c.sidebarItems.find((i) => i.id === c.activeNav)?.label}
@@ -91,8 +91,8 @@ export default function SynapseNetBirdControlCenter() {
           onHealAllServices={c.handleAutoHealUnhealthyServices}
         />
 
-        <div className="flex flex-1 overflow-hidden">
-          <main className="relative flex-1 overflow-y-auto">
+        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <main className="relative min-w-0 flex-1 overflow-y-auto">
             <ViewErrorBoundary sectionName={c.activeNav} resetKey={`${c.activeNav}-${activeProjId}`}>
               {c.activeNav === "control-center" && (
                 <InteractiveControlCenterCanvas

@@ -63,17 +63,31 @@ test.describe("Synapse Core-Web WCAG 2.1 AA Accessibility Ratchet Suite", () => 
     const creds = createUniqueCredentials();
 
     await completeFirstStartSetupViaUi(page, creds);
-    const dashScan = await scanWcag21Aa(page, "dashboard", baseline.dashboard);
+    const dashboardScans = [];
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (width === 390) {
+        await expect
+          .poll(() => page.locator("main").evaluate((el) => el.clientWidth))
+          .toBeGreaterThanOrEqual(320);
+      }
+      const scan = await scanWcag21Aa(page, "dashboard", baseline.dashboard);
+      dashboardScans.push({ width, ...scan });
+    }
+    console.log(`Dashboard axe findings: ${JSON.stringify(dashboardScans)}`);
 
     await logoutViaSessionEndpoint(page);
     const loginScan = await scanWcag21Aa(page, "login", baseline.login);
 
-    const allRegressions = [...dashScan.regressions, ...loginScan.regressions];
+    const allRegressions = [
+      ...dashboardScans.flatMap((scan) => scan.regressions),
+      ...loginScan.regressions,
+    ];
     expect(
       allRegressions,
       `${allRegressions.join("; ")} | Observed=${JSON.stringify({
         login: loginScan.actualPerRule,
-        dashboard: dashScan.actualPerRule,
+        dashboard: dashboardScans,
       })}`
     ).toEqual([]);
   });

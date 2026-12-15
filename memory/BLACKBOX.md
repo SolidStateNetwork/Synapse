@@ -3,7 +3,7 @@
 > **PURPOSE & ORDERING CONVENTION:**  
 > `BLACKBOX.md` is the central, append-only long-term engineering log and Architecture Decision Record of **Synapse (`SolidStateNetwork/Synapse`)**.  
 > - **Append-Only, Newest First (Top):** Historical entries are never rewritten in place; every new `[BB-XXX]` entry (`highest existing ID + 1`) is prepended at the **top** of the Chronological Engineering Log so `.agents/scripts/session-start-lexicon.py` surfaces the top context accurately.  
-> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md) and [BB-007](./archive/BLACKBOX-BB-007.md)).
+> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md) [BB-007](./archive/BLACKBOX-BB-007.md) and [BB-008](./archive/BLACKBOX-BB-008.md)).
 
 ---
 
@@ -37,6 +37,14 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-062] 2026-12-15 14:40 (CET) – [CORE-WEB / v2.5.1] Compact Dashboard Layout
+- **Actor:** Synapse
+- **Type:** `UI` | `TEST`
+- **Affected Modules:** `CORE-WEB`
+- **Goal / Context:** Restore usable dashboard width at 390 px without changing desktop defaults or security behavior.
+- **Completed Steps:** Collapse navigation and close Copilot at compact breakpoints, overlay expanded side panels, constrain flex widths, wrap header and canvas controls, and remove sidebar layout animation. Add stable width/toolbar/interaction regression assertions and axe scans at both widths. Complete five missing dictionary phrases blocking English product captures; regenerate documented screenshots. Rotate BB-008 unchanged.
+- **Verification:** Build, lint, types, 97/97 unit tests and 6/6 E2E passed. Axe has no baseline regression: mobile three contrast nodes, desktop 13 existing nodes. German smoke and English product screenshots at 390/1440 px directly inspected; rail, header and toolbar reachable. High-severity audit gate passed with one moderate Next.js advisory group; no dependency changes. Final E2E repeated after dictionary/format changes: 6/6 passed. Go test/vet passed in four modules; local race coverage blocked by disabled cgo. Focused format and governance gates passed. CI pending; no merge claimed. P3b Health tab and remaining scope stay open.
+
 ### [BB-061] 2026-12-15 10:50 (CET) – [UI / v2.5.1] Accessible Health Uptime Preview
 - **Actor:** Synapse
 - **Type:** `UI`
@@ -52,7 +60,7 @@
 - **Affected Modules:** `ARCH-LEXICON`
 - **Goal / Context:** Apply approved governance maintenance without changing merge policy, protected ADRs, runtime code, dependencies or historical entries.
 - **Completed Steps:** Added canonical scoped read-first manifest and deterministic ADR/skill inventory with lock/folder/category/index drift checks and unit/integration tests, reached through the existing renderer check without workflow edits. Confirmed 28 third-party plus 8 local skills correctly total 36. Replaced stale ADR ceilings with decisions-index references; made README assets/live metadata checks impact-based and separated screenshots, automated axe and actual visual inspection with explicit skipped-step/follow-up evidence.
-- **Verification:** After merging current main: eight inventory tests, renderer, skills-lock, lexicon, four-module Go tests/vet, core-web typecheck and 97 tests passed; lint retained seven baseline warnings. Embedded browser regression: 126/128 clean, zero failures and two existing text warnings (`test-results/ui-check/20261215T083157Z/summary.md`); no new visual inspection claim. Local race coverage could not execute because cgo is disabled; CI remains authoritative. Protected paths and runtime implementation were not edited by this conflict resolution. PR CI pending; no merge claimed.
+- **Verification:** After merging current main: eight inventory tests, renderer, skills-lock, lexicon, four-module Go tests/vet, core-web typecheck and 97 tests passed; lint retained seven baseline warnings. Embedded browser regression: 126/128 clean, zero failures and two existing text warnings (`test-results/ui-check/20261215T083157Z/summary.md`); no new visual inspection claim. Local race coverage could not execute because cgo is disabled; CI remains authoritative. Protected paths and runtime implementation were not edited by this conflict resolution. PR Final E2E repeated after dictionary/format changes: 6/6 passed. Go test/vet passed in four modules; local race coverage blocked by disabled cgo. Focused format and governance gates passed. CI pending; no merge claimed.
 
 ### [BB-059] 2026-12-14 21:55 (UTC) – [ARCH-LEXICON / v2.5.1] Slice2 UTC Uptime Backend
 - **Actor:** Engineering agent
@@ -632,15 +640,4 @@
   1. Extended `SynapseTopologyBundle` in `topologyAndCanaryTools.ts` with `visibility` and `lexicon_docs`.
   2. Extended `executeCoreVaultSearch`, `expandContextMentions`, and `/api/mcp/route.ts` with `Milestones.md` and `AGENTS.md`.
   3. Implemented `syncLexiconDocsToMuscleNode` in `lexiconGovernance.ts` with Pre-Flight Checkpoint support and wired `sanitizeBrainContentForVisibility` into `node_fs_operation`.
-- **Verification:** Go coverage `88.0%`, TS line coverage `>= 91%`, max Go `499` lines, max TS `< 600` lines, `0` `any` types.
-
-### [BB-008] 2026-11-01 02:45 (CET) – [BRAIN-VAULT / AI-ORCHESTRATOR / MCP-SERVER / AXON-AGENT / v2.2.0] 4-Doc AI Lexicon, Public/Private Clean-Room Governance, Scoped MCP Key Tool & 100% Ephemeral PTY GC
-- **Actor:** Antigravity AI & Project Lead
-- **Type:** `ARCHITECTURE` | `FEATURE` | `SECURITY` | `UI` | `RELEASE`
-- **Affected Modules:** `BRAIN-VAULT`, `AI-ORCHESTRATOR`, `MCP-SERVER`, `AXON-AGENT`, `CORE-WEB`, `CONTAINER-LAB`
-- **Goal / Context:** Embed the 5-step engineering protocol directly into the internal Synapse AI with `PUBLIC (Clean-Room)` vs. `PRIVATE (Infrastructure)` project governance, programmatic MCP key management (`core_manage_mcp_keys`), and 100% Ephemeral PTY Garbage Collection in the Axon agent.
-- **Completed Steps:**
-  1. Created `apps/core-web/src/lib/vault/lexiconGovernance.ts` for the 4-Document Brain Vault and `sanitizeBrainContentForVisibility`.
-  2. Added `cartridges/solidstate-public-cleanroom.md` and `cartridges/solidstate-private-infra.md`.
-  3. Implemented `core_manage_mcp_keys` (`list`, `create`, `revoke`) and added `deep-search-`, `self-heal-`, and `link-probe-` to `IsEphemeralSessionID` in `pty_discovery.go`.
 - **Verification:** Go coverage `88.0%`, TS line coverage `>= 91%`, max Go `499` lines, max TS `< 600` lines, `0` `any` types.

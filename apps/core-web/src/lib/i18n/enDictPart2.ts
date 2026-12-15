@@ -1,9 +1,15 @@
 export const EN_DICTIONARY_PART_2: Record<string, string> = {
+  "Bereit für Live-Analysen": "Ready for live analysis",
+  "Wähle unten direkt einen": "Choose a",
+  "oder stelle eine Frage zu deinen Servern, Ports oder Logs.":
+    "below or ask about your servers, ports, or logs.",
+  "Architecture.md im Brain Vault öffnen": "Open Architecture.md in Brain Vault",
+  "Memory.md im Brain Vault öffnen": "Open Memory.md in Brain Vault",
   "Dienst-Gesundheitswarnung:": "Service Health Alert:",
   "KI um Diagnose & Reparatur bitten": "Ask AI to Diagnose & Fix",
   "Autonomie-Stufe": "Autonomy Tier",
-  "Trennen": "Unassign",
-  "Zuweisen": "Assign",
+  Trennen: "Unassign",
+  Zuweisen: "Assign",
   "Eigene Regel-Cartridge erstellen (.md)": "Create Custom Rule Cartridge (.md)",
   "Eigene Regel-Cartridge erstellen (`.md`)": "Create Custom Rule Cartridge (`.md`)",
   "Cartridge-Name (z.B. DSGVO / HIPAA)": "Cartridge Name (e.g. GDPR / HIPAA)",
@@ -11,19 +17,19 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Kurzbeschreibung...": "Short description...",
   "Cartridge speichern & aktivieren": "Save & Enable Cartridge",
   "Freigeben & Ausführen": "Approve & Execute",
-  "Ablehnen": "Reject",
+  Ablehnen: "Reject",
   "Neuer Dateipfad...": "New file path...",
   "Unified-Diff-Patch": "Unified Diff Patch",
   "Auf Server speichern": "Save to Peer",
   "Unified-Diff einfügen (@@ -1,3 +1,4 @@)...": "Paste unified diff (@@ -1,3 +1,4 @@)...",
   "Unified-Diff anwenden": "Apply Unified Diff",
-  "Ausgeführt": "Executed",
-  "Blockiert": "Blocked",
+  Ausgeführt: "Executed",
+  Blockiert: "Blocked",
   "Freigabe nötig": "Needs Approval",
-  "Zeitstempel": "Timestamp",
-  "Akteur": "Actor",
+  Zeitstempel: "Timestamp",
+  Akteur: "Actor",
   "Tool / Ereignis": "Tool / Event",
-  "Zusammenfassung": "Summary",
+  Zusammenfassung: "Summary",
   "Setup-Schlüssel (Server-Onboarding)": "Setup Keys (Peer Onboarding)",
   "KI-Anbieter & Basis-URL": "AI Providers & Base URL",
   "Einmal-Setup-Schlüssel (Server-Anbindung)": "One-Time Peer Setup Keys",
@@ -51,8 +57,7 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Modelle laden": "Fetch /models",
   "Modelle abrufen": "Fetch Models",
   "Modell-Name": "Model Name",
-  "API-Schlüssel (Verschlüsselt in Secrets.enc als":
-    "API Key (Encrypted in Secrets.enc as",
+  "API-Schlüssel (Verschlüsselt in Secrets.enc als": "API Key (Encrypted in Secrets.enc as",
   "•••••••• (Gespeichert in Secrets.enc)": "•••••••• (Saved in Secrets.enc)",
   "Prompt- & Dateisystem-Caching": "Prompt & FS Caching",
   "Statische System-Layer & Datei-Lesezugriffe zwischenspeichern":
@@ -62,14 +67,15 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
     "Auto-heal crashed services in background",
   "KI-Anbieter speichern": "Save AI Provider",
   "Anbieter speichern": "Save Provider",
-  "Abbrechen": "Cancel",
+  Abbrechen: "Cancel",
   "Externer KI-Zugriff & Model Context Protocol (MCP) Server (`/api/mcp`)":
     "External AI Access & Model Context Protocol (MCP) Server (`/api/mcp`)",
   "Erlaube externen KI-Agenten (Claude Desktop, Cursor, Windsurf, Antigravity, OpenCode oder eigenen REST/JSON-RPC-Bots), deinen Synapse Core & Muscle sicher per MCP-Token zu steuern.":
     "Allow external AI agents (Claude Desktop, Cursor, Windsurf, Antigravity, OpenCode, or custom REST/JSON-RPC bots) to control your Synapse Core & Muscle peers securely via an MCP API Token.",
   "Client-Name (z.B. Claude Desktop / Cursor)": "Client name (e.g. Claude Desktop / Cursor)",
   "Vollzugriff (Lesen + PTY/Dateisystem + Admin)": "Full Access (Read + Execute PTY/FS + Admin)",
-  "Nur Lesen (Server, Dateien & Brain-Docs prüfen)": "Read-Only (Inspect Peers, Files & Brain Docs)",
+  "Nur Lesen (Server, Dateien & Brain-Docs prüfen)":
+    "Read-Only (Inspect Peers, Files & Brain Docs)",
   "+ MCP-API-Schlüssel erzeugen": "+ Generate MCP API Key",
   "✔ Neuer MCP-API-Schlüssel erzeugt (jetzt kopieren — wird als SHA-256-Hash gespeichert):":
     "✔ New MCP API Key Generated (copy now — stored as SHA-256 hash):",
@@ -78,7 +84,7 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Aktive Externe KI- / MCP-Tokens": "Active External AI / MCP Tokens",
   "Noch keine MCP-API-Tokens erstellt. Klicke oben auf „+ MCP-API-Schlüssel erzeugen“.":
     "No MCP API tokens created yet. Click “+ Generate MCP API Key” above to issue one.",
-  "Widerrufen": "Revoke",
+  Widerrufen: "Revoke",
   "1. MCP-Client-Konfiguration (`mcp_config.json` — Claude / Cursor / Antigravity)":
     "1. MCP Client Config (`mcp_config.json` — Claude / Cursor / Antigravity)",
   "2. Direkter REST / JSON-RPC Tool-Aufruf (`curl` / Eigener KI-Agent)":
@@ -95,13 +101,13 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "○ Debug-Modus aktivieren": "○ Enable Debug Mode",
   "Selbsttest läuft...": "Running Self-Test...",
   "▶ 5-Stufen-Selbsttest starten": "▶ Run 5-Step Self-Test",
-  "Aktualisieren": "Refresh",
+  Aktualisieren: "Refresh",
   "End-to-End Diagnose-Prüfungen": "End-to-End Diagnostic Checks",
   "CLI-Debug-Befehle für Core & Muscle (`axon debug` / `--debug`)":
     "CLI Debug Commands for Core & Muscle (`axon debug` / `--debug`)",
   "Live Core-Web- & Gateway-Diagnose-Snapshot (`/api/debug`)":
     "Live Core Web & Gateway Diagnostic Snapshot (`/api/debug`)",
-  "Ausklappen": "Expand",
+  Ausklappen: "Expand",
   "Kein Muscle-Server verbunden. Klicke auf „+ Server“, um einen Linux-Knoten anzubinden.":
     "No Muscle Peer connected. Click “+ Server” to enroll a Linux node.",
   "Neuen Muscle-Server verbinden (Linux / Docker)": "Add New Muscle Peer (Linux / Docker)",
@@ -119,13 +125,13 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
     "Rebind an installed Muscle agent to this Core with a new token (old Core profile is saved under `axon profiles`):",
   "Warte auf eingehenden mTLS 1.3 + Yamux Server-Handshake...":
     "Waiting for incoming mTLS 1.3 + Yamux peer handshake...",
-  "Fertig": "Done",
+  Fertig: "Done",
   "Neuen Projekt-Tresor anlegen": "Create New Project Vault",
   "Projektname (z.B. prod-mesh)": "Project name (e.g. prod-mesh)",
   "Projekt anlegen": "Create Project",
   "Springe zu Übersicht, Server, Regeln, Dienste...":
     "Jump to Overview, Servers, Rules, Services...",
-  "Navigieren": "Navigate",
+  Navigieren: "Navigate",
   "Endpunkte (": "Endpoints (",
   "Auf Port :": "On Port :",
   "Kein Endpunkt für diese Kategorie hinterlegt.": "No endpoints registered for this category.",
@@ -142,7 +148,7 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "aktive Regeln — Klicken zum Verwalten": "active rules — Click to manage",
   "Einträge im Brain-Tresor": "entries in Brain Vault",
   "Neues Projekt...": "New Project...",
-  "Suche": "Search",
+  Suche: "Search",
   "Mit der Maus ziehen, um die linke Seitenleiste breiter/schmaler zu machen (Doppelklick = Standardbreite)":
     "Drag to resize left sidebar (double-click = default width)",
   "Mit der Maus ziehen, um das KI-Copilot-Panel breiter/schmaler zu machen (Doppelklick = Standardbreite)":
@@ -153,20 +159,19 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Auto-Anordnen": "Auto-Arrange",
   "Alle Knoten übersichtlich im 3-Spalten-Raster anordnen (Core -> Muscle -> Services)":
     "Arrange all nodes cleanly in a 3-column grid (Core -> Muscle -> Services)",
-  "Mausrad = Zoom · Leere Fläche ziehen = Schwenken ·":
-    "Scroll = Zoom · Drag empty space = Pan ·",
+  "Mausrad = Zoom · Leere Fläche ziehen = Schwenken ·": "Scroll = Zoom · Drag empty space = Pan ·",
   "verschiebt auch verbundene Dienste": "also moves attached services",
   "Kein Muscle verbunden — klicke oben auf": "No Muscle connected — click",
   "Läuft auf": "Runs on",
   "Brain-Tresor": "Brain Vault",
-  "Konfiguriert": "Configured",
-  "Bereit": "Ready",
+  Konfiguriert: "Configured",
+  Bereit: "Ready",
   "Server & Mesh-Netzwerk": "Servers & Mesh Network",
   "Verwalte alle angeschlossenen Muscle-Server, verknüpfe Dienste über verschlüsselte P2P-Mesh-Tunnel oder stelle komplette Infrastruktur-Stacks und Cron-Playbooks per 1-Klick bereit.":
     "Manage all connected Muscle servers, link services across encrypted P2P mesh tunnels, or deploy complete infrastructure stacks and cron playbooks with 1 click.",
   "Alle Stufen": "All Tiers",
   "Host & System": "Host & System",
-  "Bereitstellen": "Deploy",
+  Bereitstellen: "Deploy",
   "Firewall & Port-Abschirmung": "Firewall & Port Shielding",
   "Anti-Lockout & 15s Rollback aktiv": "Anti-Lockout & 15s Rollback active",
   "Sperre offene Ports mit 1 Klick nach außen für das öffentliche Internet, während deine Dienste über den verschlüsselten Synapse-Tunnel (127.0.0.1) weiterhin unter Services erreichbar bleiben.":
@@ -178,8 +183,7 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Aktives Backend:": "Active Backend:",
   "· SSH-Schutz:": "· SSH Protection:",
   "🟢 Web-Server Modus (Standard)": "🟢 Web Server Mode (Standard)",
-  "Webseiten offen, interne Dienste geschützt":
-    "Websites open, internal services shielded",
+  "Webseiten offen, interne Dienste geschützt": "Websites open, internal services shielded",
   "Erlaubt öffentlich nur SSH (:22) sowie HTTP/HTTPS (:80/:443). Interne Backend- & Datenbank-Ports werden nach außen abgeschirmt.":
     "Publicly allows only SSH (:22) and HTTP/HTTPS (:80/:443). Internal backend & database ports are shielded externally.",
   "🛡️ Synapse Stealth-Modus (Zero-Port)": "🛡️ Synapse Stealth Mode (Zero-Port)",
@@ -241,14 +245,13 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Erneut prüfen": "Re-check",
   "Alle Dienste prüfen": "Check All Services",
   "Vollbild beenden": "Exit Fullscreen",
-  "Vollbild": "Fullscreen",
-  "Brain Vault (Architektur- & System-Gedächtnis)":
-    "Brain Vault (Architecture & System Memory)",
+  Vollbild: "Fullscreen",
+  "Brain Vault (Architektur- & System-Gedächtnis)": "Brain Vault (Architecture & System Memory)",
   "Das persistente Langzeit-Gedächtnis deines Projekts. Der KI-Orchestrator liest und aktualisiert Architecture.md (Topologie, Ports, Dienste) und Memory.md (Runbooks, gelöste Fehler) vollautomatisch.":
     "The persistent long-term memory of your project. The AI orchestrator automatically reads and updates Architecture.md (topology, ports, services) and Memory.md (runbooks, resolved issues).",
   "Architecture.md (System-Topologie)": "Architecture.md (System Topology)",
   "Memory.md (KI-Erfahrungsschatz)": "Memory.md (AI Engineering Journal)",
-  "Vorschau": "Preview",
+  Vorschau: "Preview",
   "Markdown bearbeiten": "Edit Markdown",
   "Remote-Dateien & Code-Editor": "Remote Files & Code Editor",
   "Durchsuche und bearbeite Dateien direkt im isolierten Server-Workspace (/opt/axon/workspaces) oder wende Unified-Diff-Patches mit automatischem Backup-Schutz an.":
@@ -258,10 +261,9 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
     "Complete chronological trail of all AI actions, user commands, and policy interceptions. Click any row to expand full parameters and outputs.",
   "Audit-Events nach Tool, Server oder Zusammenfassung durchsuchen (Klick auf Zeile erweitert Details)...":
     "Search audit events by tool, server, or summary (click row to expand details)...",
-  "System-Einstellungen, Tresor & KI-Konfiguration":
-    "System Settings, Vault & AI Configuration",
+  "System-Einstellungen, Tresor & KI-Konfiguration": "System Settings, Vault & AI Configuration",
   "Debug Aktiv": "Debug Active",
-  "Produktiv": "Production",
+  Produktiv: "Production",
   "Verwalte 1-Klick Over-the-Air System-Updates, Server-Koppelungsschlüssel, den AES-256-GCM Geheimnis-Tresor, KI-Modelle sowie den integrierten System-Selbsttest.":
     "Manage 1-click over-the-air system updates, server enrollment keys, the AES-256-GCM secrets vault, AI models, and the built-in system self-test.",
   "System-Update (OTA)": "System Update (OTA)",
@@ -270,22 +272,19 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "KI-Anbieter": "AI Providers",
   "MCP-API": "MCP API",
   "Debug & Selbsttest": "Debug & Self-Test",
-  "Sprache": "Language",
-  "UI-Sprache & Internationalisierung (i18n)":
-    "UI Language & Internationalization (i18n)",
+  Sprache: "Language",
+  "UI-Sprache & Internationalisierung (i18n)": "UI Language & Internationalization (i18n)",
   "Wähle die Anzeigesprache für das gesamte Synapse Control Center. Weitere Sprachen können jederzeit über das zentrale Sprach-Register ergänzt werden.":
     "Choose the display language for the entire Synapse Control Center. Additional languages can be registered anytime via the central locale registry.",
   "Tipp: Du kannst die Sprache auch jederzeit über den Schnellschalter oben rechts in der Kopfzeile zwischen":
     "Tip: You can also switch the language anytime using the quick toggle in the top-right header bar between",
   "umschalten.": ".",
-  "Interaktiver Schritt-für-Schritt Assistent":
-    "Interactive Step-by-Step Assistant",
+  "Interaktiver Schritt-für-Schritt Assistent": "Interactive Step-by-Step Assistant",
   "Geführter Einrichtungs-Dialog": "Guided Setup Dialog",
   "Eigenen Wunsch eingeben": "Enter custom answer",
   "Überspringen & Direkt umsetzen": "Skip & Execute Directly",
-  "Eigene Antwort oder Details eingeben...":
-    "Enter custom answer or details...",
-  "Weiter": "Continue",
+  "Eigene Antwort oder Details eingeben...": "Enter custom answer or details...",
+  Weiter: "Continue",
   "Was bedeutet das konkret?": "What does this mean in practice?",
   "Ergebnisse kopieren": "Copy Results",
   "Abschnitt kopieren": "Copy Section",
@@ -300,11 +299,10 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Zero-Trust Netzwerk": "Zero-Trust Networking",
   "Auto-TLS & Reverse-Proxy": "Auto-TLS & Reverse Proxy",
   "Bare-Metal & Systemd": "Bare-Metal Systemd",
-  "Strikte Sicherheits- & Telemetrie-Header":
-    "Strict Security & Telemetry Headers",
+  "Strikte Sicherheits- & Telemetrie-Header": "Strict Security & Telemetry Headers",
   "Verfügbare Aktionen & Endpunkte": "Available Actions & Endpoints",
   "Alle Regeln →": "All Rules →",
-  "SPEICHER": "DISK",
+  SPEICHER: "DISK",
   "GET / (Übersicht)": "GET / (Overview)",
   "POST / (JSON-Daten senden)": "POST / (Send JSON Input)",
   "GET / (Dienst-Status)": "GET / (Service Status)",
@@ -341,8 +339,7 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
     "1. MCP Client Config (mcp_config.json — Claude / Cursor / Antigravity)",
   "2. Direkter REST / JSON-RPC Tool-Aufruf (curl / Eigener KI-Agent)":
     "2. Direct REST / JSON-RPC Tool Call (curl / Custom AI Agent)",
-  "Live MCP-Protokoll-Tester (JSON-RPC 2.0)":
-    "Live MCP Protocol Tester (JSON-RPC 2.0)",
+  "Live MCP-Protokoll-Tester (JSON-RPC 2.0)": "Live MCP Protocol Tester (JSON-RPC 2.0)",
   "Teste tools/list (10 Tools)": "Test tools/list (10 Tools)",
   "Teste resources/list": "Test resources/list",
   "Rufe synapse_get_project_state auf": "Call synapse_get_project_state",
@@ -350,9 +347,9 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
     "CLI Debug Commands for Core & Muscle (axon debug / --debug)",
   "Live Core-Web- & Gateway-Diagnose-Snapshot (/api/debug)":
     "Live Core Web & Gateway Diagnostic Snapshot (/api/debug)",
-  "Anhang": "Attach",
-  "Kontext": "Context",
-  "Senden": "Send",
+  Anhang: "Attach",
+  Kontext: "Context",
+  Senden: "Send",
   "Wächter & Login (RBAC)": "Watchdog & Login (RBAC)",
   "24/7 Wächter & Push-Alarme": "24/7 Watchdog & Push Alerts",
   "Automatische Benachrichtigungen bei Server-Ausfällen, hoher Last oder Selbstheilungs-Aktionen.":
@@ -392,7 +389,7 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "Geheimer Klartext-Wert...": "Secret plaintext value...",
   "SQL-Abfrage (optional)": "SQL query (optional)",
   "+ Mesh-Link": "+ Mesh Link",
-  "Sichtbarkeit": "Visibility",
+  Sichtbarkeit: "Visibility",
   "🛡️ System-Port (SSH)": "🛡️ System Port (SSH)",
   "🟢 Nur lokal (127.0.0.1)": "🟢 Local only (127.0.0.1)",
   "🛡️ Geschützt (Synapse-Tunnel)": "🛡️ Shielded (Synapse Tunnel)",
@@ -405,7 +402,7 @@ export const EN_DICTIONARY_PART_2: Record<string, string> = {
   "✅ Erlauben (Allow)": "✅ Allow IP",
   "IP / CIDR": "IP / CIDR",
   "Port (alle)": "Port (all)",
-  "Notiz": "Note",
+  Notiz: "Note",
   "+ Speichern": "+ Save",
   "Release ausklappen": "Expand Release",
   "Release einklappen": "Collapse Release",

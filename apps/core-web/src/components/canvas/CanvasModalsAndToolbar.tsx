@@ -212,7 +212,7 @@ export function CanvasModalsAndToolbar({
         data-canvas-modal="true"
         onPointerDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
-        className="pointer-events-auto absolute bottom-4 left-5 z-20 flex items-center gap-1 rounded-xl border border-nb-gray-800 bg-nb-gray-940/90 p-1 shadow-lg backdrop-blur"
+        className="pointer-events-auto absolute bottom-4 left-3 right-3 z-20 flex flex-wrap items-center gap-1 md:left-5 md:right-auto rounded-xl border border-nb-gray-800 bg-nb-gray-940/90 p-1 shadow-lg backdrop-blur"
       >
         <button
           onClick={() => applyZoomAtPoint(zoomRef.current * 1.15)}

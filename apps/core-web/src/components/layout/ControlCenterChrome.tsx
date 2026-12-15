@@ -1,7 +1,20 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, ChevronsUpDown, Lock, Network, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Sparkles, Trash2, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronsUpDown,
+  Lock,
+  Network,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Trash2,
+  Wrench,
+} from "lucide-react";
 import { LanguageSwitcher } from "@/lib/i18n";
 import { SYNAPSE_VERSION } from "@/lib/version";
 import { GatewayNode, NavSection, ProjectState } from "@/types/synapse";
@@ -65,8 +78,7 @@ export function ControlCenterSidebar({
   onRunSystemUpdate,
 }: ControlCenterSidebarProps) {
   const coreUpdateAvailable = Boolean(
-    systemUpdateStatus?.git?.update_available ||
-      (systemUpdateStatus?.git?.commits_behind ?? 0) > 0
+    systemUpdateStatus?.git?.update_available || (systemUpdateStatus?.git?.commits_behind ?? 0) > 0
   );
   const outdatedNodes = (systemUpdateStatus?.nodes || []).filter(
     (n) => n.online && n.up_to_date === false
@@ -78,8 +90,8 @@ export function ControlCenterSidebar({
 
   return (
     <aside
-      className={`flex shrink-0 flex-col justify-between border-r border-nb-gray-900 bg-nb-gray-950 transition-all duration-200 ${
-        sidebarCollapsed ? "w-[68px]" : "w-[228px]"
+      className={`flex shrink-0 flex-col justify-between overflow-y-auto border-r border-nb-gray-900 bg-nb-gray-950 ${
+        sidebarCollapsed ? "w-[68px]" : "absolute inset-y-0 left-0 z-40 w-[228px] md:relative"
       }`}
     >
       {/* Top Brand + Project Switcher */}
@@ -106,9 +118,7 @@ export function ControlCenterSidebar({
                     Synapse
                   </span>
                 </div>
-                <span className="mt-0.5 text-[10px] text-nb-gray-400">
-                  Control Center
-                </span>
+                <span className="mt-0.5 text-[10px] text-nb-gray-400">Control Center</span>
               </div>
             )}
           </div>
@@ -116,9 +126,7 @@ export function ControlCenterSidebar({
           <button
             onClick={() => setSidebarCollapsed((v) => !v)}
             className="flex h-8 w-8 items-center justify-center rounded-md text-nb-gray-400 hover:bg-nb-gray-900 hover:text-white transition-colors"
-            title={
-              sidebarCollapsed ? "Sidebar ausklappen" : "Sidebar einklappen"
-            }
+            title={sidebarCollapsed ? "Sidebar ausklappen" : "Sidebar einklappen"}
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="h-4 w-4" />
@@ -165,8 +173,7 @@ export function ControlCenterSidebar({
             const Icon = item.icon;
             const isActive = activeNav === item.id;
             const showSectionHeader =
-              !sidebarCollapsed &&
-              (idx === 0 || sidebarItems[idx - 1].section !== item.section);
+              !sidebarCollapsed && (idx === 0 || sidebarItems[idx - 1].section !== item.section);
             return (
               <React.Fragment key={item.id}>
                 {showSectionHeader && (
@@ -176,7 +183,12 @@ export function ControlCenterSidebar({
                 )}
                 <li className="list-none">
                   <button
-                    onClick={() => setActiveNav(item.id)}
+                    onClick={() => {
+                      setActiveNav(item.id);
+                      if (window.matchMedia("(max-width: 767px)").matches) {
+                        setSidebarCollapsed(true);
+                      }
+                    }}
                     title={sidebarCollapsed ? item.label : undefined}
                     className={`relative flex w-full items-center rounded-lg text-[0.84rem] font-normal transition-colors ${
                       sidebarCollapsed
@@ -191,20 +203,14 @@ export function ControlCenterSidebar({
                     <div className="flex items-center gap-3">
                       <Icon
                         size={16}
-                        className={`shrink-0 ${
-                          isActive ? "text-netbird" : "text-nb-gray-400"
-                        }`}
+                        className={`shrink-0 ${isActive ? "text-netbird" : "text-nb-gray-400"}`}
                       />
-                      {!sidebarCollapsed && (
-                        <span className="whitespace-nowrap">{item.label}</span>
-                      )}
+                      {!sidebarCollapsed && <span className="whitespace-nowrap">{item.label}</span>}
                     </div>
                     {sidebarCollapsed && item.badge !== undefined && (
                       <span
                         className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${
-                          item.badgeColor === "red"
-                            ? "bg-red-500 animate-pulse"
-                            : "bg-netbird"
+                          item.badgeColor === "red" ? "bg-red-500 animate-pulse" : "bg-netbird"
                         }`}
                       />
                     )}
@@ -214,8 +220,8 @@ export function ControlCenterSidebar({
                           item.badgeColor === "orange"
                             ? "border-netbird-500 bg-netbird-950 text-netbird"
                             : item.badgeColor === "red"
-                            ? "border-red-500 bg-red-950/60 text-red-400 animate-pulse"
-                            : "border-nb-gray-800 bg-nb-gray-930 text-nb-gray-300"
+                              ? "border-red-500 bg-red-950/60 text-red-400 animate-pulse"
+                              : "border-nb-gray-800 bg-nb-gray-930 text-nb-gray-300"
                         }`}
                       >
                         {item.badge}
@@ -245,8 +251,8 @@ export function ControlCenterSidebar({
                 activeProject?.planning_only
                   ? "bg-amber-400"
                   : onlineCount > 0
-                  ? "bg-emerald-400"
-                  : "bg-red-400 animate-pulse"
+                    ? "bg-emerald-400"
+                    : "bg-red-400 animate-pulse"
               }`}
             />
           </div>
@@ -265,9 +271,7 @@ export function ControlCenterSidebar({
             }`}
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${
-                systemUpdateBusy ? "animate-spin text-emerald-400" : ""
-              }`}
+              className={`h-3.5 w-3.5 ${systemUpdateBusy ? "animate-spin text-emerald-400" : ""}`}
             />
             {hasAnyUpdate && (
               <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse" />
@@ -313,9 +317,7 @@ export function ControlCenterSidebar({
                   className="rounded p-1 text-nb-gray-400 hover:bg-nb-gray-900 hover:text-white disabled:opacity-40 transition-colors"
                 >
                   <RefreshCw
-                    className={`h-3 w-3 ${
-                      systemUpdateBusy ? "animate-spin text-netbird" : ""
-                    }`}
+                    className={`h-3 w-3 ${systemUpdateBusy ? "animate-spin text-netbird" : ""}`}
                   />
                 </button>
               </div>
@@ -330,9 +332,7 @@ export function ControlCenterSidebar({
                   </span>
                   <span className="font-mono text-[9.5px] text-amber-200/90">
                     {coreUpdateAvailable
-                      ? `Neu: ${remoteShort} (+${
-                          systemUpdateStatus?.git?.commits_behind ?? 0
-                        })`
+                      ? `Neu: ${remoteShort} (+${systemUpdateStatus?.git?.commits_behind ?? 0})`
                       : `${outdatedNodes.length} Muscle-Node OTA`}
                   </span>
                 </div>
@@ -342,11 +342,7 @@ export function ControlCenterSidebar({
                   onClick={() => onRunSystemUpdate("update_all")}
                   className="flex w-full items-center justify-center gap-1.5 rounded-md bg-netbird px-2.5 py-1 text-[10.5px] font-semibold text-white shadow-sm hover:bg-netbird-500 disabled:opacity-40 transition-colors"
                 >
-                  <RefreshCw
-                    className={`h-2.5 w-2.5 ${
-                      systemUpdateBusy ? "animate-spin" : ""
-                    }`}
-                  />
+                  <RefreshCw className={`h-2.5 w-2.5 ${systemUpdateBusy ? "animate-spin" : ""}`} />
                   <span>Jetzt aktualisieren</span>
                 </button>
               </div>
@@ -361,15 +357,13 @@ export function ControlCenterSidebar({
                   activeProject?.planning_only
                     ? "bg-amber-400"
                     : onlineCount > 0
-                    ? "bg-emerald-400"
-                    : "bg-red-400 animate-pulse"
+                      ? "bg-emerald-400"
+                      : "bg-red-400 animate-pulse"
                 }`}
               />
               {activeProject?.planning_only ? "Planning-Only" : "mTLS 1.3 Mesh"}
             </span>
-            <span className="font-mono text-[10px] text-nb-gray-400">
-              {onlineCount} online
-            </span>
+            <span className="font-mono text-[10px] text-nb-gray-400">{onlineCount} online</span>
           </div>
         </div>
       )}
@@ -403,17 +397,15 @@ export function ControlCenterHeader({
   onOpenCommandPalette,
 }: ControlCenterHeaderProps) {
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-nb-gray-900 bg-nb-gray-950 px-6 py-3">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-nb-gray-900 bg-nb-gray-950 px-3 py-3 md:h-16 md:flex-nowrap md:px-6">
       {/* Left: Breadcrumbs + Active Peer Status */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="font-normal text-nb-gray-400">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+          <span className="min-w-0 break-words font-normal text-nb-gray-400">
             {activeProject?.name || "default-project"}
           </span>
           <span className="text-nb-gray-700">/</span>
-          <span className="font-medium text-nb-gray-100">
-            {activeNavLabel || "Übersicht"}
-          </span>
+          <span className="font-medium text-nb-gray-100">{activeNavLabel || "Übersicht"}</span>
         </div>
 
         {primaryNode ? (
@@ -526,7 +518,8 @@ export function UnhealthyServiceBanner({
         <strong className="shrink-0">Dienst-Gesundheitswarnung:</strong>
         <div className="flex flex-wrap items-center gap-1.5">
           {unhealthyServices.map((s) => {
-            const cleanName = s.name.replace(new RegExp(`\\s*:${s.port}\\b`, "g"), "").trim() || s.service_id;
+            const cleanName =
+              s.name.replace(new RegExp(`\\s*:${s.port}\\b`, "g"), "").trim() || s.service_id;
             return (
               <span
                 key={`${s.service_id}-${s.port}`}
@@ -535,7 +528,9 @@ export function UnhealthyServiceBanner({
               >
                 <span className="font-semibold text-white">{cleanName}</span>
                 <span className="font-mono text-red-300">:{s.port}</span>
-                <span className="text-red-400/90">· {formatHealthError(s.health_check?.last_error)}</span>
+                <span className="text-red-400/90">
+                  · {formatHealthError(s.health_check?.last_error)}
+                </span>
                 <button
                   type="button"
                   onClick={() => onRemoveService(s.service_id, s.node_id, s.port)}
