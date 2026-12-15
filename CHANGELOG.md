@@ -4,6 +4,10 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (Accessible Status Uptime, `BB-061`)
+- Render health snapshot availability as 30 UTC-day bars with symbols, explicit no-data states, localized sample-weighted totals and keyboard-accessible daily details. Manual/widget components remain without fabricated uptime.
+- Cover real no-data API snapshots and explicitly synthetic mixed-state responses in the bilingual desktop/mobile browser matrix.
+
 ### Changed (Governance Inventory and Evidence, `BB-060`)
 - Centralize scoped read-first sources in `.agents/governance.json` and generate the ADR/skill inventory with dependency-free drift and category checks through the existing agent-renderer CI entrypoint.
 - Replace stale highest-ADR references with the canonical decisions index; keep protected ADR files and all merge-policy wording unchanged.

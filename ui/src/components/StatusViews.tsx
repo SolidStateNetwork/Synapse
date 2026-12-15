@@ -12,6 +12,7 @@ import {
 } from "../api";
 import { type TranslationKey, useI18n } from "../i18n";
 import { STATUS_STATES } from "../viewHelpers";
+import { StatusUptime } from "./StatusUptime";
 import { ConfirmModal } from "./ConfirmModal";
 import { AddComponentForm, CreatePageForm, OpenIncidentForm, statusStateKey } from "./StatusForms";
 
@@ -357,6 +358,7 @@ export function StatusPanel({
                   {snapshot.components.map((c) => (
                     <li key={c.id}>
                       {c.name}: <span className={badgeClassForState(c.state)}>{t(statusStateKey(c.state))}</span>
+                      <StatusUptime component={c} />
                     </li>
                   ))}
                 </ul>

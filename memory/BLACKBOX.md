@@ -3,7 +3,7 @@
 > **PURPOSE & ORDERING CONVENTION:**  
 > `BLACKBOX.md` is the central, append-only long-term engineering log and Architecture Decision Record of **Synapse (`SolidStateNetwork/Synapse`)**.  
 > - **Append-Only, Newest First (Top):** Historical entries are never rewritten in place; every new `[BB-XXX]` entry (`highest existing ID + 1`) is prepended at the **top** of the Chronological Engineering Log so `.agents/scripts/session-start-lexicon.py` surfaces the top context accurately.  
-> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md)).
+> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md) and [BB-007](./archive/BLACKBOX-BB-007.md)).
 
 ---
 
@@ -36,6 +36,15 @@
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-061] 2026-12-15 10:50 (CET) – [UI / v2.5.1] Accessible Health Uptime Preview
+- **Actor:** Synapse
+- **Type:** `UI`
+- **Affected Modules:** Embedded Go Core UI, status snapshot preview, browser registry
+- **Goal / Context:** Expose the existing 30-day health uptime without inventing observations or changing shadow-mode authority.
+- **Completed Steps:** Optional snapshot types, localized UTC helpers, symbol-coded bars, native keyboard-accessible daily details and explicitly synthetic mixed-state browser fixture. No dependencies or backend changes.
+- **Verification:** UI 95/95, typecheck/build passed; UI-only instrumented lines 99.40%, uptime helper 100% (not component coverage). Full browser matrix 134/136 clean, two existing project warnings, zero failures/axe/overflow; four representative status desktop/mobile images visually reviewed without clipping. Four-module Go test/vet and Core-Web lint/types/tests passed. Local race gate blocked by disabled cgo; CI remains authoritative. README assets unaffected: this embedded preview is not a screenshot-covered Core-Web view. Health tab and P3b remain open.
+
 
 ### [BB-060] 2026-12-14 23:00 (UTC) – [ARCH-LEXICON / v2.5.1] Scoped Governance Inventory and Honest Evidence
 - **Actor:** Engineering agent
@@ -635,13 +644,3 @@
   2. Added `cartridges/solidstate-public-cleanroom.md` and `cartridges/solidstate-private-infra.md`.
   3. Implemented `core_manage_mcp_keys` (`list`, `create`, `revoke`) and added `deep-search-`, `self-heal-`, and `link-probe-` to `IsEphemeralSessionID` in `pty_discovery.go`.
 - **Verification:** Go coverage `88.0%`, TS line coverage `>= 91%`, max Go `499` lines, max TS `< 600` lines, `0` `any` types.
-
-### [BB-007] 2026-11-01 02:06 (CET) – [CORE-WEB / AI-ORCHESTRATOR / v2.1.0] 1-Click Topology Bundle UI, Multi-Node Canary UI & Pre-Flight Cron/Playbook Checkpoints
-- **Actor:** Antigravity AI & Project Lead
-- **Type:** `FEATURE` | `UI` | `RELEASE`
-- **Affected Modules:** `CORE-WEB`, `AI-ORCHESTRATOR`, `CONTAINER-LAB`
-- **Goal / Context:** Expose Topology Bundle (`synapse-stack/v2.0`) and Multi-Node Canary tools directly in the WebUI (`BrainVaultView` & `PeersView`) and add automatic Pre-Flight Time-Machine Checkpoints (`checkpoint_id`) for all cron runbook and playbook mutations.
-- **Completed Steps:**
-  1. Extended `POST /api/projects`, `BrainVaultAndWorkspaceViews.tsx`, and `PeersView.tsx` with topology bundle export/import and canary rollout controls.
-  2. Added automatic Pre-Flight Checkpoints (`checkpoint_id`) to `core_manage_cron_jobs` and `core_manage_playbooks`.
-- **Verification:** Go coverage `88.0%`, TS line coverage `>= 94%`, max Go `499` lines, max TS `596` lines.

@@ -1,3 +1,4 @@
+import { checkUptime, installUptimeFixture } from "./uptime.mjs";
 // Declarative registry of every embedded UI view the browser check visits.
 // A new TabID in ui/src/App.tsx fails views.test.mjs until a view for it is registered here.
 
@@ -307,7 +308,24 @@ export const VIEWS = [
     prepare: async (h) => {
       await statusPage(h, "operations", operationsMarker(h));
       await snapshot(h);
+      await checkUptime(h, false);
     },
+  },
+  {
+    id: "status-uptime-fixture",
+    phase: "session",
+    roles: BOTH,
+    tab: "status",
+    seeded: true,
+    description: "Explicit synthetic response fixture: unknown/down/partial/up uptime and keyboard-opened daily list",
+    labels: ["status.uptime_details", "status.uptime_unknown"],
+    prepare: async (h) => {
+      await statusPage(h, "operations", operationsMarker(h));
+      await installUptimeFixture(h);
+      await snapshot(h);
+      await checkUptime(h, true);
+    },
+    cleanup: async (h) => h.page.unroute("**/api/v2/status/pages/operations/snapshot"),
   },
   ...[
     ["status-create-page", "status.create_page_title", "status.form_slug"],

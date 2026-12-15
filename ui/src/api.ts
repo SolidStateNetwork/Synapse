@@ -222,7 +222,11 @@ export interface StatusSnapshot {
   slug: string;
   title: string;
   overall: StatusState;
-  components: Array<{ id: string; name: string; state: StatusState }>;
+  components: Array<{
+    id: string; name: string; state: StatusState;
+    uptime?: Array<{ date: string; ratio: number | null }>;
+    uptime_30d?: number | null;
+  }>;
   incidents: StatusIncident[];
   generated_at: string;
   content_hash: string;

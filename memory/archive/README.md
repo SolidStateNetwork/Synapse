@@ -3,3 +3,4 @@
 Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged here whenever the active log would exceed `650` lines.
 
 - [BB-001 to BB-006](./BLACKBOX-BB-001-to-BB-006.md) — rotated during the P3b Slice1a Probe Foundation closeout.
+- [BB-007](./BLACKBOX-BB-007.md) — rotated during the accessible uptime preview.
