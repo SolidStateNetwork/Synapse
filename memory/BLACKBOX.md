@@ -37,6 +37,14 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-060] 2026-12-14 23:00 (UTC) – [ARCH-LEXICON / v2.5.1] Scoped Governance Inventory and Honest Evidence
+- **Actor:** Engineering agent
+- **Type:** `ARCHITECTURE` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Apply approved governance maintenance without changing merge policy, protected ADRs, runtime code, dependencies or historical entries.
+- **Completed Steps:** Added canonical scoped read-first manifest and deterministic ADR/skill inventory with lock/folder/category/index drift checks and unit/integration tests, reached through the existing renderer check without workflow edits. Confirmed 28 third-party plus 8 local skills correctly total 36. Replaced stale ADR ceilings with decisions-index references; made README assets/live metadata checks impact-based and separated screenshots, automated axe and actual visual inspection with explicit skipped-step/follow-up evidence.
+- **Verification:** After merging current main: eight inventory tests, renderer, skills-lock, lexicon, four-module Go tests/vet, core-web typecheck and 97 tests passed; lint retained seven baseline warnings. Embedded browser regression: 126/128 clean, zero failures and two existing text warnings (`test-results/ui-check/20261215T083157Z/summary.md`); no new visual inspection claim. Local race coverage could not execute because cgo is disabled; CI remains authoritative. Protected paths and runtime implementation were not edited by this conflict resolution. PR CI pending; no merge claimed.
+
 ### [BB-059] 2026-12-14 21:55 (UTC) – [ARCH-LEXICON / v2.5.1] Slice2 UTC Uptime Backend
 - **Actor:** Engineering agent
 - **Type:** `FEATURE` | `TEST`

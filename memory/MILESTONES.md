@@ -1,7 +1,7 @@
 # 🎯 MILESTONES — Synapse Engineering Roadmap
 
 > **Purpose:** Tracks the completion of all development phases of **Synapse (`SolidStateNetwork/Synapse`)**.  
-> **Current Status:** **Phases 1 through 8 (`v2.5.1`) and Rebuild Slices `P0`–`P2c` plus `P3a` are completed and verified (`97/97` `core-web` + `24/24` `ui` TypeScript tests & `30/30 >= 90.0%` Go statement coverage).**
+> **Current Status:** Phases 1 through 8 (`v2.5.1`) and Rebuild Slices `P0`–`P2c` plus `P3a` are completed. See scoped delivery items below, [PROJECT_STATE.md](./PROJECT_STATE.md), and dated [BLACKBOX.md](./BLACKBOX.md) evidence; historical test counts are not a current verification claim.
 
 ---
 
@@ -111,7 +111,7 @@
 
 ## 🚧 Phase 9 (planned): Synapse Rebuild (`P0`–`P10`)
 
-> **Full Specification:** See [`docs/ROADMAP.md`](../docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), and [`docs/DECISIONS.md`](../docs/DECISIONS.md) (`ADR-007`–`ADR-025`).
+> **Full Specification:** See [`docs/ROADMAP.md`](../docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), and [`docs/DECISIONS.md`](../docs/DECISIONS.md) (canonical ADR inventory).
 
 - [x] **P0:** Decisions, `ADR-007`–`ADR-018`, sanitized English plan documentation (`docs/`), draft `module.v1` contract, and 15-module skeleton (`modules/`) *(completed in the `P0` foundation PR)*.
 - [x] **P1a:** Single-source agent rules (`.agents/rules/`) + deterministic generator (`render-agent-files.py`), branch + PR + green CI workflow, pinned skills (`skills-lock.json` + `verify-skills-lock.py`), 90% coverage doc alignment, and CI drift guards *(completed in the `P0` foundation PR)*.

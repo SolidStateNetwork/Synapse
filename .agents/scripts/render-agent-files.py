@@ -114,7 +114,7 @@ def render_short_file(title: str, audience: str, prefix: str, git_rule_body: str
             "",
             "## Core Non-Negotiable Rules",
             "",
-            f"1. **Read First:** Always read [`AGENTS.md`]({prefix}/AGENTS.md), [`memory/PROJECT_STATE.md`]({prefix}/memory/PROJECT_STATE.md), [`memory/BLACKBOX.md`]({prefix}/memory/BLACKBOX.md), [`memory/MILESTONES.md`]({prefix}/memory/MILESTONES.md), [`docs/README.md`]({prefix}/docs/README.md), and [`architecture/`]({prefix}/architecture/) before modifying any file.",
+            f"1. **Read First:** Follow the scoped [canonical read-first inventory]({prefix}/.agents/rules/reference/inventory.md) before modifying any file; read task-relevant sections for the running runtime or rebuild track.",
             "2. **Strict Single-Repository Isolation (`CWD` Only):** Operate exclusively inside the current working directory (`CWD`). Never read, modify, or run commands in sibling directories (`../`).",
             "3. **Language Standard:** Communicate with the user in **German** in chat. Write **100% of repository files, code, comments, documentation, commits, and PR descriptions in English**.",
             "4. **Quality & Clean-Room Gates:** Keep Go files `< 500` lines (`>= 90%` per-package coverage), TypeScript/React files `< 600` lines (`0` `any` types, `>= 90%` line coverage), Python scripts `< 300` lines, and never commit secrets, local user paths, internal hostnames, or real server IPs.",
@@ -131,6 +131,13 @@ def render_short_file(title: str, audience: str, prefix: str, git_rule_body: str
 
 
 def build_targets() -> dict[str, str]:
+    # Existing CI already calls this entrypoint; include inventory drift without workflow edits.
+    import runpy
+    inventory_module = runpy.run_path(str(REPO_ROOT / ".agents/scripts/governance-inventory.py"))
+    expected = inventory_module["render"](inventory_module["inventory"](REPO_ROOT))
+    target = REPO_ROOT / inventory_module["OUTPUT"]
+    if not target.is_file() or target.read_text(encoding="utf-8") != expected:
+        raise RuntimeError("Governance inventory drift: run python3 .agents/scripts/governance-inventory.py")
     rules = load_rules()
     git_rule_body = strip_first_heading(rules["30-git-workflow.md"])
     return {
@@ -162,6 +169,13 @@ def main() -> int:
     targets = build_targets()
 
     if args.check:
+        import subprocess
+        result = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s", ".agents/scripts",
+             "-p", "test_governance_inventory.py"], cwd=REPO_ROOT, check=False,
+        )
+        if result.returncode:
+            return result.returncode
         drifted: list[str] = []
         for rel, expected in targets.items():
             fpath = REPO_ROOT / rel

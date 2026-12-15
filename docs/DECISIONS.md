@@ -8,7 +8,7 @@
 
 - **`ADR-001`–`ADR-006`:** See [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md) (Core/Muscle outbound mTLS 1.3 + Yamux separation, deterministic Self-Lockout Guard & 3 autonomy tiers, 100% WebUI/AI/MCP parity, automatic Pre-Flight Checkpoints, `< 500` Go / `< 600` TS / `>= 90%` Go coverage gates, and Public Clean-Room single-repo isolation).
 
-## 2. Rebuild ADRs (`ADR-007`–`ADR-027`)
+## 2. Rebuild ADRs
 
 | ADR | Plan ID | Title | Status | Date |
 | :--- | :--- | :--- | :--- | :--- |
@@ -36,7 +36,7 @@
 
 ## 3. How New ADRs Are Created
 
-1. Pick the next sequential number (`ADR-019`, `ADR-020`, …).
+1. Pick the next sequential number after the highest identifier in this index and `docs/adr/`.
 2. Create `docs/adr/ADR-0NN-kebab-title.md` (20–50 lines: Title, Status, Date, Deciders, Context, Decision, Consequences, Alternatives Considered) — mandatory for every new built-in tool replacement (`R12`).
 3. Append a row to the table in `docs/DECISIONS.md`.
 4. Record a short reference in the corresponding `[BB-XXX]` entry in [`../memory/BLACKBOX.md`](../memory/BLACKBOX.md).
