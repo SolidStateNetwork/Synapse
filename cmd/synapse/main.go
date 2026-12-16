@@ -65,6 +65,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "install" {
 		return runInstallSubcommand(ctx, args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "verify" {
+		return runVerifySubcommand(ctx, args[1:], stdout, stderr)
+	}
 
 	fs := flag.NewFlagSet("synapse", flag.ContinueOnError)
 	fs.SetOutput(stderr)
