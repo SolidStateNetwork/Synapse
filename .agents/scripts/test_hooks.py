@@ -208,10 +208,10 @@ class CleanRoomAndShellWrapperTests(unittest.TestCase):
 
         # Dynamically construct synthetic forbidden strings so test source stays clean-room
         samples = [
-            "user.example" + "@" + "gmail" + ".com",
-            "/mnt/" + "Insync" + "/drive",
+            "user.example" + "@" + "gm" + "ail.com",
+            "/mnt/" + "In" + "sync/drive",
             "vault/" + "07-workstation" + "-recovery/tok",
-            "~/.config/" + "ssn/" + "github_token",
+            "~/.config/" + "ss" + "n/github_token",
         ]
         for sample in samples:
             self.assertTrue(
