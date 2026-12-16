@@ -1,4 +1,4 @@
-<!-- GENERATED FILE, do not edit. Source: .agents/rules/*.md. Regenerate: python .agents/scripts/render-agent-files.py -->
+<!-- GENERATED FILE, do not edit. Source: .agents/rules/*.md. Regenerate: python3 .agents/scripts/render-agent-files.py -->
 
 # 🤖 GitHub Copilot Instructions — AI Enforcement Directive for Synapse
 
@@ -25,5 +25,5 @@
 
 - [ ] **1. Update Project State & Milestones (if applicable):** Update [`memory/PROJECT_STATE.md`](../memory/PROJECT_STATE.md) and [`memory/MILESTONES.md`](../memory/MILESTONES.md).
 - [ ] **2. Prepend Blackbox Entry:** Prepend a dated `[BB-XXX]` entry at the top of the log in [`memory/BLACKBOX.md`](../memory/BLACKBOX.md) (keep file `<= 650` lines).
-- [ ] **3. Run Automated Local Gates:** Run `python playbooks/scripts/verify-lexicon-completeness.py`, `python .agents/scripts/render-agent-files.py --check`, `python .agents/scripts/verify-skills-lock.py`, and the relevant Go/TypeScript tests (`EXIT 0`).
+- [ ] **3. Run Automated Local Gates:** Run `python3 playbooks/scripts/verify-lexicon-completeness.py`, `python3 .agents/scripts/render-agent-files.py --check`, `python3 .agents/scripts/verify-skills-lock.py`, `python3 -m unittest discover -s .agents/scripts -p 'test_*.py' -v` (or `python` on Windows when `python3` is absent), and the relevant Go/TypeScript tests (`EXIT 0`).
 - [ ] **4. Ship via Branch, PR, Green CI & Merge Commit:** Commit in English with Conventional Commits on a `<type>/<slug>` branch, push the branch, open a PR against `main`, wait for all CI checks to turn green, merge with a merge commit, verify green CI on `main`, and delete the branch.
