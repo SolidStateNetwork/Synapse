@@ -4,6 +4,10 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (Embedded UI Projects Inline Rename Table Wrap, `BB-063`)
+- Prevent desktop mid-word wrapping of project ID slugs (`"observability"`) in `projects-rename` when another row enters inline-edit mode by adding `.syn-project-id` (`overflow-wrap: break-word` overriding `.syn-ref` `min-content` collapse) and compact `.syn-table-input` sizing, and keep the `projects.create_subtitle` slug regex pattern unbroken at `390` px.
+- Add a focused CSS/JSX layout regression test in `ui/src/__tests__/layout.test.ts`, rebuild `internal/ui/static/` with zero drift, and verify the full embedded browser matrix at `136/136` clean (`0` failing, `0` warnings, `0` WCAG 2.1 AA `axe` or overflow findings).
+
 ### Fixed (Compact Core-Web Dashboard, `BB-062`)
 - Preserve dashboard width on narrow screens with collapsed navigation, overlay side panels, a wrapping header and fully reachable canvas controls. Keep desktop sidebar and Copilot defaults.
 - Assert stable 390 px layout and panel/navigation interactions before screenshots; run dashboard axe checks at 390 and 1440 px without increasing baselines.

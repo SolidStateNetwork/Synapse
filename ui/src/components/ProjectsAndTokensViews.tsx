@@ -86,6 +86,10 @@ export function ProjectsPanel({
     }
   }
 
+  const createSubtitle = t("projects.create_subtitle");
+  const slugPatternToken = "([a-z0-9][a-z0-9-]{2,63}).";
+  const subtitleParts = createSubtitle.split(slugPatternToken);
+
   return (
     <div className="syn-stack">
       <div className="syn-card">
@@ -120,13 +124,14 @@ export function ProjectsPanel({
                   const isEditing = editingId === p.id;
                   return (
                     <tr key={p.id}>
-                      <td className="syn-mono syn-ref" data-label={t("projects.col_id")}>
+                      <td className="syn-mono syn-ref syn-project-id" data-label={t("projects.col_id")}>
                         {p.id}
                       </td>
                       <td data-label={t("projects.col_name")}>
                         {isEditing ? (
                           <input
-                            className="syn-input"
+                            className="syn-input syn-table-input"
+                            size={12}
                             aria-label={t("projects.edit_name_label", { id: p.id })}
                             value={editName}
                             onChange={(ev) => setEditName(ev.target.value)}
@@ -138,7 +143,8 @@ export function ProjectsPanel({
                       <td data-label={t("projects.col_description")}>
                         {isEditing ? (
                           <input
-                            className="syn-input"
+                            className="syn-input syn-table-input"
+                            size={20}
                             aria-label={t("projects.edit_desc_label", { id: p.id })}
                             value={editDesc}
                             onChange={(ev) => setEditDesc(ev.target.value)}
@@ -201,7 +207,17 @@ export function ProjectsPanel({
       {isAdmin ? (
         <div className="syn-card">
           <h3 className="syn-title">{t("projects.create_title")}</h3>
-          <p className="syn-subtitle">{t("projects.create_subtitle")}</p>
+          <p className="syn-subtitle">
+            {subtitleParts.length === 2 ? (
+              <>
+                {subtitleParts[0]}
+                <span className="syn-nowrap">{slugPatternToken}</span>
+                {subtitleParts[1]}
+              </>
+            ) : (
+              createSubtitle
+            )}
+          </p>
           <form onSubmit={(e) => void handleCreate(e)}>
             <div className="syn-grid">
               <div className="syn-field">

@@ -458,6 +458,17 @@ body {
   overflow-wrap: anywhere;
 }
 
+.syn-project-id {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.syn-table-input {
+  min-width: 8rem;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.82rem;
+}
+
 .syn-snapshot {
   gap: 0.6rem;
   margin-top: 0.25rem;

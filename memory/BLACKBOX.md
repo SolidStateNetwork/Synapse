@@ -3,7 +3,7 @@
 > **PURPOSE & ORDERING CONVENTION:**  
 > `BLACKBOX.md` is the central, append-only long-term engineering log and Architecture Decision Record of **Synapse (`SolidStateNetwork/Synapse`)**.  
 > - **Append-Only, Newest First (Top):** Historical entries are never rewritten in place; every new `[BB-XXX]` entry (`highest existing ID + 1`) is prepended at the **top** of the Chronological Engineering Log so `.agents/scripts/session-start-lexicon.py` surfaces the top context accurately.  
-> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md) [BB-007](./archive/BLACKBOX-BB-007.md) and [BB-008](./archive/BLACKBOX-BB-008.md)).
+> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md), [BB-007](./archive/BLACKBOX-BB-007.md), [BB-008](./archive/BLACKBOX-BB-008.md), and [BB-009](./archive/BLACKBOX-BB-009.md)).
 
 ---
 
@@ -36,6 +36,14 @@
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-063] 2026-12-16 09:50 (CET) – [SYNAPSE-CORE-P2C / UI / v2.5.1] Fix Project-ID Mid-Word Wrap in Embedded UI Inline Rename
+- **Actor:** Antigravity (Gemini)
+- **Type:** `UI` | `TEST`
+- **Affected Modules:** `SYNAPSE-CORE-P2C` | `ARCH-LEXICON`
+- **Goal / Context:** Eliminate mid-word wrapping of project ID slugs (`"observability"`) in the `projects-rename` desktop table when another row opens inline rename `<input>` controls, and prevent compact `390` px line breaks inside the `projects.create_subtitle` slug pattern token.
+- **Completed Steps:** Added `.syn-project-id` (`word-break: normal; overflow-wrap: break-word` declared after `.syn-ref` to prevent `min-content` collapse while preserving block-level wrapping) and compact `.syn-table-input` sizing in `ui/src/styles.css`; applied `.syn-project-id`, `.syn-table-input` (`size={12}` / `size={20}`), and `<span className="syn-nowrap">` wrapping of `([a-z0-9][a-z0-9-]{2,63}).` in `ui/src/components/ProjectsAndTokensViews.tsx`; added a focused regression test in `ui/src/__tests__/layout.test.ts`; rebuilt `internal/ui/static/`; and rotated `BB-009` unchanged to `memory/archive/BLACKBOX-BB-009.md`.
+- **Verification:** `cd ui && npm ci && npm run typecheck && npm test && npm run build` passed (`96/96` combined tests; `41/41` UI-only tests at `99.40%` instrumented line coverage; `0` `internal/ui/static` drift), `go test -cover ./internal/ui` passed (`95.0%` coverage; local `-race` skipped on Windows without `gcc`, authoritative in Linux CI), `GOOS=linux go vet` across all 4 modules and 4-platform `CGO_ENABLED=0 go build ./cmd/synapse` passed, `node scripts/ui-check/run.mjs` passed **`136/136 clean, 0 failing, 0 warnings`** (`0` `axe` violations, `0` overflow findings, `test-results/ui-check/20261216T084509Z/summary.md`) with before/after `projects-rename` screenshots visually verified at `1440` and `390` px (`de`/`en`), and governance/clean-room gates passed.
 
 ### [BB-062] 2026-12-15 14:40 (CET) – [CORE-WEB / v2.5.1] Compact Dashboard Layout
 - **Actor:** Synapse
@@ -630,14 +638,3 @@
   2. Added `getMcpToolSafetyAnnotations(toolName)` and explicit `annotations` literals across `toolSchemas.ts`, `extendedToolSchemas.ts`, and `/api/mcp/route.ts` for all 42 tools.
   3. Added cross-platform `go.cmd`/`systemctl.cmd` shims and `path.delimiter` support in `apps/core-web/src/__tests__/llm-and-ota.test.ts`.
 - **Verification:** `npm audit` = `0 vulnerabilities`, `npx tsc --noEmit` = `0 errors`, `npm test` = `33/33 passed`.
-
-### [BB-009] 2026-11-01 03:09 (CET) – [BRAIN-VAULT / AI-ORCHESTRATOR / MCP-SERVER / CORE-WEB / v2.3.0] Lexicon-Everywhere: 4-Doc Topology Bundles, Vault Search, MCP Resources, Remote Muscle Workspace Sync & Remote FS Clean-Room Guard
-- **Actor:** Antigravity AI & Project Lead
-- **Type:** `ARCHITECTURE` | `FEATURE` | `SECURITY` | `UI` | `RELEASE`
-- **Affected Modules:** `BRAIN-VAULT`, `AI-ORCHESTRATOR`, `MCP-SERVER`, `CORE-WEB`, `CONTAINER-LAB`
-- **Goal / Context:** Integrate the 4-Document Brain Vault (`Architecture.md`, `Memory.md [BB-XXX]`, `Milestones.md`, `AGENTS.md`) and `public`/`private` Clean-Room governance across Topology Bundles, Vault Search, `@` context mentions, MCP resources, 1-click Muscle workspace synchronization (`sync_lexicon_to_node`), and remote filesystem writes (`node_fs_operation`).
-- **Completed Steps:**
-  1. Extended `SynapseTopologyBundle` in `topologyAndCanaryTools.ts` with `visibility` and `lexicon_docs`.
-  2. Extended `executeCoreVaultSearch`, `expandContextMentions`, and `/api/mcp/route.ts` with `Milestones.md` and `AGENTS.md`.
-  3. Implemented `syncLexiconDocsToMuscleNode` in `lexiconGovernance.ts` with Pre-Flight Checkpoint support and wired `sanitizeBrainContentForVisibility` into `node_fs_operation`.
-- **Verification:** Go coverage `88.0%`, TS line coverage `>= 91%`, max Go `499` lines, max TS `< 600` lines, `0` `any` types.

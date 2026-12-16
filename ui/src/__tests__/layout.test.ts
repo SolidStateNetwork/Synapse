@@ -98,3 +98,22 @@ test("snapshot preview renders an empty-state text instead of an empty list", ()
   assert.match(statusViews, /snapshot\.components\.length === 0/);
   assert.match(ruleBody(".syn-snapshot p", css), /margin:\s*0/);
 });
+
+test("projects inline rename keeps project ID slugs unbroken on desktop without starving sibling columns", () => {
+  const projectIdRule = ruleBody(".syn-project-id", css);
+  assert.match(projectIdRule, /word-break:\s*normal/);
+  assert.match(projectIdRule, /overflow-wrap:\s*break-word/);
+  assert.doesNotMatch(projectIdRule, /overflow-wrap:\s*anywhere/);
+  assert.ok(
+    css.indexOf(".syn-project-id {") > css.indexOf(".syn-ref {"),
+    ".syn-project-id must override .syn-ref min-content collapse"
+  );
+
+  const tableInputRule = ruleBody(".syn-table-input", css);
+  assert.match(tableInputRule, /min-width:\s*8rem/);
+
+  assert.match(projectViews, /className="syn-mono syn-ref syn-project-id"/);
+  const renameInputs = projectViews.match(/className="syn-input syn-table-input"/g) ?? [];
+  assert.equal(renameInputs.length, 2, "expected both inline project rename inputs to use syn-table-input");
+  assert.match(projectViews, /className="syn-nowrap">\{slugPatternToken\}/);
+});
