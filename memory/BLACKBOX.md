@@ -3,7 +3,7 @@
 > **PURPOSE & ORDERING CONVENTION:**  
 > `BLACKBOX.md` is the central, append-only long-term engineering log and Architecture Decision Record of **Synapse (`SolidStateNetwork/Synapse`)**.  
 > - **Append-Only, Newest First (Top):** Historical entries are never rewritten in place; every new `[BB-XXX]` entry (`highest existing ID + 1`) is prepended at the **top** of the Chronological Engineering Log so `.agents/scripts/session-start-lexicon.py` surfaces the top context accurately.  
-> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md), [BB-007](./archive/BLACKBOX-BB-007.md), [BB-008](./archive/BLACKBOX-BB-008.md), [BB-009](./archive/BLACKBOX-BB-009.md), [BB-010](./archive/BLACKBOX-BB-010.md), and [BB-011](./archive/BLACKBOX-BB-011.md)).
+> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md), [BB-007](./archive/BLACKBOX-BB-007.md), [BB-008](./archive/BLACKBOX-BB-008.md), [BB-009](./archive/BLACKBOX-BB-009.md), [BB-010](./archive/BLACKBOX-BB-010.md), [BB-011](./archive/BLACKBOX-BB-011.md), and [BB-012](./archive/BLACKBOX-BB-012.md)).
 
 ---
 
@@ -36,6 +36,14 @@
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-067] 2026-12-16 14:06 (CET) – [SYNAPSE-CORE-P3B / UI / v2.5.1] P3b Slice 2 Embedded Health Tab, Write-Only Target PATCH Preservation & `156/156` Browser/Axe Matrix
+- **Actor:** Antigravity (Gemini)
+- **Type:** `FEATURE` | `UI` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Deliver the bilingual (`de`/`en`, informal `"du"`) **Health** tab in the Go-Core embedded SPA (`ui/` -> `internal/ui/static/`) wired to the `/api/v2/health/*` shadow-mode API (`BB-058`) without exposing write-only monitor targets or altering backend endpoints, and extend `scripts/ui-check/` across `admin` and `operator` roles at `1440` and `390` px.
+- **Completed Steps:** Added typed Health wire contracts, `"up"`/`"down"` badge mapping, and `503` `"health module unavailable"` recognition in `ui/src/api.ts` and `ui/src/i18n/runtime.ts`; added pure payload/validation/export helpers in `ui/src/healthHelpers.ts` (omitting `id` and blank `target` on `PATCH` so stored targets stay preserved, validating descending TLS warning days, formatting 24-hour availability, and building target-free `24h`/`7d`/`30d` JSON/CSV export links); added `97` matching `de`/`en` keys (`374` keys total) in `ui/src/i18n/{de,en}.ts`; added `ui/src/components/HealthForms.tsx` (`HealthMonitorForm` with reduced-motion scroll/focus restoration and `/v`-valid slug pattern, plus `HealthExportCard`) and `ui/src/components/HealthViews.tsx` (`HealthPanel` with shadow/module-unavailable banners, stacked `.syn-table-stack` monitor/samples/incidents tables, manual refresh, operator read-only mode, and `ConfirmModal` delete confirmation) wired into `ui/src/App.tsx` via `Promise.allSettled`; added `ui/src/__tests__/healthHelpers.test.ts` and extended `api.test.ts`, `i18n.test.ts`, and `layout.test.ts`; registered `health`, `health-edit`, `health-edit-save` (wire-level PATCH target-omission assertion), `health-confirm`, `healthRoleCheck`, and clean-room `127.0.0.1`/`192.0.2.10`/`*.invalid` health fixtures in `scripts/ui-check/`; rebuilt `internal/ui/static/`; and rotated `BB-012` unchanged to `memory/archive/BLACKBOX-BB-012.md`.
+- **Verification:** `verify-lexicon-completeness.py` (`0` leaks), `render-agent-files.py --check` (`4/4`), `verify-skills-lock.py` (`36` skills), `unittest discover -s .agents/scripts -p 'test_*.py' -v` (`24/24` passed), `cd ui && npm ci && npm run typecheck && npm test && npm run build` (`106/106` combined tests; `50/50` UI-only tests at `99.55%` instrumented line coverage, `healthHelpers.ts` `100.00%`; all `ui/src` files `< 600` lines, `0` `any`, `0` `internal/ui/static` drift), 4-module `GOOS=linux go vet` + 4-platform `CGO_ENABLED=0 go build ./cmd/synapse` + `go test -cover ./internal/ui ./internal/api ./internal/healthsvc` (`95.0%`, `92.1%`, `96.8%`; local `-race` skipped on Windows without `gcc` and verified in Linux CI), `apps/core-web` `tsc`, `npm test` (`97/97`), `lint` (`7` baseline warnings), and `npm audit --audit-level=high` (`EXIT 0`), and `node scripts/ui-check/run.mjs` passed **`156/156 clean, 0 failing, 0 warnings`** (`0` WCAG 2.1 AA `axe` violations, `0` overflow/console errors, `test-results/ui-check/20261216T130222Z/summary.md`) with 10 desktop/mobile `de`/`en` `admin`/`operator` screenshots visually verified. Remaining `P3b` scope (`axon` v3 safe A/B update, `minisign`, host telemetry) stays open.
 
 ### [BB-066] 2026-12-16 12:55 (CET) – [CORE-GATEWAY / ARCH-LEXICON / v2.5.1] Deterministic `internal/gateway/hub` Goroutine Teardown & Precise `verify-go-coverage.sh` Statement-Coverage Parser
 - **Actor:** Antigravity (Gemini)
@@ -630,13 +638,3 @@
   5. **`M7.5` & `M7.6` – CI Supply-Chain Gates & Test Suite Expansion (`47/47` TS Tests & `11/11 >= 88%` Go Coverage):**
      - Extended `.github/workflows/ci.yml` with `npm audit --audit-level=high`, `node --check packages/mcp-server/index.mjs`, CycloneDX SBOM generation, and `src/__tests__/v240-security.test.ts`.
 - **Verification:** `47/47` TypeScript tests passing, `npx tsc --noEmit` (`0` errors), `npm audit --audit-level=high` (`0` vulnerabilities), all 11 Go packages `>= 88.0%` coverage.
-
-### [BB-012] 2026-11-02 14:00 (CET) – [ARCH-LEXICON / MCP-SERVER / BRAIN-VAULT / CORE-GATEWAY / AXON-AGENT / v2.4.0 Roadmap] Forensic Codebase Audit & Design of the Phase 7 (`v2.4.0`, `M7.1`–`M7.6`) Enterprise Security Roadmap
-- **Actor:** Antigravity AI & Project Lead
-- **Type:** `ARCHITECTURE` | `SECURITY` | `ARCH-LEXICON`
-- **Affected Modules:** `ARCH-LEXICON`, `MCP-SERVER`, `BRAIN-VAULT`, `CORE-GATEWAY`, `AXON-AGENT`
-- **Goal / Context:** Systematic audit of `apps/core-web`, `apps/core-gateway`, `agents/axon`, and `.github/workflows/ci.yml` to specify the `v2.4.0` (Phase 7: `M7.1`–`M7.6`) security hardening roadmap and harmonize tool counts (`42 Tools total: 38 Core/Node Tools + 4 MCP Meta-Tools`).
-- **Completed Steps:**
-  1. Audited `/api/mcp/route.ts`, `vault.ts`, `pki.go`, and `tunnel.go` and specified milestones `M7.1` through `M7.6` in `memory/MILESTONES.md` and `memory/PROJECT_STATE.md`.
-  2. Synchronized `architecture/00-product-vision.md` and `architecture/03-ai-orchestrator-and-mcp-server.md` to document all 42 tools (`38` Core/Node tools + `4` MCP meta-tools).
-- **Verification:** Clean-Room Guard (`0` private IPs/domains/secrets), `npx tsc --noEmit` (`0` errors), `npm test` (`33/33` passed).

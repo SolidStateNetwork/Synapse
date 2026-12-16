@@ -11,6 +11,7 @@ export const TAB_LABELS = {
   nodes: "tabs.nodes",
   widgets: "tabs.widgets",
   status: "tabs.status",
+  health: "tabs.health",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -105,6 +106,57 @@ async function prepareWidgetEdit(h) {
     throw new Error("Editing a field must not steal focus back to the title");
   }
   await category.fill(original);
+}
+
+async function healthEditor(h) {
+  const form = h.page.getByRole("form", { name: h.re("health.form_edit_title") });
+  await form.waitFor();
+  const id = await form.getAttribute("aria-labelledby");
+  await h.page.waitForFunction((headingId) => {
+    const heading = document.getElementById(headingId);
+    const region = heading?.closest('[role="region"]');
+    const first = region?.querySelector("input");
+    if (!heading || !region || !first) return false;
+    const top = region.getBoundingClientRect().top;
+    return top >= -1 && top < innerHeight && first.getBoundingClientRect().bottom <= innerHeight && document.activeElement === first;
+  }, id);
+  const metrics = await form.evaluate((element) => ({
+    top: element.closest('[role="region"]').getBoundingClientRect().top,
+    fieldBottom: element.querySelector("input").getBoundingClientRect().bottom,
+    viewportHeight: innerHeight,
+    focused: document.activeElement === element.querySelector("input"),
+  }));
+  assertFormOpening(metrics);
+  return form;
+}
+
+async function assertHealthEditReturn(h) {
+  const section = h.page.locator("section[aria-labelledby=health-monitors-heading]");
+  const opener = section.getByRole("button", { name: h.re("health.action_edit") }).first();
+  await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+  if (!(await opener.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Closing the health monitor editor must return focus to its opener");
+  }
+}
+
+async function prepareHealthEdit(h) {
+  await h.tab("health");
+  const section = h.page.locator("section[aria-labelledby=health-monitors-heading]");
+  const opener = section.getByRole("button", { name: h.re("health.action_edit") }).first();
+  await h.page.emulateMedia({ reducedMotion: "reduce" });
+  await opener.click();
+  await healthEditor(h);
+  await h.page.keyboard.press("Escape");
+  await assertHealthEditReturn(h);
+  await h.page.emulateMedia({ reducedMotion: "no-preference" });
+  await opener.click();
+  const form = await healthEditor(h);
+  const targetInput = form.getByRole("textbox", { name: h.re("health.form_target_edit") });
+  await targetInput.fill("http://127.0.0.1:8080/ok");
+  if (!(await targetInput.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Editing target field must not steal focus back to the display name");
+  }
+  await targetInput.fill("");
 }
 
 const operationsMarker = (h) => () => h.page.getByText("Backup window overrun", { exact: true }).first().waitFor();
@@ -372,6 +424,102 @@ export const VIEWS = [
     prepare: async (h) => {
       await statusPage(h, "operations", operationsMarker(h));
       await openDialog(h, h.page.getByRole("button", { name: h.re("status.delete_page") }));
+    },
+    cleanup: closeDialog,
+  },
+  {
+    id: "health",
+    phase: "session",
+    roles: BOTH,
+    tab: "health",
+    description: "Health shadow monitors, recent probe samples, incidents, and target-free comparison export (admin: plus create form)",
+    labels: [
+      "health.title",
+      "health.monitors_title",
+      "health.incidents_title",
+      "health.export_title",
+      "health.action_edit",
+      "health.action_delete",
+      "health.form_create_title",
+      "health.read_only_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("health");
+      await heading(h, "health.title");
+      if (h.seeded) {
+        await h.page.locator("section[aria-labelledby=health-monitors-heading] tbody tr").first().waitFor();
+        await h.page.locator("section[aria-labelledby=health-samples-heading] tbody tr").first().waitFor();
+        await h.page.locator("section[aria-labelledby=health-incidents-heading] tbody tr").first().waitFor();
+      }
+    },
+    facts: async (h) => {
+      const monitorsSection = h.page.locator("section[aria-labelledby=health-monitors-heading]");
+      return {
+        monitors: await monitorsSection.locator("tbody tr").count(),
+        createForms: await h.page.getByRole("form", { name: h.re("health.form_create_title") }).count(),
+        editButtons: await monitorsSection.getByRole("button", { name: h.re("health.action_edit") }).count(),
+        deleteButtons: await monitorsSection.getByRole("button", { name: h.re("health.action_delete") }).count(),
+        readOnlyHint: await h.page.getByText(h.re("health.read_only_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "health-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "health",
+    seeded: true,
+    description: "Health monitor edit form opened from the first monitor row",
+    labels: ["health.action_edit", "health.form_edit_title", "health.form_cancel", "health.form_target_edit"],
+    prepare: prepareHealthEdit,
+    cleanup: async (h) => {
+      await h.page.getByRole("button", { name: h.re("health.form_cancel") }).first().click();
+      await assertHealthEditReturn(h);
+    },
+  },
+  {
+    id: "health-edit-save",
+    phase: "session",
+    roles: ADMIN,
+    tab: "health",
+    seeded: true,
+    mutates: true,
+    description: "Saving an unchanged health monitor omits empty target on PATCH and returns focus to opener",
+    labels: ["health.action_edit", "health.form_edit_title", "health.form_submit_save"],
+    prepare: async (h) => {
+      await h.tab("health");
+      const section = h.page.locator("section[aria-labelledby=health-monitors-heading]");
+      await section.getByRole("button", { name: h.re("health.action_edit") }).first().click();
+      await healthEditor(h);
+    },
+    cleanup: async (h) => {
+      const response = h.page.waitForResponse(
+        (res) => res.request().method() === "PATCH" && res.url().includes("/api/v2/health/monitors/")
+      );
+      await h.page.getByRole("button", { name: h.re("health.form_submit_save") }).click();
+      const settled = await response;
+      const sentBody = JSON.parse(settled.request().postData() || "{}");
+      if ("target" in sentBody) {
+        throw new Error("PATCH payload must omit empty target to preserve stored target");
+      }
+      if (!settled.ok()) throw new Error("Saving the health monitor failed");
+      await h.page.getByRole("form", { name: h.re("health.form_edit_title") }).waitFor({ state: "hidden" });
+      await h.page.waitForLoadState("networkidle");
+      await assertHealthEditReturn(h);
+    },
+  },
+  {
+    id: "health-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "health",
+    seeded: true,
+    description: "Health monitor delete confirmation dialog (closed with Escape, nothing deleted)",
+    labels: ["health.action_delete"],
+    prepare: async (h) => {
+      await h.tab("health");
+      const section = h.page.locator("section[aria-labelledby=health-monitors-heading]");
+      await openDialog(h, section.getByRole("button", { name: h.re("health.action_delete") }).first());
     },
     cleanup: closeDialog,
   },

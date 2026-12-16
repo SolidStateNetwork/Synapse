@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
+import { healthRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -80,4 +81,28 @@ test("planViews filters by view id and role, and skips seeded/mutating views in 
 
 test("planViews rejects unknown view ids", () => {
   assert.throws(() => planViews(VIEWS, { views: ["nope"], roles: ["admin"], mode: "spawned", haveCreds: { admin: true, operator: true } }), /unknown view/);
+});
+
+test("health views cover health, health-edit, health-edit-save, and health-confirm, and healthRoleCheck enforces operator read-only", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["health", "health-edit", "health-edit-save", "health-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  const rows = [
+    { id: "health", role: "admin", facts: { monitors: 4, createForms: 1, editButtons: 4, deleteButtons: 4, readOnlyHint: 0 } },
+    { id: "health", role: "operator", facts: { monitors: 4, createForms: 0, editButtons: 0, deleteButtons: 0, readOnlyHint: 1 } },
+  ];
+  const okCheck = healthRoleCheck(rows, { healthMonitors: 4 });
+  assert.ok(okCheck);
+  assert.equal(okCheck.ok, true);
+
+  const leakedEdit = healthRoleCheck(
+    [
+      rows[0],
+      { id: "health", role: "operator", facts: { monitors: 4, createForms: 0, editButtons: 1, deleteButtons: 0, readOnlyHint: 1 } },
+    ],
+    { healthMonitors: 4 }
+  );
+  assert.ok(leakedEdit);
+  assert.equal(leakedEdit.ok, false);
 });

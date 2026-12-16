@@ -10,7 +10,7 @@ import { UsageError, helpText, parseArgs } from "./args.mjs";
 import { SeedError, bootstrapInstance, seedInstance, startTargetServer, waitForModules } from "./bootstrap.mjs";
 import { chromiumLaunchOptions, probePlaywright } from "./browser.mjs";
 import { loadCatalogs } from "./catalog.mjs";
-import { ensureDir, runGroup, widgetRoleCheck } from "./matrix.mjs";
+import { ensureDir, healthRoleCheck, runGroup, widgetRoleCheck } from "./matrix.mjs";
 import { buildResult, consoleLine, exitCodeFor, renderSummary, utcStamp } from "./report.mjs";
 import { StartupError, binaryName, buildBinary, buildUi, checkUiDrift, startServer } from "./server.mjs";
 import { VIEWS, planViews } from "./views.mjs";
@@ -190,8 +190,8 @@ async function main() {
       creds = { admin: boot.admin, operator: boot.operator };
       await waitForModules(boot.api, opts.modules);
       if (opts.modules.includes("widgets") && opts.modules.includes("status")) {
-        seedFacts = await seedInstance(boot.api, { targetUrl: ctxPending.target.url });
-        log(`[ui-check] seeded ${seedFacts.widgets} widgets, 2 status pages, projects`);
+        seedFacts = await seedInstance(boot.api, { targetUrl: ctxPending.target.url, modules: opts.modules });
+        log(`[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, 2 status pages, projects`);
       } else {
         ctx.seeded = false;
         log("[ui-check] widgets/status modules disabled: seeding skipped, seeded views will fail visibly");
@@ -214,7 +214,7 @@ async function main() {
       }
     }
 
-    const roleChecks = [widgetRoleCheck(rows, seedFacts)].filter(Boolean);
+    const roleChecks = [widgetRoleCheck(rows, seedFacts), healthRoleCheck(rows, seedFacts)].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);
     meta.phasesMs = phases;

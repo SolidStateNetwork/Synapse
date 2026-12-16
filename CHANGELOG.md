@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Slice 2 Embedded Health Tab & Browser Check Matrix, `BB-067`)
+
+- Add the bilingual (`de`/`en`, informal `"du"`, `374` keys) **Health** shadow-mode tab in the embedded Go-Core SPA (`ui/src/components/{HealthViews,HealthForms}.tsx`, `ui/src/healthHelpers.ts`, `ui/src/api.ts`, `ui/src/App.tsx`) wired to `/api/v2/health/*`: non-blocking `Promise.allSettled` loading, shadow/module-unavailable notices, responsive `.syn-table-stack` monitors, recent probe samples, and incidents views, coalesced manual refresh, target-free `24h`/`7d`/`30d` JSON/CSV comparison export, admin CRUD omitting blank `target` on `PATCH` to preserve stored write-only targets, `ConfirmModal` delete gating (`0` `window.confirm`), and read-only operator view; rebuild `internal/ui/static/`.
+- Add `ui/src/__tests__/healthHelpers.test.ts` and extend `api.test.ts`, `i18n.test.ts`, and `layout.test.ts` (`106/106` combined tests; `50/50` UI-only tests at `99.55%` instrumented line coverage, `healthHelpers.ts` `100.00%`), register `health`, `health-edit`, `health-edit-save`, `health-confirm`, `health-role-readonly`, and clean-room `127.0.0.1`/`192.0.2.10`/`*.invalid` health fixtures in `scripts/ui-check/` (default `--modules echo,widgets,status,health`), and verify the full Playwright + WCAG 2.1 AA `axe` matrix at **`156/156` clean** (`0` failing, `0` warnings).
+
 ### Fixed (Deterministic Gateway Hub Teardown & Go Coverage Line Parser, `BB-066`)
 
 - Track background goroutines (`ServeMTLS`, `handleConnection`, `handleNodeInitiatedStream`, `syncHealthTargetsFromVaultsToNode`), active listeners, and active connections/streams in `internal/gateway/hub/lifecycle.go` (`Close() error`, `Wait()`) and replace fixed `time.Sleep` teardown guesses in `internal/gateway/hub/hub_test.go` + `lifecycle_test.go` so `t.TempDir()` cleanup never races trailing `State.json` writes (`92.5%` statement coverage, all `.go` files `< 500` lines, zero mTLS/PKI/CRL/wire-framing changes).

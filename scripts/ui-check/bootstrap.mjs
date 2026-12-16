@@ -111,12 +111,25 @@ export const PROJECT_FIXTURES = [
   { id: "observability", name: "Observability", description: "Dashboards, probes and alert routing for every node in the fleet" },
 ];
 
-/** Seeds every view with data; returns facts used by role checks (e.g. admin-only widget count). */
-export async function seedInstance(api, { targetUrl }) {
+export const HEALTH_FIXTURES = (targetUrl) => [
+  { id: "local-http", name: "Local HTTP Endpoint", kind: "http", target: targetUrl, expected_status: 200, timeout_ms: 1500, interval_s: 60, failure_threshold: 2, recovery_threshold: 1, enabled: true },
+  { id: "closed-tcp", name: "Closed Loopback Port", kind: "tcp", target: "127.0.0.1:9", timeout_ms: 1000, interval_s: 60, failure_threshold: 1, recovery_threshold: 1, enabled: true },
+  { id: "edge-tls", name: "Invalid TLS Upstream", kind: "tls", target: "tls.invalid:443", timeout_ms: 1000, interval_s: 60, failure_threshold: 3, recovery_threshold: 1, cert_warn_days: [14, 7, 3, 1], enabled: true },
+  { id: "standby-http", name: "Paused Maintenance Target", kind: "http", target: "http://192.0.2.10:8080/healthz", expected_status: 200, timeout_ms: 1500, interval_s: 120, failure_threshold: 3, recovery_threshold: 1, enabled: false },
+];
+
+/** Seeds every view with data; returns facts used by role checks (e.g. admin-only widget count and health monitor count). */
+export async function seedInstance(api, { targetUrl, modules = ["echo", "widgets", "status", "health"] }) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
   const widgets = WIDGET_FIXTURES(targetUrl);
   for (const w of widgets) await api.call("POST", "/api/v2/widgets", w);
   await api.call("POST", "/api/v2/widgets/refresh");
+
+  const healthMonitors = HEALTH_FIXTURES(targetUrl);
+  for (const m of healthMonitors) await api.call("POST", "/api/v2/health/monitors", m);
+  if (!modules || modules.includes("health")) {
+    await api.call("POST", "/api/v2/health/refresh");
+  }
 
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
@@ -136,5 +149,5 @@ export async function seedInstance(api, { targetUrl }) {
   await api.call("POST", "/api/v2/status/pages", { slug: "customer-portal", title: "Customer Portal" });
 
   const adminOnly = widgets.filter((w) => w.roles && !w.roles.includes("operator")).length;
-  return { widgets: widgets.length, adminOnlyWidgets: adminOnly };
+  return { widgets: widgets.length, adminOnlyWidgets: adminOnly, healthMonitors: healthMonitors.length };
 }
