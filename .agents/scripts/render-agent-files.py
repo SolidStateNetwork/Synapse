@@ -8,8 +8,8 @@ Reads .agents/rules/*.md (sorted) and renders:
   - .github/copilot-instructions.md
 
 Modes:
-  python .agents/scripts/render-agent-files.py          # write generated files (UTF-8, LF)
-  python .agents/scripts/render-agent-files.py --check  # verify files are up to date (exit 1 on drift)
+  python3 .agents/scripts/render-agent-files.py          # write generated files (UTF-8, LF)
+  python3 .agents/scripts/render-agent-files.py --check  # verify files are up to date (exit 1 on drift)
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ RULES_DIR = REPO_ROOT / ".agents" / "rules"
 
 GENERATED_HEADER = (
     "<!-- GENERATED FILE, do not edit. Source: .agents/rules/*.md. "
-    "Regenerate: python .agents/scripts/render-agent-files.py -->"
+    "Regenerate: python3 .agents/scripts/render-agent-files.py -->"
 )
 
 
@@ -69,7 +69,7 @@ def render_checklist(prefix: str) -> str:
             "",
             f"- [ ] **1. Update Project State & Milestones (if applicable):** Update [`memory/PROJECT_STATE.md`]({prefix}/memory/PROJECT_STATE.md) and [`memory/MILESTONES.md`]({prefix}/memory/MILESTONES.md).",
             f"- [ ] **2. Prepend Blackbox Entry:** Prepend a dated `[BB-XXX]` entry at the top of the log in [`memory/BLACKBOX.md`]({prefix}/memory/BLACKBOX.md) (keep file `<= 650` lines).",
-            "- [ ] **3. Run Automated Local Gates:** Run `python playbooks/scripts/verify-lexicon-completeness.py`, `python .agents/scripts/render-agent-files.py --check`, `python .agents/scripts/verify-skills-lock.py`, and the relevant Go/TypeScript tests (`EXIT 0`).",
+            "- [ ] **3. Run Automated Local Gates:** Run `python3 playbooks/scripts/verify-lexicon-completeness.py`, `python3 .agents/scripts/render-agent-files.py --check`, `python3 .agents/scripts/verify-skills-lock.py`, `python3 -m unittest discover -s .agents/scripts -p 'test_*.py' -v` (or `python` on Windows when `python3` is absent), and the relevant Go/TypeScript tests (`EXIT 0`).",
             "- [ ] **4. Ship via Branch, PR, Green CI & Merge Commit:** Commit in English with Conventional Commits on a `<type>/<slug>` branch, push the branch, open a PR against `main`, wait for all CI checks to turn green, merge with a merge commit, verify green CI on `main`, and delete the branch.",
         ]
     )
@@ -172,7 +172,7 @@ def main() -> int:
         import subprocess
         result = subprocess.run(
             [sys.executable, "-m", "unittest", "discover", "-s", ".agents/scripts",
-             "-p", "test_governance_inventory.py"], cwd=REPO_ROOT, check=False,
+             "-p", "test_*.py"], cwd=REPO_ROOT, check=False,
         )
         if result.returncode:
             return result.returncode
@@ -198,7 +198,7 @@ def main() -> int:
         if drifted:
             print(
                 f"❌ Generated agent files out of date ({', '.join(drifted)}). "
-                "Run: python .agents/scripts/render-agent-files.py",
+                "Run: python3 .agents/scripts/render-agent-files.py",
                 file=sys.stderr,
             )
             return 1

@@ -1,6 +1,7 @@
 AGENTS.md text eol=lf
 CLAUDE.md text eol=lf
 GEMINI.md text eol=lf
+.editorconfig text eol=lf
 .github/copilot-instructions.md text eol=lf
 *.sh text eol=lf
 *.py text eol=lf

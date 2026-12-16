@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Changed (Portable Lifecycle Hooks, Cloud VM Profile, Clean-Room Hygiene & On-Demand Skill Routing, `BB-064`)
+- Replace workstation-specific vault/drive lookups in `playbooks/scripts/init-repo.py` with portable `gh auth status` verification, 5-profile runtime detection (`ci`, `termux`, `cloud-vm`, `container`, `workstation`), and clean refusal of workstation-only mutations outside `workstation` unless `--allow-workstation-mutations` is passed; extend `playbooks/scripts/verify-lexicon-completeness.py` `FORBIDDEN_PATTERNS`, `REQUIRED_FILES`, and `< 300`-line Python script checks.
+- Add `.agents/scripts/run-lexicon-hook.sh` and update `.agents/hooks.json`, `.agents/scripts/session-start-lexicon.py`, and `.agents/scripts/stop-verify-git.py` for CWD-independent invocation, `< 4 KB` summarized context payloads, environment-specific guidance, and dual-schema output (`hook_event_name` + legacy `injectSteps`/`terminationReason`), backed by `.agents/scripts/test_hooks.py` and wired into `.github/workflows/ci.yml` (unit tests + ShellCheck).
+- Document Cloud VM and Linux container execution profiles in `docs/ENVIRONMENTS.md`, add `.editorconfig` and non-destructive `.agents/environment.json` (`git config core.hooksPath .githooks`), and tighten `.agents/rules/*` + `governance-details.md` so UI/frontend/browser skills load strictly on UI/frontend/browser tasks (`AGENTS.md` `46 <= 70` lines).
+
 ### Fixed (Embedded UI Projects Inline Rename Table Wrap, `BB-063`)
 - Prevent desktop mid-word wrapping of project ID slugs (`"observability"`) in `projects-rename` when another row enters inline-edit mode by adding `.syn-project-id` (`overflow-wrap: break-word` overriding `.syn-ref` `min-content` collapse) and compact `.syn-table-input` sizing, and keep the `projects.create_subtitle` slug regex pattern unbroken at `390` px.
 - Add a focused CSS/JSX layout regression test in `ui/src/__tests__/layout.test.ts`, rebuild `internal/ui/static/` with zero drift, and verify the full embedded browser matrix at `136/136` clean (`0` failing, `0` warnings, `0` WCAG 2.1 AA `axe` or overflow findings).

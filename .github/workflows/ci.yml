@@ -50,6 +50,9 @@ jobs:
       - name: Verify pinned skills lock
         run: python3 .agents/scripts/verify-skills-lock.py
 
+      - name: Run governance inventory & lifecycle hook unit tests
+        run: python3 -m unittest discover -s .agents/scripts -p 'test_*.py' -v
+
       - name: Verify duplicated MCP entry file stays identical
         run: cmp apps/core-web/mcp-stdio.mjs packages/mcp-server/index.mjs
 
@@ -75,8 +78,9 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y shellcheck
           fi
-          shellcheck -S warning scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh
-          for script in scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh; do
+          shellcheck -S warning .agents/scripts/run-lexicon-hook.sh .githooks/pre-commit scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh
+          sh -n .agents/scripts/run-lexicon-hook.sh
+          for script in .agents/scripts/run-lexicon-hook.sh .githooks/pre-commit scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh; do
             bash -n "${script}"
             if ! head -n 1 "${script}" | grep -q bash; then
               sh -n "${script}"

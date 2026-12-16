@@ -1,9 +1,12 @@
 # Development & Verification Environments (`ENVIRONMENTS.md`)
 
-> **Scope:** Documents the two supported local developer and AI-agent execution environments for **Synapse (`SolidStateNetwork/Synapse`)** alongside GitHub Actions Linux CI:
+> **Scope:** Documents the supported developer and AI-agent execution environments for **Synapse (`SolidStateNetwork/Synapse`)** alongside GitHub Actions Linux CI:
 >
 > 1. **Environment A — Termux on Android (`aarch64`) + `proot-distro` Ubuntu (`aarch64`)**
-> 2. **Environment B — Windows Workstation (Antigravity 2.0 / Desktop OS)**
+> 2. **Environment B — Desktop Workstation (Windows Antigravity 2.0 / macOS / Desktop Linux)**
+> 3. **Environment C — Cloud VM & Linux Container (`cloud-vm` / `container`: Ubuntu 24.04 Cloud Devboxes, Codespaces, Gitpod)**
+
+`playbooks/scripts/init-repo.py` and `.agents/scripts/session-start-lexicon.py` automatically classify the active host into `ci`, `termux`, `cloud-vm`, `container`, or `workstation` (override via `SYNAPSE_EXECUTION_ENV`). Workstation-only mutations (such as unprompted remote `main` rebases) are automatically skipped outside `workstation` unless `--allow-workstation-mutations` (`SYNAPSE_ALLOW_WORKSTATION_MUTATIONS=1`) is explicitly passed.
 
 ---
 
@@ -62,7 +65,6 @@
 7. **Product Screenshots (`npm run readme:shots` / `scripts/readme/capture-screenshots.mjs`):**
    - On Termux, `readme:shots` acquires the same global workstation `flock` (`~/.cache/termux-proot-browser.lock`, exit `75` on timeout), syncs the working tree into an isolated `/root/synapse-readme-shots` Ubuntu directory (leaving `/root/synapse-browser` untouched), runs slim headless Chromium, and copies only `docs/readme/shots/*.png` back.
    - `docs/readme/shots/` is the **only** directory for committed product screenshots; `test-results/shots/` remains gitignored for E2E and PR verification captures.
-
 8. **Embedded UI Browser Check (`scripts/ui-check/run.mjs`, documented, not yet executed on Termux):**
    - Run it through the `node` mode, whose working directory is `apps/core-web` of the Ubuntu clone (committed `HEAD` only): `~/bin/synapse-browser node ../../scripts/ui-check/run.mjs [flags]`.
    - The script builds `synapse` with Go only if Go is installed inside `proot`; otherwise build a Linux binary on the Termux host (`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o ~/synapse-ui-check/synapse ./cmd/synapse`) and pass `--binary /termux-home/synapse-ui-check/synapse`.
@@ -78,7 +80,7 @@ The following checks cannot execute natively on Android/Termux (`android/arm64`)
 
 ---
 
-## 2. Environment B — Windows Workstation (Antigravity 2.0) & Desktop Linux/macOS
+## 2. Environment B — Desktop Workstation (Windows Antigravity 2.0 / macOS / Desktop Linux)
 
 ### 2.1 Direct Playwright Setup
 
@@ -92,10 +94,10 @@ npx playwright install chromium
 
 ### 2.2 Running Smoke & Full E2E Suites
 
-The Node wrapper [`apps/core-web/tests/e2e/run-e2e.mjs`](../apps/core-web/tests/e2e/run-e2e.mjs) automatically detects whether it is running inside Termux or on a standard desktop/CI host:
+The Node wrapper [`apps/core-web/tests/e2e/run-e2e.mjs`](../apps/core-web/tests/e2e/run-e2e.mjs) automatically detects whether it is running inside Termux or on a standard desktop/Cloud VM/CI host:
 
 - **On Termux:** delegates to `~/bin/synapse-browser`.
-- **On Windows / Desktop / GitHub Actions CI:** invokes local `playwright test` directly.
+- **On Windows / Desktop / Cloud VM / GitHub Actions CI:** invokes local `playwright test` directly.
 
 ```powershell
 cd apps/core-web
@@ -105,17 +107,52 @@ npm run e2e
 
 - **Test Data Isolation & Teardown:** Each Playwright run provisions a unique temporary `SYNAPSE_DATA_DIR` under the OS temp directory (`synapse-e2e-data-<uuid>`), resets state deterministically between specs, and deletes the entire temporary directory in `global-teardown.ts`.
 - **Screenshots:** E2E verification captures stay exclusively under `test-results/shots/` (ignored by `.gitignore`, never committed); committed dark-theme UI verification screenshots for `docs/DEVELOPMENT.md` are generated via `cd apps/core-web && npm run readme:shots` into `docs/readme/shots/`.
-- **Embedded UI Browser Check:** On Linux, macOS, Windows, and CI run `node scripts/ui-check/run.mjs` (or `cd ui && npm run ui:check`) from the repository root after `cd apps/core-web && npm ci && npx playwright install chromium`; it needs Go for the default build (or `--binary <path>`, `synapse.exe` on Windows) and sets `--no-sandbox` when `SYNAPSE_CHROMIUM_NO_SANDBOX=1`. Output lands in `test-results/ui-check/` ([`scripts/ui-check/README.md`](../scripts/ui-check/README.md)).
+- **Embedded UI Browser Check:** On Linux, macOS, Windows, Cloud VM, and CI run `node scripts/ui-check/run.mjs` (or `cd ui && npm run ui:check`) from the repository root after `cd apps/core-web && npm ci && npx playwright install chromium`; it needs Go for the default build (or `--binary <path>`, `synapse.exe` on Windows) and sets `--no-sandbox` when `SYNAPSE_CHROMIUM_NO_SANDBOX=1`. Output lands in `test-results/ui-check/` ([`scripts/ui-check/README.md`](../scripts/ui-check/README.md)).
 
 ---
 
-## 3. Package Build & `< 5 min` Fresh-VM Verification (`ADR-025`)
+## 3. Environment C — Cloud VM & Linux Container (`cloud-vm` / `container`)
+
+Cloud development environments (such as Ubuntu 24.04 cloud devboxes, Antigravity remote sandboxes with Linux `ANTIGRAVITY_APP_DATA_DIR`, GitHub Codespaces `CODESPACES=true`, Gitpod `GITPOD_WORKSPACE_ID`, and Docker containers `/.dockerenv`) execute Linux `x86_64` or `aarch64` glibc toolchains natively without `proot-distro`.
+
+### 3.1 Non-Destructive Bootstrap (`.agents/environment.json` & Lifecycle Hooks)
+
+- **Repository Bootstrap:** [`.agents/environment.json`](../.agents/environment.json) runs exclusively `git config core.hooksPath .githooks` inside the repository clone (zero network downloads, zero background daemons, and zero `--global` host mutations).
+- **Portable Lifecycle Hooks:** [`.agents/hooks.json`](../.agents/hooks.json) invokes [`.agents/scripts/run-lexicon-hook.sh`](../.agents/scripts/run-lexicon-hook.sh) safely whether the host sets `CWD` to the repository root or `.agents/`. The wrapper probes a working `python3 -B` first, falls back to `python -B`, and emits `{}` (`exit 0`) if Python is absent. Both `SessionStart` (`< 4 KB`) and `Stop` hooks auto-detect modern (`hook_event_name`) and legacy (`injectSteps` / `terminationReason`) JSON schemas on `stdin`.
+
+### 3.2 Toolchain Alignment (`python3`, `gh`, Go `1.27.5`, Node 22 & Playwright)
+
+1. **`python3` vs `python`:**
+   - Ubuntu 24.04 cloud images and minimal Debian/Ubuntu containers frequently provide `/usr/bin/python3` without `/usr/bin/python` (`python-is-python3` omitted), whereas Windows workstations often provide `python` alongside a non-functional Microsoft Store `python3.exe` alias.
+   - Prefer `python3` on Linux/Cloud VMs/Termux (`python3 playbooks/scripts/verify-lexicon-completeness.py`, `python3 .agents/scripts/render-agent-files.py --check`, `python3 .agents/scripts/verify-skills-lock.py`, `python3 -m unittest discover -s .agents/scripts -p 'test_*.py' -v`), falling back to `python` on Windows.
+2. **`gh` CLI OAuth & `workflow` Token Scope:**
+   - Authenticate via `gh auth login` (or environment-injected `GH_TOKEN` / `GITHUB_TOKEN`) and verify with `gh auth status`. `playbooks/scripts/init-repo.py` checks `gh auth status` directly and never scrapes home-directory vaults or external drives.
+   - Before modifying `.github/workflows/*.yml`, confirm `gh auth status` includes the `workflow` scope (`gh auth refresh -h github.com -s workflow` when using interactive OAuth).
+3. **Go Toolchain Alignment (`go 1.27.5` in `go.mod` & `GOTOOLCHAIN`):**
+   - All four Go modules (`go.mod`, `proto/go.mod`, `apps/core-gateway/go.mod`, `agents/axon/go.mod`) require `go 1.27.5` (`ADR-019`).
+   - Run `go version` first. If the Cloud VM ships an older system Go binary with `GOTOOLCHAIN=local`, export `GOTOOLCHAIN=auto` (when outbound Go module/toolchain downloads are allowed) or prepend a preinstalled Go `1.27.5` `bin/` directory to `PATH`. Never downgrade `go.mod`; if sandbox network policy prevents running `1.27.5` locally, report affected local Go gates as `"übersprungen (Cloud-VM: <Grund>)"` and verify them green in GitHub Actions CI.
+4. **Node.js 22 & Direct Playwright / Chromium Execution:**
+   - Use Node.js `22.x` (`node -v`). Install dependencies and Chromium directly without `synapse-browser`:
+     ```bash
+     cd apps/core-web
+     npm ci
+     npx playwright install --with-deps chromium
+     npm run e2e:smoke
+     npm run e2e
+     ```
+   - For the embedded Go-Core UI verification matrix (`node scripts/ui-check/run.mjs`), set `SYNAPSE_CHROMIUM_NO_SANDBOX=1` when running inside an unprivileged container or Cloud VM sandbox that restricts Chromium user namespaces.
+5. **Feature-Branch, Single-PR & Report Discipline:**
+   - Cloud VM agents follow the exact same Git and reporting rules as desktop workstations: confirm `gh pr list` shows `0` open PRs, branch `<type>/<slug>` from up-to-date `origin/main`, never commit or push directly to `main`, never use `--no-verify`, merge via `gh pr merge --merge --delete-branch` only after green required checks, verify the resulting `main` CI run turns green, and save the German final report under `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md`.
+
+---
+
+## 4. Package Build & `< 5 min` Fresh-VM Verification (`ADR-025`)
 
 Package generation (`scripts/packaging/build-packages.sh` via pinned `nfpm@v2.49.1`) and `synapse install` host verification split across environments as follows:
 
-| Check                                                                                                                       | Termux (`aarch64`) + `proot-distro` Ubuntu                                                       | Desktop Workstation (PC)                                                              | GitHub Actions CI (`ci.yml` `Fresh-VM`)     |
+| Check                                                                                                                       | Termux (`aarch64`) + `proot-distro` Ubuntu                                                       | Desktop Workstation & Cloud VM                                                        | GitHub Actions CI (`ci.yml` `Fresh-VM`)     |
 | :-------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ | :------------------------------------------ |
 | `go test ./internal/install ./cmd/synapse` (`--dry-run`, `--root <tmp>`, fake runner)                                       | **Mandatory locally** (runs without `root` or `systemd`)                                         | **Mandatory locally**                                                                 | **Mandatory (`-race -cover`)**              |
-| `shellcheck -S warning` & `bash -n` / `sh -n` on `scripts/packaging/*.sh` & `packaging/scripts/*.sh`                        | **Mandatory locally** (in Termux or `proot-distro` Ubuntu)                                       | **Mandatory locally**                                                                 | **Mandatory (`verify` job)**                |
-| `bash scripts/packaging/build-packages.sh` (`.deb` & `.rpm` into gitignored `dist/packages/`)                               | Runs when `go run ...nfpm@v2.49.1` succeeds; otherwise report `"übersprungen (Termux: <Grund>)"` | Runs locally on Linux/WSL                                                             | **Mandatory (`Fresh-VM` job)**              |
+| `shellcheck -S warning` & `bash -n` / `sh -n` on `.agents/scripts/*.sh`, `.githooks/*`, `scripts/**/*.sh` & `packaging/**`  | **Mandatory locally** (in Termux or `proot-distro` Ubuntu)                                       | **Mandatory locally** (where `shellcheck` is installed; authoritative on Linux/CI)    | **Mandatory (`verify` job)**                |
+| `bash scripts/packaging/build-packages.sh` (`.deb` & `.rpm` into gitignored `dist/packages/`)                               | Runs when `go run ...nfpm@v2.49.1` succeeds; otherwise report `"übersprungen (Termux: <Grund>)"` | Runs locally on Linux / Cloud VM / WSL                                                | **Mandatory (`Fresh-VM` job)**              |
 | `dpkg -i`, `sudo synapse install`, `systemd` unit start, `< 300 s` `/api/v2` setup timer, `ldd` & Fedora container `rpm -i` | **Skip (`"übersprungen (Termux: kein systemd/kein Docker-Daemon)"`)**                            | Disposable VM or throwaway container **only** (never install onto the developer host) | **Authoritative CI proof (`Fresh-VM` job)** |

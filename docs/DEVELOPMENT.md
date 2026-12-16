@@ -2,7 +2,7 @@
 
 Back to [README](../README.md) · Documentation index: [docs/README.md](./README.md)
 
-This document lists the repository layout, the sequential local verification gates, the GitHub Actions CI checks, and the owner-gated release process. Workstation and Termux `proot-distro` browser setups are documented in [ENVIRONMENTS.md](./ENVIRONMENTS.md).
+This document lists the repository layout, the sequential local verification gates, the GitHub Actions CI checks, and the owner-gated release process. Workstation, Cloud VM, and Termux `proot-distro` browser setups are documented in [ENVIRONMENTS.md](./ENVIRONMENTS.md).
 
 ## Project Structure
 
@@ -34,12 +34,13 @@ Run verification commands sequentially rather than in parallel. File ceilings ke
 gofmt -l cmd internal modules proto apps/core-gateway agents/axon
 go vet ./... && go vet -C proto ./... && go vet -C apps/core-gateway ./... && go vet -C agents/axon ./...
 cd apps/core-web && npm run lint && cd ../..
-shellcheck -S warning scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh
+shellcheck -S warning .agents/scripts/run-lexicon-hook.sh .githooks/pre-commit scripts/*.sh scripts/dev/*.sh scripts/packaging/*.sh packaging/scripts/*.sh
 
-# 2. Clean-room lexicon, generated agent files & SHA-256 skills lock
+# 2. Clean-room lexicon, generated agent files, SHA-256 skills lock & governance/hook tests
 python3 playbooks/scripts/verify-lexicon-completeness.py
 python3 .agents/scripts/render-agent-files.py --check
 python3 .agents/scripts/verify-skills-lock.py
+python3 -m unittest discover -s .agents/scripts -p 'test_*.py' -v
 
 # 3. Go statement coverage (>= 90.0% across all 33 packages, with -race on Linux/CI)
 bash playbooks/scripts/verify-go-coverage.sh

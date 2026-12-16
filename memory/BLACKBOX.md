@@ -3,7 +3,7 @@
 > **PURPOSE & ORDERING CONVENTION:**  
 > `BLACKBOX.md` is the central, append-only long-term engineering log and Architecture Decision Record of **Synapse (`SolidStateNetwork/Synapse`)**.  
 > - **Append-Only, Newest First (Top):** Historical entries are never rewritten in place; every new `[BB-XXX]` entry (`highest existing ID + 1`) is prepended at the **top** of the Chronological Engineering Log so `.agents/scripts/session-start-lexicon.py` surfaces the top context accurately.  
-> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md), [BB-007](./archive/BLACKBOX-BB-007.md), [BB-008](./archive/BLACKBOX-BB-008.md), and [BB-009](./archive/BLACKBOX-BB-009.md)).
+> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md), [BB-007](./archive/BLACKBOX-BB-007.md), [BB-008](./archive/BLACKBOX-BB-008.md), [BB-009](./archive/BLACKBOX-BB-009.md), and [BB-010](./archive/BLACKBOX-BB-010.md)).
 
 ---
 
@@ -36,6 +36,14 @@
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-064] 2026-12-16 10:50 (CET) – [ARCH-LEXICON / CI / v2.5.1] Harden Multi-Device Portability, Compact Dual-Schema Hooks, Clean-Room Hygiene & On-Demand Skill Routing
+- **Actor:** Antigravity (Gemini)
+- **Type:** `ARCHITECTURE` | `SECURITY` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Eliminate workstation-coupled personal vault lookups in `playbooks/scripts/init-repo.py`, harden lifecycle hooks across Cloud VMs, Linux containers, Termux, and desktop workstations under a `< 4 KB` budget and dual JSON schemas, document Cloud VM toolchains, and route UI/frontend/Playwright skills strictly on demand.
+- **Completed Steps:** Removed personal email/cloud-drive/recovery-vault lookups from `playbooks/scripts/init-repo.py` in favor of `gh auth status` and 5-profile runtime detection (`ci`, `termux`, `cloud-vm`, `container`, `workstation`) with workstation-mutation refusal; extended `FORBIDDEN_PATTERNS`, `REQUIRED_FILES`, and `< 300`-line Python checks in `playbooks/scripts/verify-lexicon-completeness.py`; added `.agents/scripts/run-lexicon-hook.sh`, updated `.agents/hooks.json`, refactored `.agents/scripts/session-start-lexicon.py` (`< 4 KB`, environment guidance, dual `hookSpecificOutput`/`injectSteps` schema) and `.agents/scripts/stop-verify-git.py` (dual `systemMessage`/`decision` schema), and added `.agents/scripts/test_hooks.py` wired into `.github/workflows/ci.yml`; added `.editorconfig`, `.agents/environment.json`, and Environment C in `docs/ENVIRONMENTS.md`; tightened on-demand skill routing in `.agents/rules/*` + `governance-details.md` (`AGENTS.md` `46 <= 70` lines); and rotated `BB-010` unchanged to `memory/archive/BLACKBOX-BB-010.md`.
+- **Verification:** `verify-lexicon-completeness.py` (`167` mandatory artifacts, `0` leaks), `render-agent-files.py --check` (`4/4` up to date), `verify-skills-lock.py` (`36` pinned skills), `unittest discover -s .agents/scripts -p 'test_*.py' -v` (`15/15` passed with POSIX `sh`, `< 3 KB` SessionStart payload), `bash -n`/`sh -n` on `.agents/scripts/run-lexicon-hook.sh` and `.githooks/pre-commit`, and `apps/core-web` `npm test` (`97/97` incl. `10/10` README/SVG checks) passed; local `shellcheck` binary absent on Windows and enforced in Linux CI (`ci.yml`).
 
 ### [BB-063] 2026-12-16 09:50 (CET) – [SYNAPSE-CORE-P2C / UI / v2.5.1] Fix Project-ID Mid-Word Wrap in Embedded UI Inline Rename
 - **Actor:** Antigravity (Gemini)
@@ -627,14 +635,3 @@
   2. Added sliding-window rate limiting (`120 req/min` per `clientId`, `MCP_RATE_LIMIT_MAX_BUCKETS = 512`) in `apps/core-web/src/app/api/mcp/route.ts` and extracted `isReadOnlyMcpToolCall` to `src/lib/vault/auditChatAndMcp.ts`.
   3. Centralized `getCoreGatewayUrl()` in `src/lib/gatewayClient.ts` and `resolveVaultBaseDir()` in `src/lib/vault.ts`.
 - **Verification:** M8ven Score = `89/100` (`Grade B`, `sub_scores.code: 100/100`), `npm audit` = `0 vulnerabilities`, `npx tsc --noEmit` = `0 errors`, `npm test` = `33/33 passed`.
-
-### [BB-010] 2026-11-02 12:35 (CET) – [MCP-SERVER / AI-ORCHESTRATOR / CORE-WEB / v2.3.0] M8ven Security Audit Remediation, 42-Tool MCP Safety Annotations & Cross-Platform Test Hardening
-- **Actor:** Antigravity AI & Project Lead
-- **Type:** `SECURITY` | `FEATURE` | `TEST` | `ARCH-LEXICON`
-- **Affected Modules:** `MCP-SERVER`, `AI-ORCHESTRATOR`, `CORE-WEB`, `ARCH-LEXICON`
-- **Goal / Context:** Remediate all findings reported in the M8ven Security Audit: upgrade pinned `Next.js` and `PostCSS` dependencies, add explicit MCP Safety Annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) for all 42 integrated MCP tools, and harden `llm-and-ota.test.ts` for cross-platform execution on Linux and Windows.
-- **Completed Steps:**
-  1. Upgraded `next` and `eslint-config-next` to `^15.5.28` and `postcss` to `^8.5.23` in `apps/core-web/package.json` (`npm audit`: `0 vulnerabilities`).
-  2. Added `getMcpToolSafetyAnnotations(toolName)` and explicit `annotations` literals across `toolSchemas.ts`, `extendedToolSchemas.ts`, and `/api/mcp/route.ts` for all 42 tools.
-  3. Added cross-platform `go.cmd`/`systemctl.cmd` shims and `path.delimiter` support in `apps/core-web/src/__tests__/llm-and-ota.test.ts`.
-- **Verification:** `npm audit` = `0 vulnerabilities`, `npx tsc --noEmit` = `0 errors`, `npm test` = `33/33 passed`.

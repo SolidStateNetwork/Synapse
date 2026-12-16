@@ -4,7 +4,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "python3 ./scripts/session-start-lexicon.py || python ./scripts/session-start-lexicon.py",
+        "command": "sh .agents/scripts/run-lexicon-hook.sh start || sh ./scripts/run-lexicon-hook.sh start || python -B .agents/scripts/session-start-lexicon.py || python -B ./scripts/session-start-lexicon.py",
         "timeout": 5
       }
     ]
@@ -14,7 +14,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 ./scripts/stop-verify-git.py || python ./scripts/stop-verify-git.py",
+        "command": "sh .agents/scripts/run-lexicon-hook.sh stop || sh ./scripts/run-lexicon-hook.sh stop || python -B .agents/scripts/stop-verify-git.py || python -B ./scripts/stop-verify-git.py",
         "timeout": 5
       }
     ]
