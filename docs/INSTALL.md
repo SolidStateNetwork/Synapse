@@ -65,6 +65,7 @@ Key CLI flags (`cmd/synapse/main.go` and `cmd/synapse/frontdoor_flags.go`, [ADR-
 - `--data-dir` (override `SYNAPSE_DATA_DIR`), `--modules` (default `echo`), `--verify-audit`, and `--version`.
 - `--legacy-web-url` (env `SYNAPSE_LEGACY_WEB_URL`): enables opt-in Stage 1 Front-Door proxying ahead of `apps/core-web` (`SYNAPSE_FRONT_DOOR=1`) and `core-gateway` (`--gateway-enroll-url` `:8081`, `--gateway-control-url` `127.0.0.1:8082`).
 - `--tls-mode off|file|acme`: terminates TLS from certificate files (`--tls-cert`, `--tls-key`, reloaded on `SIGHUP`) or ACME (`--acme-domain` allowlist, `--acme-email`, `0700` `--acme-cache-dir`, `--acme-http-addr`).
+- `synapse verify`: verifies standalone `.minisig` signatures (`--file` and `--sig`) or signed `SHA256SUMS.txt` manifests (`--sums`, `--sums-sig`, and `--artifact`) completely offline using explicit `--pubkey` / `--pubkey-file` key rings (see [MINISIGN.md](./MINISIGN.md) and [ADR-021](./adr/ADR-021-release-binary-signing-with-minisign.md)).
 
 ## 5. Build Zero-Dependency `.deb` / `.rpm` Packages and Run `synapse install`
 
