@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
+	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
@@ -96,9 +99,62 @@ type domainServices struct {
 	stop    func()
 }
 
-// initDomainServices builds widgetsvc and statussvc. The widgets scheduler only runs when the widgets module
-// is enabled, and the status outbox consumer is only registered when the status module is enabled, so
-// disabled modules never accumulate undeliverable events.
+type domainServicesConfig struct {
+	rawEnabled        string
+	dataDir           string
+	gatewayControlURL string
+	sup               *modules.Supervisor
+	store             *store.Store
+	audit             *audit.Logger
+	outbox            *events.Outbox
+}
+
+func readGatewayInternalToken(dataDir string) (string, error) {
+	if envTok := strings.TrimSpace(os.Getenv(projects.InternalTokenEnvVar)); envTok != "" {
+		if len(envTok) < projects.MinInternalTokenLength {
+			return "", errors.New("SYNAPSE_INTERNAL_TOKEN is shorter than 32 characters")
+		}
+		return envTok, nil
+	}
+	cleanDir := strings.TrimSpace(dataDir)
+	if cleanDir == "" {
+		return "", errors.New("data directory is not configured")
+	}
+	raw, err := os.ReadFile(filepath.Join(cleanDir, projects.InternalTokenFilename))
+	if err != nil {
+		return "", err
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if len(trimmed) < projects.MinInternalTokenLength {
+		return "", errors.New(".synapse-internal.token is shorter than 32 characters")
+	}
+	return trimmed, nil
+}
+
+func resolveGatewayHostSource(enabledSet map[string]bool, gatewayControlURL, dataDir string) healthsvc.HostSnapshotSource {
+	if !enabledSet[health.ModuleName] {
+		return nil
+	}
+	rawURL := strings.TrimSpace(gatewayControlURL)
+	if rawURL == "" || strings.EqualFold(rawURL, "off") || strings.EqualFold(rawURL, "none") {
+		return nil
+	}
+	if _, err := readGatewayInternalToken(dataDir); err != nil {
+		return nil
+	}
+	src, err := healthsvc.NewGatewayHostSource(healthsvc.GatewayHostSourceConfig{
+		BaseURL: rawURL,
+		TokenGetter: func() (string, error) {
+			return readGatewayInternalToken(dataDir)
+		},
+	})
+	if err != nil {
+		return nil
+	}
+	return src
+}
+
+// initDomainServices builds widgetsvc, statussvc, and healthsvc without gateway host polling.
 func initDomainServices(
 	ctx context.Context,
 	rawEnabled string,
@@ -107,16 +163,34 @@ func initDomainServices(
 	aud *audit.Logger,
 	outbox *events.Outbox,
 ) (*domainServices, error) {
-	enabledSet := parseEnabledModules(rawEnabled)
-	wsvc, err := widgetsvc.New(widgetsvc.Config{Store: st, Audit: aud, Events: outbox, Runtime: sup})
+	return initDomainServicesWithGateway(ctx, domainServicesConfig{
+		rawEnabled: rawEnabled,
+		sup:        sup,
+		store:      st,
+		audit:      aud,
+		outbox:     outbox,
+	})
+}
+
+// initDomainServicesWithGateway wires Core domain services and attaches GatewayHostSource only when
+// health is enabled and both GatewayControlURL and an internal token (env or 0600 file) are available.
+func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig) (*domainServices, error) {
+	enabledSet := parseEnabledModules(cfg.rawEnabled)
+	wsvc, err := widgetsvc.New(widgetsvc.Config{Store: cfg.store, Audit: cfg.audit, Events: cfg.outbox, Runtime: cfg.sup})
 	if err != nil {
 		return nil, fmt.Errorf("init widgets service: %w", err)
 	}
-	ssvc, err := statussvc.New(statussvc.Config{Store: st, Audit: aud, Events: outbox, Runtime: sup})
+	ssvc, err := statussvc.New(statussvc.Config{Store: cfg.store, Audit: cfg.audit, Events: cfg.outbox, Runtime: cfg.sup})
 	if err != nil {
 		return nil, fmt.Errorf("init status service: %w", err)
 	}
-	hsvc, err := healthsvc.New(healthsvc.Config{Store: st, Audit: aud, Outbox: outbox, ModuleCaller: sup})
+	hsvc, err := healthsvc.New(healthsvc.Config{
+		Store:        cfg.store,
+		Audit:        cfg.audit,
+		Outbox:       cfg.outbox,
+		ModuleCaller: cfg.sup,
+		HostSource:   resolveGatewayHostSource(enabledSet, cfg.gatewayControlURL, cfg.dataDir),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("init health service: %w", err)
 	}
@@ -129,7 +203,7 @@ func initDomainServices(
 		wsvc.Start(ctx)
 	}
 	if enabledSet[status.ModuleName] {
-		if err := outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
 			wsvc.Stop()
 			hsvc.Stop()
 			return nil, fmt.Errorf("register status consumer: %w", err)

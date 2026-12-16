@@ -4,6 +4,12 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Slice 3a Host & Container Telemetry Core Persistence, Gateway Ingestion & Shadow API, `BB-068`)
+
+- Add forward-only SQLite migration `0006_p3b_host_metrics.sql` (`LatestSchemaVersion = 6`) and `internal/store/health_host_metrics.go` (`InsertHostMetric`, `ListLatestHostMetrics`, `ListHostMetrics`, `PruneHostMetricsBefore`) persisting sanitized node and container snapshots (`UNIQUE(node_id, ts)`, newest-first history bounded to `1..500`, daily 30-day UTC retention retaining the exact cutoff row, and zero `remote_addr`, secret, or container environment/command columns).
+- Add injectable `HostSnapshotSource` (`internal/healthsvc/hosts.go`) and `GatewayHostSource` (`internal/healthsvc/gateway_source.go`) polling `GET <baseURL>/api/v1/nodes` with `X-Synapse-Internal-Token` (`3 s` timeout, redirects disabled, `2 MiB` body cap, skipping empty/invalid `node_id` or `nil` `last_heartbeat`, counting services and non-empty `container_name` containers, clamping finite percentages to `[0, 100]` and non-negative byte counters, and 30-second periodic polling cleanly joined in `Start`/`Stop`).
+- Expose read-only shadow endpoints `GET /api/v2/health/hosts` and `GET /api/v2/health/hosts/<node_id>/metrics?limit=N` (`internal/api/handlers_health_hosts.go`, `admin` + `operator`, `"mode": "shadow"`, default `limit=100`, readable from SQLite even when `HostSource == nil` or `health` is disabled) and wire `GatewayHostSource` in `cmd/synapse/modules_wiring.go` strictly when `health` is enabled and `--gateway-control-url` + internal token env/file are available (keeping `--modules echo` as default; embedded UI host display follows in Slice 3b).
+
 ### Added (P3b Slice 2 Embedded Health Tab & Browser Check Matrix, `BB-067`)
 
 - Add the bilingual (`de`/`en`, informal `"du"`, `374` keys) **Health** shadow-mode tab in the embedded Go-Core SPA (`ui/src/components/{HealthViews,HealthForms}.tsx`, `ui/src/healthHelpers.ts`, `ui/src/api.ts`, `ui/src/App.tsx`) wired to `/api/v2/health/*`: non-blocking `Promise.allSettled` loading, shadow/module-unavailable notices, responsive `.syn-table-stack` monitors, recent probe samples, and incidents views, coalesced manual refresh, target-free `24h`/`7d`/`30d` JSON/CSV comparison export, admin CRUD omitting blank `target` on `PATCH` to preserve stored write-only targets, `ConfirmModal` delete gating (`0` `window.confirm`), and read-only operator view; rebuild `internal/ui/static/`.

@@ -51,6 +51,7 @@ type Clock func() time.Time
 type Config struct {
 	Store        *store.Store
 	ModuleCaller ModuleCaller
+	HostSource   HostSnapshotSource
 	Clock        Clock
 	Outbox       Outbox
 	Audit        Audit
@@ -111,18 +112,21 @@ type ProbeResponse struct {
 }
 
 type Service struct {
-	store         *store.Store
-	caller        ModuleCaller
-	clock         Clock
-	outbox        Outbox
-	audit         Audit
-	mu            sync.Mutex // serializes CRUD, refresh and due runs against in-flight configuration
-	lastRetention time.Time
-	lastRefresh   time.Time
-	refreshed     bool
-	lifecycle     sync.Mutex
-	cancel        context.CancelFunc
-	done          chan struct{}
+	store             *store.Store
+	caller            ModuleCaller
+	hostSource        HostSnapshotSource
+	clock             Clock
+	outbox            Outbox
+	audit             Audit
+	mu                sync.Mutex // serializes CRUD, refresh and due runs against in-flight configuration
+	lastRetention     time.Time
+	lastRefresh       time.Time
+	refreshed         bool
+	hostMu            sync.Mutex // serializes host snapshot polls and daily host metric retention
+	lastHostRetention time.Time
+	lifecycle         sync.Mutex
+	cancel            context.CancelFunc
+	done              chan struct{}
 }
 
 func New(cfg Config) (*Service, error) {
@@ -132,7 +136,14 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Clock == nil {
 		cfg.Clock = time.Now
 	}
-	return &Service{store: cfg.Store, caller: cfg.ModuleCaller, clock: cfg.Clock, outbox: cfg.Outbox, audit: cfg.Audit}, nil
+	return &Service{
+		store:      cfg.Store,
+		caller:     cfg.ModuleCaller,
+		hostSource: cfg.HostSource,
+		clock:      cfg.Clock,
+		outbox:     cfg.Outbox,
+		audit:      cfg.Audit,
+	}, nil
 }
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 func (s *Service) ModuleAvailable(ctx context.Context) bool {

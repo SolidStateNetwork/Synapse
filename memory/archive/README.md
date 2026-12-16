@@ -9,3 +9,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-010](./BLACKBOX-BB-010.md) — rotated unchanged during the portable lifecycle hooks, Cloud VM profile, and on-demand skill-routing hardening.
 - [BB-011](./BLACKBOX-BB-011.md) — rotated unchanged during the deterministic gateway hub teardown and Go coverage parser fix.
 - [BB-012](./BLACKBOX-BB-012.md) — rotated unchanged during the P3b Slice 2 embedded Health tab delivery.
+- [BB-013](./BLACKBOX-BB-013.md) — rotated unchanged during the P3b Slice 3a host and container telemetry Core delivery.
