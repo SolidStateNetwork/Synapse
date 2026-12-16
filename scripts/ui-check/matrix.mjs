@@ -131,6 +131,36 @@ export function widgetRoleCheck(rows, seedFacts) {
   };
 }
 
+/** Admin sees monitor CRUD forms/buttons; operator sees identical monitor rows with zero create/edit/delete controls. */
+export function healthRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "health" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.healthMonitors || admin.length === 0 || operator.length === 0) return null;
+  const expectMonitors = seedFacts.healthMonitors;
+  const adminOk = admin.every(
+    (f) =>
+      f.monitors === expectMonitors &&
+      f.createForms === 1 &&
+      f.editButtons === expectMonitors &&
+      f.deleteButtons === expectMonitors &&
+      f.readOnlyHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      f.monitors === expectMonitors &&
+      f.createForms === 0 &&
+      f.editButtons === 0 &&
+      f.deleteButtons === 0 &&
+      f.readOnlyHint === 1
+  );
+  return {
+    id: "health-role-readonly",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectMonitors} monitor(s) + create/edit/delete controls (${adminOk ? "ok" : "mismatch"}), operator sees ${expectMonitors} monitor(s) read-only with 0 create/edit/delete controls (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
 export function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
   return dir;

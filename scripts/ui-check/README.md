@@ -18,13 +18,13 @@ Prerequisites: Go (for the default build), `cd apps/core-web && npm ci` and `npx
 ## What a default run does
 
 1. Warns (never rebuilds) when `ui/src` is newer than `internal/ui/static/index.html`; `--build-ui` runs `cd ui && npm ci && npm run build` first.
-2. Builds `CGO_ENABLED=0 go build -o <tmp>/synapse ./cmd/synapse` (outside the repository) and starts it with `--listen 127.0.0.1:0 --data-dir <tmp> --modules echo,widgets,status`, reading the port from the `listening on` line.
+2. Builds `CGO_ENABLED=0 go build -o <tmp>/synapse ./cmd/synapse` (outside the repository) and starts it with `--listen 127.0.0.1:0 --data-dir <tmp> --modules echo,widgets,status,health`, reading the port from the `listening on` line.
 3. Captures the first-start setup view, then completes `POST /api/v2/auth/setup` with the one-time token and creates `admin` and `operator` accounts with random per-run passwords (never printed or written to the report).
-4. Seeds fixtures over `/api/v2` (projects, six widgets with up/down/unknown probes and an admin-only tile, a populated and an empty status page with open and resolved incidents) against a local `127.0.0.1` probe target. Fixtures only use `192.0.2.x`, `example.com`, `*.invalid` and `127.0.0.1`.
+4. Seeds fixtures over `/api/v2` (projects, six widgets with up/down/unknown probes and an admin-only tile, four health monitors covering HTTP/TCP/TLS/paused states with samples and an open incident, plus a populated and an empty status page with open and resolved incidents) against a local `127.0.0.1` probe target. Fixtures only use `192.0.2.x`, `example.com`, `*.invalid` and `127.0.0.1`.
 5. For every width × language × role it opens a fresh browser context (dark scheme, reduced motion, UTC, `localStorage` `synapse_ui_lang`/`synapse_ui_locale`), signs in through the login form and visits every registered view in [`views.mjs`](./views.mjs).
 6. Stops the browser, server and probe target and deletes the temp directory (also on `SIGINT`/`SIGTERM`).
 
-The operator run records admin-only tabs (`enroll`, `audit`) under `expectedAbsent` and compares visible widget tiles with the admin run (`roleChecks`).
+The operator run records admin-only tabs (`enroll`, `audit`) under `expectedAbsent` and compares visible widget tiles and read-only health controls with the admin run (`roleChecks`).
 
 ## Flags
 
@@ -36,7 +36,7 @@ The operator run records admin-only tabs (`enroll`, `audit`) under `expectedAbse
 | `--binary <path>` | Use a prebuilt `synapse` binary. |
 | `--no-build` | Skip the Go build; uses `--binary` or `./synapse` in the repository root. |
 | `--build-ui` | Rebuild the embedded UI before the run. |
-| `--modules <csv>` | Enabled modules (default `echo,widgets,status`). |
+| `--modules <csv>` | Enabled modules (default `echo,widgets,status,health`). |
 | `--widths <csv>` | Viewport widths (default `1440,390`; heights `900` / `844`). |
 | `--langs <csv>` | `de`, `en` (default both). |
 | `--roles <csv>` | `admin`, `operator` (default both). Signed-out views always run. |

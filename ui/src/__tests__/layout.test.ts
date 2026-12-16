@@ -5,10 +5,13 @@ import { readFileSync } from "node:fs";
 // Source-level layout ratchets for the 390 px browser verification (P3a widgets/status views).
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const statusViews = readFileSync(new URL("../components/StatusViews.tsx", import.meta.url), "utf8");
+const healthViews = readFileSync(new URL("../components/HealthViews.tsx", import.meta.url), "utf8");
+const healthForms = readFileSync(new URL("../components/HealthForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
   "StatusViews.tsx": statusViews,
+  "HealthViews.tsx": healthViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -116,4 +119,20 @@ test("projects inline rename keeps project ID slugs unbroken on desktop without 
   const renameInputs = projectViews.match(/className="syn-input syn-table-input"/g) ?? [];
   assert.equal(renameInputs.length, 2, "expected both inline project rename inputs to use syn-table-input");
   assert.match(projectViews, /className="syn-nowrap">\{slugPatternToken\}/);
+});
+
+test("health monitor ID HTML pattern compiles with Unicode sets and never uses window.confirm", () => {
+  assert.doesNotMatch(healthViews, /\bconfirm\s*\(/);
+  assert.doesNotMatch(healthForms, /\bconfirm\s*\(/);
+  const idInput = healthForms.match(/<input\s+id=\{fid\("id"\)\}[^>]*>/)?.[0];
+  assert.ok(idInput, "health monitor id input exists");
+  const pattern = idInput.match(/pattern="([^"]+)"/)?.[1];
+  assert.ok(pattern, "health monitor id input declares a pattern");
+  const expression = new RegExp(`^(?:${pattern})$`, "v");
+  for (const value of ["local-http", "edge-01", "ab", `a${"0".repeat(47)}`]) {
+    assert.equal(expression.test(value), true, value);
+  }
+  for (const value of ["a", "-bad", "Upper", "bad_id", `a${"0".repeat(48)}`]) {
+    assert.equal(expression.test(value), false, value);
+  }
 });

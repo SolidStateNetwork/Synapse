@@ -121,21 +121,27 @@ test("requestApiV2 sends DELETE with X-CSRF-Token and supports JSON array bodies
   assert.equal(getHeaders[CSRF_HEADER], undefined);
 });
 
-test("badgeClassForState maps widget and status states without relying on color alone", () => {
+test("badgeClassForState maps widget, status, and health states without relying on color alone", () => {
+  assert.equal(badgeClassForState("up"), "syn-badge syn-badge-ok");
   assert.equal(badgeClassForState("online"), "syn-badge syn-badge-ok");
   assert.equal(badgeClassForState("operational"), "syn-badge syn-badge-ok");
   assert.equal(badgeClassForState("degraded"), "syn-badge syn-badge-warn");
   assert.equal(badgeClassForState("maintenance"), "syn-badge syn-badge-warn");
   assert.equal(badgeClassForState("partial_outage"), "syn-badge syn-badge-warn");
+  assert.equal(badgeClassForState("down"), "syn-badge syn-badge-err");
   assert.equal(badgeClassForState("offline"), "syn-badge syn-badge-err");
   assert.equal(badgeClassForState("major_outage"), "syn-badge syn-badge-err");
   assert.equal(badgeClassForState("unknown"), "syn-badge");
   assert.equal(badgeClassForState("anything-else"), "syn-badge");
 });
 
-test("isModuleNotRunningError only matches 503 module-not-running API errors", () => {
+test("isModuleNotRunningError only matches 503 shadow-module unavailable API errors", () => {
   assert.equal(
     isModuleNotRunningError(new ApiV2Error("x", { status: 503, serverError: "status module not running" })),
+    true
+  );
+  assert.equal(
+    isModuleNotRunningError(new ApiV2Error("x", { status: 503, serverError: "health module unavailable" })),
     true
   );
   assert.equal(

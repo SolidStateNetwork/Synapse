@@ -3,6 +3,7 @@ import {
   type AuditEntry,
   type AuditIntegrityReport,
   type AuthStatusResponse,
+  type HealthMonitor,
   type JobRecord,
   type JobStats,
   type ModuleStatusRecord,
@@ -19,13 +20,23 @@ import {
   ModulesPanel,
   NodesReadOnlyPanel,
 } from "./components/DashboardViews";
+import { HealthPanel } from "./components/HealthViews";
 import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
 import { StatusPanel } from "./components/StatusViews";
 import { WidgetsPanel } from "./components/WidgetsViews";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 
-type TabID = "modules" | "projects" | "nodes" | "widgets" | "status" | "enroll" | "audit" | "security";
+type TabID =
+  | "modules"
+  | "projects"
+  | "nodes"
+  | "widgets"
+  | "status"
+  | "health"
+  | "enroll"
+  | "audit"
+  | "security";
 
 export default function App(): React.ReactElement {
   const { t, formatNumber, localizeError } = useI18n();
@@ -46,14 +57,19 @@ export default function App(): React.ReactElement {
   const [widgetsModuleAvailable, setWidgetsModuleAvailable] = useState(false);
   const [statusPages, setStatusPages] = useState<StatusPage[]>([]);
   const [statusModuleAvailable, setStatusModuleAvailable] = useState(false);
+  const [healthMonitors, setHealthMonitors] = useState<HealthMonitor[]>([]);
+  const [healthModuleAvailable, setHealthModuleAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
   const loadShadowModuleData = useCallback(async () => {
-    // Widgets and status are opt-in shadow modules; their reads never block the rest of the dashboard.
-    const [widgetRes, statusRes] = await Promise.allSettled([
+    // Widgets, status, and health are opt-in shadow modules; their reads never block the rest of the dashboard.
+    const [widgetRes, statusRes, healthRes] = await Promise.allSettled([
       requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
       requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
+      requestApiV2<{ ok: boolean; monitors: HealthMonitor[]; module_available: boolean }>(
+        "/health/monitors"
+      ),
     ]);
     if (widgetRes.status === "fulfilled") {
       setWidgets(widgetRes.value.items || []);
@@ -66,6 +82,12 @@ export default function App(): React.ReactElement {
       setStatusModuleAvailable(Boolean(statusRes.value.module_available));
     } else {
       setRawError(statusRes.reason);
+    }
+    if (healthRes.status === "fulfilled") {
+      setHealthMonitors(healthRes.value.monitors || []);
+      setHealthModuleAvailable(Boolean(healthRes.value.module_available));
+    } else {
+      setRawError(healthRes.reason);
     }
   }, []);
 
@@ -260,6 +282,13 @@ export default function App(): React.ReactElement {
         >
           {t("tabs.status", { count: formatNumber(statusPages.length) })}
         </button>
+        <button
+          type="button"
+          className={activeTab === "health" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("health")}
+        >
+          {t("tabs.health", { count: formatNumber(healthMonitors.length) })}
+        </button>
         {isAdmin ? (
           <button
             type="button"
@@ -322,6 +351,16 @@ export default function App(): React.ReactElement {
         <StatusPanel
           pages={statusPages}
           moduleAvailable={statusModuleAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "health" ? (
+        <HealthPanel
+          monitors={healthMonitors}
+          moduleAvailable={healthModuleAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

@@ -192,3 +192,30 @@ test("P3a widgets/status catalog: shadow-mode copy, module-not-running localizat
   );
   assert.equal(translate("de", "widgets.latency", { ms: 12 }), "Latenz: 12 ms");
 });
+
+test("P3b health catalog: shadow-mode copy, probe states, error classes, and 503 module-unavailable localization", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  assert.ok("tabs.health" in en && "tabs.health" in de);
+  for (const state of ["up", "down", "degraded", "unknown"]) {
+    assert.ok(`health.state_${state}` in en, `missing health.state_${state}`);
+  }
+  for (const kind of ["http", "tcp", "tls"]) {
+    assert.ok(`health.kind_${kind}` in en, `missing health.kind_${kind}`);
+  }
+  for (const cls of ["dns", "connect", "timeout", "tls", "status_mismatch", "blocked", "invalid", "other"]) {
+    assert.ok(`health.err_${cls}` in en, `missing health.err_${cls}`);
+  }
+  assert.match(en["health.shadow_banner"], /Uptime Kuma/);
+  assert.match(en["health.shadow_banner"], /Beszel/);
+  assert.match(de["health.shadow_banner"], /Uptime Kuma/);
+  assert.match(de["health.shadow_banner"], /Beszel/);
+
+  const healthDown = new ApiV2Error("health module unavailable", {
+    status: 503,
+    serverError: "health module unavailable",
+  });
+  assert.equal(localizeApiError(healthDown, tDe), de["error.module_not_running"]);
+  assert.equal(localizeApiError(healthDown, tEn), en["error.module_not_running"]);
+});

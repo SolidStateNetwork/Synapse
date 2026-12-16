@@ -1,7 +1,7 @@
 // Command-line parsing for scripts/ui-check/run.mjs (pure, unit-tested in args.test.mjs).
 
 export const DEFAULTS = Object.freeze({
-  modules: ["echo", "widgets", "status"],
+  modules: ["echo", "widgets", "status", "health"],
   widths: [1440, 390],
   langs: ["de", "en"],
   roles: ["admin", "operator"],

@@ -241,6 +241,64 @@ export interface StatusPageDetailResponse {
   incidents: StatusIncident[];
 }
 
+export type HealthMonitorKind = "http" | "tcp" | "tls";
+export type HealthProbeState = "up" | "down" | "degraded" | "unknown";
+
+export interface HealthObservation {
+  state: HealthProbeState;
+  consecutive_failures: number;
+  consecutive_successes: number;
+  checked_at: string;
+  last_change_at: string;
+}
+
+export interface HealthSample {
+  id: number;
+  monitor_id: string;
+  ts: string;
+  state: HealthProbeState;
+  latency_ms: number;
+  http_status: number;
+  error_class: string;
+  cert_days_left?: number;
+  not_after?: string;
+}
+
+/** Sanitized monitor view returned by /api/v2/health/monitors (target and tenant_id omitted). */
+export interface HealthMonitor {
+  id: string;
+  name: string;
+  kind: HealthMonitorKind;
+  expected_status: number;
+  timeout_ms: number;
+  interval_s: number;
+  failure_threshold: number;
+  recovery_threshold: number;
+  cert_warn_days: number[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  state: HealthProbeState;
+  observation: HealthObservation;
+  last_sample?: HealthSample;
+  availability_24h: number | null;
+}
+
+export interface HealthIncident {
+  id: string;
+  monitor_id: string;
+  started_at: string;
+  resolved_at: string;
+  last_error_class: string;
+}
+
+export interface HealthRefreshResponse {
+  ok: boolean;
+  mode: "shadow";
+  probed: number;
+  coalesced: boolean;
+}
+
 export class ApiV2Error extends Error {
   readonly status: number;
   readonly serverError?: string;
@@ -337,9 +395,10 @@ export function badgeClassForStatus(status: string): string {
   }
 }
 
-/** Maps widget and status-page states to badge classes; unknown stays neutral (text always shown too). */
+/** Maps widget, status-page, and health states to badge classes; unknown stays neutral (text always shown too). */
 export function badgeClassForState(state: string): string {
   switch (state) {
+    case "up":
     case "online":
     case "operational":
       return "syn-badge syn-badge-ok";
@@ -347,6 +406,7 @@ export function badgeClassForState(state: string): string {
     case "maintenance":
     case "partial_outage":
       return "syn-badge syn-badge-warn";
+    case "down":
     case "offline":
     case "major_outage":
       return "syn-badge syn-badge-err";
@@ -355,12 +415,12 @@ export function badgeClassForState(state: string): string {
   }
 }
 
-/** True when the Core reports that an opt-in shadow module is not running (HTTP 503). */
+/** True when the Core reports that an opt-in shadow module is not running or unavailable (HTTP 503). */
 export function isModuleNotRunningError(err: unknown): boolean {
   return (
     err instanceof ApiV2Error &&
     err.status === 503 &&
     typeof err.serverError === "string" &&
-    err.serverError.includes("module not running")
+    (err.serverError.includes("module not running") || err.serverError.includes("module unavailable"))
   );
 }
