@@ -9,12 +9,17 @@ import {
   buildHealthMonitorPayload,
   certExpiryWarning,
   formatAvailability24h,
+  formatBytes,
+  formatHealthyRatio,
+  formatPercent,
   healthErrorClassKey,
   healthKindKey,
   healthMonitorToForm,
   healthStateKey,
+  hostMetricsPath,
   parseCertWarnDays,
 } from "../healthHelpers.ts";
+import { formatNumber } from "../i18n/runtime.ts";
 
 function sampleMonitor(overrides: Partial<HealthMonitor> = {}): HealthMonitor {
   return {
@@ -259,4 +264,64 @@ test("health state, kind, error-class, and TLS expiry helpers map all contract v
     ),
     { daysLeft: 5, warnThreshold: 7 }
   );
+});
+
+test("formatBytes formats B through TiB per locale and guards 0, negative, and non-finite inputs", () => {
+  const fmtEn = (v: number) => formatNumber(v, "en");
+  const fmtDe = (v: number) => formatNumber(v, "de");
+
+  assert.equal(formatBytes(0, fmtEn), "0 B");
+  assert.equal(formatBytes(-512, fmtEn), "0 B");
+  assert.equal(formatBytes(Number.NaN, fmtEn), "0 B");
+  assert.equal(formatBytes(Number.POSITIVE_INFINITY, fmtEn), "0 B");
+  assert.equal(formatBytes(Number.NEGATIVE_INFINITY, fmtDe), "0 B");
+
+  assert.equal(formatBytes(512.9, fmtEn), "512 B");
+  assert.equal(formatBytes(1024, fmtEn), "1 KiB");
+  assert.equal(formatBytes(1536, fmtEn), "1.5 KiB");
+  assert.equal(formatBytes(1536, fmtDe), "1,5 KiB");
+  assert.equal(formatBytes(1023.96 * 1024, fmtEn), "1 MiB");
+  assert.equal(formatBytes(512 * 1024 * 1024, fmtEn), "512 MiB");
+  assert.equal(formatBytes(6.5 * 1024 ** 3, fmtEn), "6.5 GiB");
+  assert.equal(formatBytes(6.5 * 1024 ** 3, fmtDe), "6,5 GiB");
+  assert.equal(formatBytes(2.5 * 1024 ** 4, fmtEn), "2.5 TiB");
+  assert.equal(formatBytes(2048 * 1024 ** 4, fmtEn), "2,048 TiB");
+});
+
+test("formatPercent clamps to 0..100 with 1 decimal place in both en and de", () => {
+  const fmtEn = (v: number) => formatNumber(v, "en");
+  const fmtDe = (v: number) => formatNumber(v, "de");
+
+  assert.equal(formatPercent(42.54, fmtEn), "42.5%");
+  assert.equal(formatPercent(42.54, fmtDe), "42,5 %");
+  assert.equal(formatPercent(42, fmtEn), "42.0%");
+  assert.equal(formatPercent(42, fmtDe), "42,0 %");
+  assert.equal(formatPercent(0, fmtEn), "0.0%");
+  assert.equal(formatPercent(0, fmtDe), "0,0 %");
+  assert.equal(formatPercent(-12.3, fmtEn), "0.0%");
+  assert.equal(formatPercent(145.8, fmtEn), "100.0%");
+  assert.equal(formatPercent(145.8, fmtDe), "100,0 %");
+  assert.equal(formatPercent(Number.NaN, fmtEn), "0.0%");
+  assert.equal(formatPercent(Number.POSITIVE_INFINITY, fmtDe), "0,0 %");
+});
+
+test("formatHealthyRatio formats healthy / total counts and returns em-dash when total <= 0", () => {
+  const fmtEn = (v: number) => formatNumber(v, "en");
+
+  assert.equal(formatHealthyRatio(3, 4, fmtEn), "3 / 4");
+  assert.equal(formatHealthyRatio(0, 2, fmtEn), "0 / 2");
+  assert.equal(formatHealthyRatio(-2, 4, fmtEn), "0 / 4");
+  assert.equal(formatHealthyRatio(Number.NaN, 4, fmtEn), "0 / 4");
+  assert.equal(formatHealthyRatio(0, 0, fmtEn), "—");
+  assert.equal(formatHealthyRatio(2, -1, fmtEn), "—");
+  assert.equal(formatHealthyRatio(2, Number.NaN, fmtEn), "—");
+});
+
+test("hostMetricsPath URL-encodes node IDs and clamps limit to 1..500", () => {
+  assert.equal(hostMetricsPath("edge-node-01", 25), "/health/hosts/edge-node-01/metrics?limit=25");
+  assert.equal(hostMetricsPath(" edge/node 02 ", 0), "/health/hosts/edge%2Fnode%2002/metrics?limit=1");
+  assert.equal(hostMetricsPath("edge-node-01", -10), "/health/hosts/edge-node-01/metrics?limit=1");
+  assert.equal(hostMetricsPath("edge-node-01", 999), "/health/hosts/edge-node-01/metrics?limit=500");
+  assert.equal(hostMetricsPath("edge-node-01", Number.NaN), "/health/hosts/edge-node-01/metrics?limit=100");
+  assert.equal(hostMetricsPath("edge-node-01"), "/health/hosts/edge-node-01/metrics?limit=100");
 });

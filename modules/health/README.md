@@ -6,7 +6,7 @@
 
 ## Purpose
 
-The stateless engine executes HTTP, TCP-connect and strictly verified TLS-certificate expiry probes. Core provides independently usable scheduling, persistence and events through `internal/healthsvc`; see [Core service integration](../../docs/health-service.md). Authenticated CRUD/samples/incidents/refresh, target-free JSON/CSV export, read-only host/container telemetry persistence and `/api/v2/health/hosts*` shadow endpoints (Slice 3a), CLI dispatch, opt-in supervisor activation and monitor-based status compatibility are integrated; embedded UI host telemetry display belongs to Slice 3b. ICMP/ping is excluded from P3b because raw sockets require elevated capabilities; TCP-connect is the unprivileged alternative.
+The stateless engine executes HTTP, TCP-connect and strictly verified TLS-certificate expiry probes. Core provides independently usable scheduling, persistence and events through `internal/healthsvc`; see [Core service integration](../../docs/health-service.md). Authenticated CRUD/samples/incidents/refresh, target-free JSON/CSV export, read-only host/container telemetry persistence and `/api/v2/health/hosts*` shadow endpoints (Slice 3a), embedded UI host & container telemetry display with per-node metrics history (`ui/src/components/HealthHostsSection.tsx`, Slice 3b), CLI dispatch, opt-in supervisor activation and monitor-based status compatibility are integrated. ICMP/ping is excluded from P3b because raw sockets require elevated capabilities; TCP-connect is the unprivileged alternative.
 
 ## Contract
 

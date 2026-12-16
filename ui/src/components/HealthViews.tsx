@@ -25,6 +25,7 @@ import { useI18n } from "../i18n";
 import { restoreFormFocus } from "../viewHelpers";
 import { ConfirmModal } from "./ConfirmModal";
 import { HealthExportCard, HealthMonitorForm } from "./HealthForms";
+import { HealthHostsSection } from "./HealthHostsSection";
 
 export interface HealthPanelProps {
   monitors: HealthMonitor[];
@@ -57,6 +58,7 @@ export function HealthPanel({
   const [pendingDelete, setPendingDelete] = useState<HealthMonitor | null>(null);
   const [exportRange, setExportRange] = useState<HealthExportPreset>("24h");
   const [exportAnchor, setExportAnchor] = useState<Date>(() => new Date());
+  const [hostRefreshSeq, setHostRefreshSeq] = useState(0);
   const editOpener = useRef<HTMLButtonElement | null>(null);
   const editingId = editing?.id ?? null;
 
@@ -157,6 +159,7 @@ export function HealthPanel({
       if (isModuleNotRunningError(err)) setModuleDown(true);
       else onError(err);
     } finally {
+      setHostRefreshSeq((seq) => seq + 1);
       setRefreshing(false);
     }
   }
@@ -519,6 +522,8 @@ export function HealthPanel({
           </table>
         </div>
       </section>
+
+      <HealthHostsSection refreshSignal={hostRefreshSeq} reloadToken={monitors} />
 
       <HealthExportCard
         exportRange={exportRange}

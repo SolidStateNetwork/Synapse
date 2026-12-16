@@ -7,11 +7,16 @@ const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const statusViews = readFileSync(new URL("../components/StatusViews.tsx", import.meta.url), "utf8");
 const healthViews = readFileSync(new URL("../components/HealthViews.tsx", import.meta.url), "utf8");
 const healthForms = readFileSync(new URL("../components/HealthForms.tsx", import.meta.url), "utf8");
+const healthHostsSection = readFileSync(
+  new URL("../components/HealthHostsSection.tsx", import.meta.url),
+  "utf8"
+);
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
   "StatusViews.tsx": statusViews,
   "HealthViews.tsx": healthViews,
+  "HealthHostsSection.tsx": healthHostsSection,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -81,7 +86,7 @@ test("scrollable table wrappers are keyboard-focusable named regions", () => {
     for (const wrap of wraps) {
       assert.match(wrap, /role="region"/, `${file}: ${wrap}`);
       assert.match(wrap, /tabIndex=\{0\}/, `${file}: ${wrap}`);
-      assert.match(wrap, /aria-labelledby=/, `${file}: ${wrap}`);
+      assert.match(wrap, /aria-label(?:ledby)?=/, `${file}: ${wrap}`);
     }
   }
 });
@@ -135,4 +140,23 @@ test("health monitor ID HTML pattern compiles with Unicode sets and never uses w
   for (const value of ["a", "-bad", "Upper", "bad_id", `a${"0".repeat(48)}`]) {
     assert.equal(expression.test(value), false, value);
   }
+});
+
+test("HealthHostsSection enforces stacked tables, data-labels, aria-label scroll regions, non-wrapping badges, unbroken slugs, and zero window.confirm", () => {
+  assert.doesNotMatch(healthHostsSection, /\bconfirm\s*\(/);
+  const tables = healthHostsSection.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 2, "expected hosts summary table and host metrics history table");
+  for (const table of tables) {
+    assert.match(table, /syn-table\s+syn-table-stack/);
+  }
+  const wraps = healthHostsSection.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 2, "expected two focusable scroll wrappers");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+  assert.match(healthHostsSection, /badgeClassForHostOnline\([^)]+\)\}\s+syn-nowrap/);
+  assert.match(healthHostsSection, /syn-mono syn-ref syn-project-id/);
+  assert.match(healthViews, /<HealthHostsSection\b/);
 });

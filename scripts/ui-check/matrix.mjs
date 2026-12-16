@@ -15,12 +15,13 @@ function displayPath(repoRoot, file) {
   return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
 }
 
-function makeHelpers({ page, base, catalogs, lang, seeded }) {
+function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
   return {
     page,
     seeded,
+    hostsSeeded,
     t: tr.t,
     re: tr.re,
     goto: (p) => page.goto(base + p),
@@ -85,7 +86,14 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
   // Signed out until the UI login succeeds; expected 401s are only tolerated in this phase.
   let phase = "anonymous";
   const collector = createConsoleCollector(page, () => phase);
-  const h = makeHelpers({ page, base: ctx.base, catalogs: ctx.catalogs, lang, seeded: ctx.seeded });
+  const h = makeHelpers({
+    page,
+    base: ctx.base,
+    catalogs: ctx.catalogs,
+    lang,
+    seeded: ctx.seeded,
+    hostsSeeded: ctx.hostsSeeded,
+  });
   const local = { ...ctx, collector };
   const rows = [];
   const expectedAbsent = [];
@@ -131,16 +139,19 @@ export function widgetRoleCheck(rows, seedFacts) {
   };
 }
 
-/** Admin sees monitor CRUD forms/buttons; operator sees identical monitor rows with zero create/edit/delete controls. */
+/** Admin sees monitor CRUD forms/buttons; operator sees identical monitor & host telemetry rows with zero create/edit/delete controls. */
 export function healthRoleCheck(rows, seedFacts) {
   const byRole = (role) => rows.filter((r) => r.id === "health" && r.role === role && r.facts).map((r) => r.facts);
   const admin = byRole("admin");
   const operator = byRole("operator");
   if (!seedFacts?.healthMonitors || admin.length === 0 || operator.length === 0) return null;
   const expectMonitors = seedFacts.healthMonitors;
+  const expectHosts = seedFacts.healthHosts;
+  const hostsMatch = (f) => expectHosts === undefined || f.hosts === expectHosts;
   const adminOk = admin.every(
     (f) =>
       f.monitors === expectMonitors &&
+      hostsMatch(f) &&
       f.createForms === 1 &&
       f.editButtons === expectMonitors &&
       f.deleteButtons === expectMonitors &&
@@ -149,15 +160,17 @@ export function healthRoleCheck(rows, seedFacts) {
   const operatorOk = operator.every(
     (f) =>
       f.monitors === expectMonitors &&
+      hostsMatch(f) &&
       f.createForms === 0 &&
       f.editButtons === 0 &&
       f.deleteButtons === 0 &&
       f.readOnlyHint === 1
   );
+  const hostNote = expectHosts === undefined ? "" : ` and ${expectHosts} host(s)`;
   return {
     id: "health-role-readonly",
     ok: adminOk && operatorOk,
-    detail: `admin sees ${expectMonitors} monitor(s) + create/edit/delete controls (${adminOk ? "ok" : "mismatch"}), operator sees ${expectMonitors} monitor(s) read-only with 0 create/edit/delete controls (${operatorOk ? "ok" : "mismatch"})`,
+    detail: `admin sees ${expectMonitors} monitor(s)${hostNote} + create/edit/delete controls (${adminOk ? "ok" : "mismatch"}), operator sees ${expectMonitors} monitor(s)${hostNote} read-only with 0 create/edit/delete controls (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

@@ -432,11 +432,12 @@ export const VIEWS = [
     phase: "session",
     roles: BOTH,
     tab: "health",
-    description: "Health shadow monitors, recent probe samples, incidents, and target-free comparison export (admin: plus create form)",
+    description: "Health shadow monitors, probe samples, incidents, host & container telemetry, and target-free export",
     labels: [
       "health.title",
       "health.monitors_title",
       "health.incidents_title",
+      "health.hosts_title",
       "health.export_title",
       "health.action_edit",
       "health.action_delete",
@@ -446,21 +447,62 @@ export const VIEWS = [
     prepare: async (h) => {
       await h.tab("health");
       await heading(h, "health.title");
+      await heading(h, "health.hosts_title");
       if (h.seeded) {
         await h.page.locator("section[aria-labelledby=health-monitors-heading] tbody tr").first().waitFor();
         await h.page.locator("section[aria-labelledby=health-samples-heading] tbody tr").first().waitFor();
         await h.page.locator("section[aria-labelledby=health-incidents-heading] tbody tr").first().waitFor();
+        if (h.hostsSeeded !== false) {
+          await h.page.locator("section[aria-labelledby=health-hosts-heading] tbody tr td[data-label]").first().waitFor();
+          await h.page.locator("section[aria-labelledby=health-hosts-heading] tbody tr").nth(1).waitFor();
+        }
       }
     },
     facts: async (h) => {
       const monitorsSection = h.page.locator("section[aria-labelledby=health-monitors-heading]");
+      const hostsSection = h.page.locator("section[aria-labelledby=health-hosts-heading]");
       return {
         monitors: await monitorsSection.locator("tbody tr").count(),
+        hosts: await hostsSection.locator("tbody tr td[data-label]").count() > 0 ? await hostsSection.locator("tbody tr").count() : 0,
         createForms: await h.page.getByRole("form", { name: h.re("health.form_create_title") }).count(),
         editButtons: await monitorsSection.getByRole("button", { name: h.re("health.action_edit") }).count(),
         deleteButtons: await monitorsSection.getByRole("button", { name: h.re("health.action_delete") }).count(),
         readOnlyHint: await h.page.getByText(h.re("health.read_only_hint")).count(),
       };
+    },
+  },
+  {
+    id: "health-host-history",
+    phase: "session",
+    roles: BOTH,
+    tab: "health",
+    seeded: true,
+    description: "Host metrics history sub-card opened for a seeded node and closed with focus return",
+    labels: [
+      "health.hosts_title",
+      "health.hosts_action_history",
+      "health.hosts_history_title",
+      "health.hosts_history_close",
+    ],
+    prepare: async (h) => {
+      await h.tab("health");
+      const hostsSection = h.page.locator("section[aria-labelledby=health-hosts-heading]");
+      await hostsSection.getByText("edge-node-01", { exact: true }).first().waitFor();
+      await hostsSection.getByRole("button", { name: h.re("health.hosts_action_history") }).first().click();
+      const historySection = h.page.locator("section[aria-labelledby=health-host-history-heading]");
+      await historySection.waitFor();
+      await historySection.locator("tbody tr td[data-label]").first().waitFor();
+    },
+    cleanup: async (h) => {
+      const historySection = h.page.locator("section[aria-labelledby=health-host-history-heading]");
+      await historySection.getByRole("button", { name: h.re("health.hosts_history_close") }).click();
+      await historySection.waitFor({ state: "hidden" });
+      const hostsSection = h.page.locator("section[aria-labelledby=health-hosts-heading]");
+      const opener = hostsSection.getByRole("button", { name: h.re("health.hosts_action_history") }).first();
+      await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+      if (!(await opener.evaluate((element) => document.activeElement === element))) {
+        throw new Error("Closing host metrics history must return focus to its opener button");
+      }
     },
   },
   {

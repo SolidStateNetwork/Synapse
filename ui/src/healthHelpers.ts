@@ -214,3 +214,64 @@ export function certExpiryWarning(
     warnThreshold: crossed.length > 0 ? crossed[0] : null,
   };
 }
+
+const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
+const DEFAULT_HOST_METRICS_LIMIT = 100;
+const MAX_HOST_METRICS_LIMIT = 500;
+
+/** Formats byte counts into human-readable binary units (B..TiB), guarding 0, negative, and non-finite values. */
+export function formatBytes(bytes: number, formatNumber: (value: number) => string): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return `${formatNumber(0)} B`;
+  }
+  if (bytes < 1024) {
+    return `${formatNumber(Math.floor(bytes))} B`;
+  }
+  let unitIndex = 0;
+  let scaled = bytes;
+  while (scaled >= 1024 && unitIndex < BYTE_UNITS.length - 1) {
+    scaled /= 1024;
+    unitIndex++;
+  }
+  let rounded = Math.round(scaled * 10) / 10;
+  if (rounded >= 1024 && unitIndex < BYTE_UNITS.length - 1) {
+    rounded = Math.round((rounded / 1024) * 10) / 10;
+    unitIndex++;
+  }
+  return `${formatNumber(rounded)} ${BYTE_UNITS[unitIndex]}`;
+}
+
+/** Clamps percentage values to 0..100 and formats with 1 decimal place using the active locale's formatNumber. */
+export function formatPercent(value: number, formatNumber: (value: number) => string): string {
+  const clamped = !Number.isFinite(value) ? 0 : Math.min(100, Math.max(0, value));
+  const rounded = Math.round(clamped * 10) / 10;
+  const usesComma = formatNumber(0.5).includes(",");
+  const decimalTail = Number.isInteger(rounded) ? (usesComma ? ",0" : ".0") : "";
+  const suffix = usesComma ? " %" : "%";
+  return `${formatNumber(rounded)}${decimalTail}${suffix}`;
+}
+
+/** Formats healthy/total service or container counts, returning an em-dash when total <= 0. */
+export function formatHealthyRatio(
+  healthy: number,
+  total: number,
+  formatNumber: (value: number) => string
+): string {
+  if (!Number.isFinite(total)) {
+    return "—";
+  }
+  const safeTotal = Math.floor(total);
+  if (safeTotal <= 0) {
+    return "—";
+  }
+  const safeHealthy = Number.isFinite(healthy) && healthy > 0 ? Math.floor(healthy) : 0;
+  return `${formatNumber(safeHealthy)} / ${formatNumber(safeTotal)}`;
+}
+
+/** Builds the /api/v2 sub-path for per-host metric history with URL encoding and 1..500 limit clamping. */
+export function hostMetricsPath(nodeId: string, limit = DEFAULT_HOST_METRICS_LIMIT): string {
+  const clamped = Number.isFinite(limit)
+    ? Math.min(MAX_HOST_METRICS_LIMIT, Math.max(1, Math.floor(limit)))
+    : DEFAULT_HOST_METRICS_LIMIT;
+  return `/health/hosts/${encodeURIComponent(nodeId.trim())}/metrics?limit=${clamped}`;
+}
