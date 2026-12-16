@@ -5,9 +5,10 @@ The `internal/healthsvc` service is activated by `cmd/synapse` when `health` is 
 ## Dependencies and public API
 
 `New(Config) (*Service, error)` requires `Store *store.Store`, `Audit Audit` and
-`Outbox Outbox`. `ModuleCaller ModuleCaller` may be nil for offline reads;
-`Clock Clock` defaults to `time.Now`. Dependency implementations must support
-concurrent reads/calls. The service serializes CRUD and probe runs internally.
+`Outbox Outbox`. `ModuleCaller ModuleCaller` and `HostSource HostSnapshotSource`
+may be nil for offline reads; `Clock Clock` defaults to `time.Now`. Dependency
+implementations must support concurrent reads/calls. The service serializes
+monitor CRUD/probe runs and host snapshot polls internally.
 
 - `ModuleCaller` matches supervisor `GetModule(context.Context, string)` and
   `CallJSONWithTimeout(context.Context, string, string, string, any, any, time.Duration)`.
@@ -22,7 +23,8 @@ concurrent reads/calls. The service serializes CRUD and probe runs internally.
 
 Methods: `Create(ctx, actor, MonitorInput)`, `Update(ctx, actor, id, MonitorInput)`,
 `Delete(ctx, actor, id)`, `Get(ctx, id)`, `List(ctx)`, `Samples(ctx, id, limit)`,
-`Incidents(ctx)`, `RunDue(ctx)`, `Refresh(ctx)`, `Start(ctx)` and `Stop()`.
+`Incidents(ctx)`, `RunDue(ctx)`, `Refresh(ctx)`, `RunHostPoll(ctx)`,
+`LatestHosts(ctx)`, `HostMetrics(ctx, nodeID, limit)`, `Start(ctx)` and `Stop()`.
 `Update` replaces configuration, with explicit `Enabled`; API PATCH adapters must
 merge omitted fields with the current configuration first. `DecodeInput` rejects
 unknown fields, null, trailing JSON and bodies above 1 MiB. No HTTP authorization
@@ -83,12 +85,46 @@ post-commit publish gap or separate pending-event table/migration.
 dedup identity. HTTP/TCP and failed TLS probes cannot generate certificate warnings.
 Events contain no target URL, host, IP or raw network error. Status maps `down` to `major_outage`, `degraded` to `degraded`, and `up`/`recovered` to `operational`.
 
+## Host and container telemetry (`P3b` Slice 3a)
+
+Forward-only migration `0006_p3b_host_metrics.sql` adds `health_host_metrics` in
+Core SQLite (`UNIQUE(node_id, ts)` plus `idx_health_host_metrics_node_ts` and
+`idx_health_host_metrics_ts`). Each row stores sanitized node and container
+counters (`node_id`, UTC RFC3339 `ts`, `online`, `cpu_percent`, `ram_percent`,
+`ram_used_bytes`, `ram_total_bytes`, `disk_percent`, `disk_used_bytes`,
+`disk_total_bytes`, `services_total`, `services_healthy`, `containers_total`,
+`containers_healthy`, `os_arch`, `hostname`) and never persists `remote_addr`,
+secrets, or container environment/command details.
+
+- `HostSnapshotSource` (`FetchHostSnapshots(ctx) ([]HostSnapshot, error)`)
+  decouples `internal/healthsvc` unit tests from live network calls.
+- `GatewayHostSource` polls `GET <baseURL>/api/v1/nodes` authenticated with
+  `X-Synapse-Internal-Token` (`3 s` timeout, redirects disabled, `2 MiB` body
+  cap), skips nodes with empty/invalid `node_id` or `last_heartbeat == nil`
+  (never fabricating zeroed telemetry), counts services and non-empty
+  `container_name` containers, clamps finite percentages to `[0, 100]` and
+  non-negative byte counters, and converts `timestamp_unix > 0` to UTC RFC3339
+  (falling back to the injected clock only when `timestamp_unix <= 0`).
+- `RunHostPoll(ctx)` persists snapshots idempotently via `Store.InsertHostMetric`
+  and runs daily 30-day UTC retention (`PruneHostMetricsBefore`, strictly
+  `< cutoff`, retaining the exact cutoff row). Upstream gateway errors return
+  cleanly without writing synthetic rows. When `HostSource != nil`, `Start(ctx)`
+  runs an initial poll inside its owned goroutine and repeats every `30 s`
+  (`HostPollInterval`), joining cleanly in `Stop()`.
+- `cmd/synapse` attaches `GatewayHostSource` only when `health` is enabled and
+  both `--gateway-control-url` (`CORE_GATEWAY_URL`) and an internal token
+  (`SYNAPSE_INTERNAL_TOKEN` or `0600` `.synapse-internal.token`) are available.
+  Empty or unreachable gateway URLs never block Core startup, and default
+  `--modules echo` remains unchanged.
+
 ## HTTP API and export
 
 All routes require an authenticated admin/operator session; configuration writes require admin and all non-GET methods enforce existing CSRF checks. JSON responses include `ok` and `mode: shadow`; CSV rows include a `mode` column. Monitors never expose targets, including to admins. PATCH merges prior configuration before strict validation, and IDs cannot change.
 
 - `GET/POST /api/v2/health/monitors`; `GET/PATCH/DELETE /monitors/{id}`.
 - `GET /monitors/{id}/samples?limit=1..500`; `GET /incidents` (all open plus last 50 resolved).
+- `GET /hosts` (admin/operator; `405` on non-GET): latest persisted `HostMetric` per `node_id` ordered by `node_id ASC` (`"hosts": []` when empty, plus `module_available`).
+- `GET /hosts/{node_id}/metrics?limit=1..500` (admin/operator; default `limit=100`; `405` on non-GET; `400` on invalid `node_id` or out-of-range `limit`): newest-first persisted `HostMetric` rows for `node_id`, readable from SQLite even when `HostSource == nil` or `health` is disabled.
 - `POST /refresh` (admin/operator, coalesced 5 seconds); disabled module gives `503`, while reads remain `200` from SQLite.
 - `GET /export?from=<RFC3339>&to=<RFC3339>&format=json|csv` requires `from < to`, uses UTC `[from,to)`, sample-weighted availability and raw probe state changes. The preceding sample determines whether the first in-window sample is a change. Exports cap at 200 monitors and 10,000 transitions; excess returns `413`, never silent truncation. Narrow the range to retry. Targets and raw errors are omitted.
 

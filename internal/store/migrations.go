@@ -19,6 +19,11 @@ import (
 //go:embed migrations/*.sql
 var embeddedMigrationsFS embed.FS
 
+// LatestSchemaVersion tracks the highest embedded forward-only migration version:
+// 0001_p2a_core, 0002_p2b_modules_events_jobs, 0003_p2c_projects,
+// 0004_p3a_widgets_status, 0005_p3b_health, 0006_p3b_host_metrics.
+const LatestSchemaVersion = 6
+
 var (
 	// ErrMigrationChecksumMismatch indicates an already-applied migration SQL was altered.
 	ErrMigrationChecksumMismatch = errors.New("store: applied migration checksum mismatch")

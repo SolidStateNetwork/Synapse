@@ -259,14 +259,26 @@ func (s *Service) Start(ctx context.Context) error {
 	done := s.done
 	go func() {
 		defer close(done)
+		if s.hostSource != nil && ctx.Err() == nil {
+			_, _ = s.RunHostPoll(ctx)
+		}
 		ticker := time.NewTicker(TickInterval)
 		defer ticker.Stop()
+		hostTicks := 0
+		hostEvery := max(1, int(HostPollInterval/TickInterval))
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				_ = s.RunDue(ctx)
+				if s.hostSource != nil {
+					hostTicks++
+					if hostTicks >= hostEvery {
+						hostTicks = 0
+						_, _ = s.RunHostPoll(ctx)
+					}
+				}
 			}
 		}
 	}()

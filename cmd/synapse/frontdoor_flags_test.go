@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -149,21 +148,22 @@ func TestFrontDoorCLIFlagsNonLoopbackGuardAndTLSBoot(t *testing.T) {
 		t.Fatalf("GET /api/health expected 200, got %d", resHealth.StatusCode)
 	}
 
-	// Trigger SIGHUP reload (valid cert pair) and SIGHUP reload error (missing cert file).
-	_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
-	for i := 0; i < 60 && !strings.Contains(errBuf.String(), "reloaded TLS certificate on SIGHUP"); i++ {
-		time.Sleep(15 * time.Millisecond)
-	}
-	if !strings.Contains(errBuf.String(), "reloaded TLS certificate on SIGHUP") {
-		t.Fatalf("expected SIGHUP reload confirmation, stderr=%s", errBuf.String())
-	}
-	_ = os.Remove(certFile)
-	_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
-	for i := 0; i < 60 && !strings.Contains(errBuf.String(), "SIGHUP TLS reload failed"); i++ {
-		time.Sleep(15 * time.Millisecond)
-	}
-	if !strings.Contains(errBuf.String(), "SIGHUP TLS reload failed") {
-		t.Fatalf("expected SIGHUP reload failure log, stderr=%s", errBuf.String())
+	// Trigger SIGHUP reload (valid cert pair) and SIGHUP reload error (missing cert file) on POSIX hosts.
+	if sendSIGHUPToSelf() {
+		for i := 0; i < 60 && !strings.Contains(errBuf.String(), "reloaded TLS certificate on SIGHUP"); i++ {
+			time.Sleep(15 * time.Millisecond)
+		}
+		if !strings.Contains(errBuf.String(), "reloaded TLS certificate on SIGHUP") {
+			t.Fatalf("expected SIGHUP reload confirmation, stderr=%s", errBuf.String())
+		}
+		_ = os.Remove(certFile)
+		_ = sendSIGHUPToSelf()
+		for i := 0; i < 60 && !strings.Contains(errBuf.String(), "SIGHUP TLS reload failed"); i++ {
+			time.Sleep(15 * time.Millisecond)
+		}
+		if !strings.Contains(errBuf.String(), "SIGHUP TLS reload failed") {
+			t.Fatalf("expected SIGHUP reload failure log, stderr=%s", errBuf.String())
+		}
 	}
 
 	cancel()

@@ -167,7 +167,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		defer cancelMod()
 		_ = sup.Shutdown(shutModCtx)
 	}()
-	domain, err := initDomainServices(ctx, *enabledModulesFlag, sup, st, aud, outbox)
+	domain, err := initDomainServicesWithGateway(ctx, domainServicesConfig{
+		rawEnabled:        *enabledModulesFlag,
+		dataDir:           dataDir,
+		gatewayControlURL: fdFlags.gatewayControlURL,
+		sup:               sup,
+		store:             st,
+		audit:             aud,
+		outbox:            outbox,
+	})
 	if err != nil {
 		return err
 	}

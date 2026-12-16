@@ -6,7 +6,7 @@
 
 ## Purpose
 
-The stateless engine executes HTTP, TCP-connect and strictly verified TLS-certificate expiry probes. Core now provides independently usable scheduling, persistence and events through `internal/healthsvc`; see [Core service integration](../../docs/health-service.md). Authenticated CRUD/samples/incidents/refresh and target-free JSON/CSV export, CLI dispatch, opt-in supervisor activation and monitor-based status compatibility are integrated. Host/container telemetry belongs to Slice3. ICMP/ping is excluded from P3b because raw sockets require elevated capabilities; TCP-connect is the unprivileged alternative.
+The stateless engine executes HTTP, TCP-connect and strictly verified TLS-certificate expiry probes. Core provides independently usable scheduling, persistence and events through `internal/healthsvc`; see [Core service integration](../../docs/health-service.md). Authenticated CRUD/samples/incidents/refresh, target-free JSON/CSV export, read-only host/container telemetry persistence and `/api/v2/health/hosts*` shadow endpoints (Slice 3a), CLI dispatch, opt-in supervisor activation and monitor-based status compatibility are integrated; embedded UI host telemetry display belongs to Slice 3b. ICMP/ping is excluded from P3b because raw sockets require elevated capabilities; TCP-connect is the unprivileged alternative.
 
 ## Contract
 
@@ -20,7 +20,7 @@ HTTP uses HEAD, falling back to GET on 405/501 and discarding at most 4 KiB. Red
 
 ## Data / Events
 
-- **Core tables:** Migration `0005` provides `health_monitors`, `health_probe_samples`, `health_incidents` and exact certificate notification keys; `health_host_metrics` remains Slice3.
+- **Core tables:** Migration `0005` provides `health_monitors`, `health_probe_samples`, `health_incidents` and exact certificate notification keys; migration `0006` provides `health_host_metrics` (Slice 3a sanitized host and container snapshots polled read-only from `core-gateway` `/api/v1/nodes` with 30-day UTC retention).
 - **Core service events:** `health.check.down`, `health.check.recovered`, `health.cert.expiring`, atomically persisted with observations. Status resolves `monitor_id` references and accepts deprecated `component_id` payloads. The engine itself does not publish events.
 
 ## Non-Goals

@@ -48,6 +48,10 @@ func (s *Server) handleHealthRoute(w http.ResponseWriter, r *http.Request) {
 		}
 	case len(parts) == 3 && parts[0] == "monitors" && parts[1] != "" && parts[2] == "samples":
 		valid = r.Method == http.MethodGet
+	case path == "hosts":
+		valid = r.Method == http.MethodGet
+	case len(parts) == 3 && parts[0] == "hosts" && parts[1] != "" && parts[2] == "metrics":
+		valid = r.Method == http.MethodGet
 	case path == "incidents" || path == "export":
 		valid = r.Method == http.MethodGet
 	case path == "refresh":
@@ -127,7 +131,11 @@ func (s *Server) serveHealth(w http.ResponseWriter, r *http.Request, sess *auth.
 		writeJSON(w, 200, map[string]any{"ok": true, "probed": result.Probed, "coalesced": result.Coalesced})
 	case path == "export":
 		s.handleHealthExport(w, r)
-	case len(parts) == 3:
+	case path == "hosts":
+		s.handleHealthHosts(w, r)
+	case len(parts) == 3 && parts[0] == "hosts":
+		s.handleHealthHostMetrics(w, r, parts[1])
+	case len(parts) == 3 && parts[0] == "monitors":
 		limit := 500
 		if raw := r.URL.Query().Get("limit"); raw != "" {
 			n, err := strconv.Atoi(raw)

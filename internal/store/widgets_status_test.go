@@ -261,7 +261,7 @@ func TestMigration0004AppliesOnExistingP2cDatabase(t *testing.T) {
 			p2c = append(p2c, m)
 		}
 	}
-	if len(p2c) != 3 || len(all) != 5 || all[3].Name == "" || !strings.Contains(all[3].SQL, "widgets_items") {
+	if len(p2c) != 3 || len(all) != 6 || all[3].Name == "" || !strings.Contains(all[3].SQL, "widgets_items") {
 		t.Fatalf("unexpected embedded migrations: %d total, %d p2c", len(all), len(p2c))
 	}
 	raw, err := sql.Open("sqlite", buildFileSQLiteDSN(dbPath, true))
@@ -283,7 +283,7 @@ func TestMigration0004AppliesOnExistingP2cDatabase(t *testing.T) {
 	}
 	defer st.Close()
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != 5 || applied[3].Version != 4 || applied[4].Version != 5 {
+	if err != nil || len(applied) != 6 || applied[3].Version != 4 || applied[4].Version != 5 || applied[5].Version != 6 {
 		t.Fatalf("expected 0004 applied on existing DB, got %+v (%v)", applied, err)
 	}
 	var projects int
