@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (Deterministic Gateway Hub Teardown & Go Coverage Line Parser, `BB-066`)
+
+- Track background goroutines (`ServeMTLS`, `handleConnection`, `handleNodeInitiatedStream`, `syncHealthTargetsFromVaultsToNode`), active listeners, and active connections/streams in `internal/gateway/hub/lifecycle.go` (`Close() error`, `Wait()`) and replace fixed `time.Sleep` teardown guesses in `internal/gateway/hub/hub_test.go` + `lifecycle_test.go` so `t.TempDir()` cleanup never races trailing `State.json` writes (`92.5%` statement coverage, all `.go` files `< 500` lines, zero mTLS/PKI/CRL/wire-framing changes).
+- Narrow `playbooks/scripts/verify-go-coverage.sh` to parse Go's `coverage: NN.N% of statements` report token rather than arbitrary percentage tokens in test logs (such as `Heartbeat CPU=22.0%`), backed by `.agents/scripts/test_verify_go_coverage.py`.
+
 ### Fixed (Windows Antigravity 2.0 Profile & `python3` Stub Hook Guardrails, `BB-065`)
 
 - Extract single-source host OS and runtime profile classification into `.agents/scripts/runtime_env.py` (used by `playbooks/scripts/init-repo.py` and `.agents/scripts/session-start-lexicon.py`), classifying `ANTIGRAVITY_APP_DATA_DIR` as `cloud-vm` strictly on Linux/POSIX hosts without Windows drive, UNC, backslash, or drive-mount prefixes (`C:/...`, `C:\...`, `/c/...`, `/mnt/c/...`, `/cygdrive/c/...`) or Windows/MSYS2/WSL markers so a local Windows workstation running Antigravity 2.0 always stays `workstation` (`windows`).

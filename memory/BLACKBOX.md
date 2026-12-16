@@ -3,7 +3,7 @@
 > **PURPOSE & ORDERING CONVENTION:**  
 > `BLACKBOX.md` is the central, append-only long-term engineering log and Architecture Decision Record of **Synapse (`SolidStateNetwork/Synapse`)**.  
 > - **Append-Only, Newest First (Top):** Historical entries are never rewritten in place; every new `[BB-XXX]` entry (`highest existing ID + 1`) is prepended at the **top** of the Chronological Engineering Log so `.agents/scripts/session-start-lexicon.py` surfaces the top context accurately.  
-> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md), [BB-007](./archive/BLACKBOX-BB-007.md), [BB-008](./archive/BLACKBOX-BB-008.md), [BB-009](./archive/BLACKBOX-BB-009.md), and [BB-010](./archive/BLACKBOX-BB-010.md)).
+> - **650-Line Cap & Archive Rotation:** Keep `memory/BLACKBOX.md` at or below **`650` lines**; when exceeded, move the oldest log entries (never the header, template, or ADR table) to [`memory/archive/BLACKBOX-BB-001-to-BB-0NN.md`](./archive/README.md) and link the archive file here (currently: [BB-001 to BB-006](./archive/BLACKBOX-BB-001-to-BB-006.md), [BB-007](./archive/BLACKBOX-BB-007.md), [BB-008](./archive/BLACKBOX-BB-008.md), [BB-009](./archive/BLACKBOX-BB-009.md), [BB-010](./archive/BLACKBOX-BB-010.md), and [BB-011](./archive/BLACKBOX-BB-011.md)).
 
 ---
 
@@ -36,6 +36,14 @@
 ---
 
 ## 📜 Chronological Engineering Log (Newest First)
+
+### [BB-066] 2026-12-16 12:55 (CET) – [CORE-GATEWAY / ARCH-LEXICON / v2.5.1] Deterministic `internal/gateway/hub` Goroutine Teardown & Precise `verify-go-coverage.sh` Statement-Coverage Parser
+- **Actor:** Antigravity (Gemini)
+- **Type:** `SECURITY` | `TEST` | `ARCHITECTURE`
+- **Affected Modules:** `CORE-GATEWAY` | `ARCH-LEXICON`
+- **Goal / Context:** Eliminate the async `t.TempDir()` `RemoveAll` teardown race in `internal/gateway/hub` (where untracked `handleConnection`, `handleNodeInitiatedStream`, and `syncHealthTargetsFromVaultsToNode` goroutines continued writing `State.json` temp/backup files after session close in CI Run `49759397228`) and prevent `playbooks/scripts/verify-go-coverage.sh` from misparsing arbitrary debug-log percentages (`Heartbeat CPU=22.0%`) instead of Go's `coverage: NN.N% of statements` report line.
+- **Completed Steps:** Added reference-counted background goroutine, listener, and connection/stream lifecycle tracking (`lifecycleMu`, `activeBg`, `idleCh`, `Close() error`, `Wait()`) in `internal/gateway/hub/lifecycle.go` (`194` lines) wired into `ServeMTLS`, `handleConnection`, and `handleNodeInitiatedStream` in `internal/gateway/hub/hub.go` (`487` lines) without altering mTLS 1.3 handshake, PKI/CRL, auth, vault crypto, or wire framing; replaced fixed `time.Sleep` teardown guesses with deterministic `t.Cleanup` / `Close()` / `Wait()` synchronization in `internal/gateway/hub/hub_test.go` (`463` lines) and added dedicated drain/idempotency/post-close tests in `internal/gateway/hub/lifecycle_test.go` (`272` lines); narrowed `playbooks/scripts/verify-go-coverage.sh` to match `coverage:[[:space:]]*[0-9]+\.[0-9]+% of statements` and added `.agents/scripts/test_verify_go_coverage.py` (`155` lines); and rotated `BB-011` unchanged to `memory/archive/BLACKBOX-BB-011.md`.
+- **Verification:** `verify-lexicon-completeness.py` (`169` artifacts, `0` leaks), `render-agent-files.py --check` (`4/4`), `verify-skills-lock.py` (`36` skills), `unittest discover -s .agents/scripts -p 'test_*.py' -v` (`24/24` passed incl. `4/4` coverage-parser cases), `gofmt -l` (`0` findings on touched Go files), 4-module `GOOS=linux go vet` + 4-platform `CGO_ENABLED=0 go build ./cmd/synapse` + `core-gateway` + `axon`, `go test -count=20 -cover ./internal/gateway/hub` (`20/20` iterations passed at `92.5%` statement coverage; all `.go` files `< 500` lines), `bash -n playbooks/scripts/verify-go-coverage.sh`, `apps/core-web` `npm test` (`97/97` passed), and `differential-review` audit passed; local `-race` and `shellcheck` skipped on Windows without `gcc`/`shellcheck` and verified in Linux CI (`ci.yml`).
 
 ### [BB-065] 2026-12-16 12:15 (CET) – [ARCH-LEXICON / HOOKS / v2.5.1] Enforce Linux/POSIX-Only `ANTIGRAVITY_APP_DATA_DIR` Classification & Windows `python3` Stub Hook Fallback
 - **Actor:** Antigravity (Gemini)
@@ -632,14 +640,3 @@
   1. Audited `/api/mcp/route.ts`, `vault.ts`, `pki.go`, and `tunnel.go` and specified milestones `M7.1` through `M7.6` in `memory/MILESTONES.md` and `memory/PROJECT_STATE.md`.
   2. Synchronized `architecture/00-product-vision.md` and `architecture/03-ai-orchestrator-and-mcp-server.md` to document all 42 tools (`38` Core/Node tools + `4` MCP meta-tools).
 - **Verification:** Clean-Room Guard (`0` private IPs/domains/secrets), `npx tsc --noEmit` (`0` errors), `npm test` (`33/33` passed).
-
-### [BB-011] 2026-11-02 13:45 (CET) – [MCP-SERVER / ARCH-LEXICON / v2.3.0] M8ven Verified Badge Claim (`solidstatenetwork-synapse-rv3on4`), Hardened MCP Sliding-Window Rate Limiting, Centralized `process.env` Resolution & `PRIVACY.md` Directory Compliance
-- **Actor:** Antigravity AI & Project Lead
-- **Type:** `SECURITY` | `FEATURE` | `TEST` | `ARCH-LEXICON`
-- **Affected Modules:** `MCP-SERVER`, `ARCH-LEXICON`, `CORE-WEB`, `BRAIN-VAULT`
-- **Goal / Context:** Embed the official M8ven Verified Badge in `README.md`, add hardened sliding-window rate limiting (`checkMcpRateLimit`, `429 Too Many Requests`, `Retry-After`, `X-RateLimit-Limit`), centralize `getCoreGatewayUrl()` and `resolveVaultBaseDir()`, and provide `PRIVACY.md` for MCP directory compliance.
-- **Completed Steps:**
-  1. Added M8ven Verified Badge to `README.md` and created `PRIVACY.md` (root & `apps/core-web/PRIVACY.md`).
-  2. Added sliding-window rate limiting (`120 req/min` per `clientId`, `MCP_RATE_LIMIT_MAX_BUCKETS = 512`) in `apps/core-web/src/app/api/mcp/route.ts` and extracted `isReadOnlyMcpToolCall` to `src/lib/vault/auditChatAndMcp.ts`.
-  3. Centralized `getCoreGatewayUrl()` in `src/lib/gatewayClient.ts` and `resolveVaultBaseDir()` in `src/lib/vault.ts`.
-- **Verification:** M8ven Score = `89/100` (`Grade B`, `sub_scores.code: 100/100`), `npm audit` = `0 vulnerabilities`, `npx tsc --noEmit` = `0 errors`, `npm test` = `33/33 passed`.
