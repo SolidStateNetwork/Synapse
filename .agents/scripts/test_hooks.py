@@ -198,8 +198,10 @@ class CleanRoomAndShellWrapperTests(unittest.TestCase):
             REPO_ROOT / "playbooks" / "scripts" / "init-repo.py",
             REPO_ROOT / ".agents" / "hooks.json",
             SCRIPTS_DIR / "run-lexicon-hook.sh",
+            SCRIPTS_DIR / "runtime_env.py",
             SCRIPTS_DIR / "session-start-lexicon.py",
             SCRIPTS_DIR / "stop-verify-git.py",
+            SCRIPTS_DIR / "test_windows_guardrails.py",
         ]
         for fpath in audited_files:
             content = fpath.read_text(encoding="utf-8")

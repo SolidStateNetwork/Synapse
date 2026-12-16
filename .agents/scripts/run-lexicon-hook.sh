@@ -49,9 +49,9 @@ if [ -z "$SCRIPT_PATH" ] || [ ! -f "$SCRIPT_PATH" ]; then
 fi
 
 PYTHON_BIN=""
-if command -v python3 >/dev/null 2>&1 && python3 -B -c "import sys" </dev/null >/dev/null 2>&1; then
+if command -v python3 >/dev/null 2>&1 && python3 -B -c "import sys" >/dev/null 2>&1 </dev/null; then
   PYTHON_BIN="python3"
-elif command -v python >/dev/null 2>&1 && python -B -c "import sys" </dev/null >/dev/null 2>&1; then
+elif command -v python >/dev/null 2>&1 && python -B -c "import sys" >/dev/null 2>&1 </dev/null; then
   PYTHON_BIN="python"
 fi
 

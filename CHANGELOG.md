@@ -4,78 +4,100 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (Windows Antigravity 2.0 Profile & `python3` Stub Hook Guardrails, `BB-065`)
+
+- Extract single-source host OS and runtime profile classification into `.agents/scripts/runtime_env.py` (used by `playbooks/scripts/init-repo.py` and `.agents/scripts/session-start-lexicon.py`), classifying `ANTIGRAVITY_APP_DATA_DIR` as `cloud-vm` strictly on Linux/POSIX hosts without Windows drive, UNC, backslash, or drive-mount prefixes (`C:/...`, `C:\...`, `/c/...`, `/mnt/c/...`, `/cygdrive/c/...`) or Windows/MSYS2/WSL markers so a local Windows workstation running Antigravity 2.0 always stays `workstation` (`windows`).
+- Update `.githooks/pre-commit` and `.agents/scripts/run-lexicon-hook.sh` to probe `python3 -B -c "import sys" >/dev/null 2>&1` before choosing `python3`, falling back cleanly to `python -B` when Windows' inactive `WindowsApps\python3.exe` Microsoft Store stub is on `PATH` and running `playbooks/scripts/verify-lexicon-completeness.py` plus `< 300`-line Python ceilings in `.githooks/pre-commit`, backed by `.agents/scripts/test_windows_guardrails.py`.
+
 ### Changed (Portable Lifecycle Hooks, Cloud VM Profile, Clean-Room Hygiene & On-Demand Skill Routing, `BB-064`)
+
 - Replace workstation-specific vault/drive lookups in `playbooks/scripts/init-repo.py` with portable `gh auth status` verification, 5-profile runtime detection (`ci`, `termux`, `cloud-vm`, `container`, `workstation`), and clean refusal of workstation-only mutations outside `workstation` unless `--allow-workstation-mutations` is passed; extend `playbooks/scripts/verify-lexicon-completeness.py` `FORBIDDEN_PATTERNS`, `REQUIRED_FILES`, and `< 300`-line Python script checks.
 - Add `.agents/scripts/run-lexicon-hook.sh` and update `.agents/hooks.json`, `.agents/scripts/session-start-lexicon.py`, and `.agents/scripts/stop-verify-git.py` for CWD-independent invocation, `< 4 KB` summarized context payloads, environment-specific guidance, and dual-schema output (`hook_event_name` + legacy `injectSteps`/`terminationReason`), backed by `.agents/scripts/test_hooks.py` and wired into `.github/workflows/ci.yml` (unit tests + ShellCheck).
 - Document Cloud VM and Linux container execution profiles in `docs/ENVIRONMENTS.md`, add `.editorconfig` and non-destructive `.agents/environment.json` (`git config core.hooksPath .githooks`), and tighten `.agents/rules/*` + `governance-details.md` so UI/frontend/browser skills load strictly on UI/frontend/browser tasks (`AGENTS.md` `46 <= 70` lines).
 
 ### Fixed (Embedded UI Projects Inline Rename Table Wrap, `BB-063`)
+
 - Prevent desktop mid-word wrapping of project ID slugs (`"observability"`) in `projects-rename` when another row enters inline-edit mode by adding `.syn-project-id` (`overflow-wrap: break-word` overriding `.syn-ref` `min-content` collapse) and compact `.syn-table-input` sizing, and keep the `projects.create_subtitle` slug regex pattern unbroken at `390` px.
 - Add a focused CSS/JSX layout regression test in `ui/src/__tests__/layout.test.ts`, rebuild `internal/ui/static/` with zero drift, and verify the full embedded browser matrix at `136/136` clean (`0` failing, `0` warnings, `0` WCAG 2.1 AA `axe` or overflow findings).
 
 ### Fixed (Compact Core-Web Dashboard, `BB-062`)
+
 - Preserve dashboard width on narrow screens with collapsed navigation, overlay side panels, a wrapping header and fully reachable canvas controls. Keep desktop sidebar and Copilot defaults.
 - Assert stable 390 px layout and panel/navigation interactions before screenshots; run dashboard axe checks at 390 and 1440 px without increasing baselines.
 - Complete missing English dashboard phrases and regenerate the documented dark-theme product captures.
 
 ### Added (Accessible Status Uptime, `BB-061`)
+
 - Render health snapshot availability as 30 UTC-day bars with symbols, explicit no-data states, localized sample-weighted totals and keyboard-accessible daily details. Manual/widget components remain without fabricated uptime.
 - Cover real no-data API snapshots and explicitly synthetic mixed-state responses in the bilingual desktop/mobile browser matrix.
 
 ### Changed (Governance Inventory and Evidence, `BB-060`)
+
 - Centralize scoped read-first sources in `.agents/governance.json` and generate the ADR/skill inventory with dependency-free drift and category checks through the existing agent-renderer CI entrypoint.
 - Replace stale highest-ADR references with the canonical decisions index; keep protected ADR files and all merge-policy wording unchanged.
 - Make README asset regeneration and live metadata checks impact-based. Separate screenshot capture, automated axe checks and visual inspection, with explicit skipped-step evidence and outstanding review requirements.
 - Keep historical Blackbox entries intact; current summaries point to dated evidence instead of repeating stale test totals.
 
 ### Added (P3b Slice2 Uptime Backend, `BB-059`)
+
 - Compute 30 consecutive UTC calendar buckets and nullable sample-weighted availability from health samples, excluding future measurements and preserving no-data days.
 - Forward uptime only for health-sourced status components; validate and include allowlisted date/ratio data in deterministic snapshot hashes without source references, monitor IDs or hosts. Health UI and accessible bars remain pending.
 
 ### Added (P3b Health Integration, `BB-058`)
+
 - Add authenticated `/api/v2/health` monitor CRUD, samples, incidents, coalesced refresh and target-free JSON/CSV export with existing session, role and CSRF semantics. Reads remain available from SQLite when the module is disabled; probe/refresh operations return `503`.
 - Register `health` as an opt-in `module.v1` process with scheduler lifecycle and final monitor-based status event handling, while retaining deprecated `component_id` event compatibility and the `echo`-only default.
 - Complete the built-binary local-port smoke for `up`, thresholded `down`, outbox delivery, status resolution and clean shutdown. Health UI, uptime history, host telemetry, Axon A/B and minisign remain future P3b slices.
 
 ### Added (P3b Health Core Service, `BB-057`)
+
 - Add independently usable `internal/healthsvc` with validated CRUD, injected supervisor/clock/audit/transactional outbox, bounded due scheduling, refresh coalescing, failure/recovery thresholds and persisted incidents/samples/24-hour sample availability.
 - Atomically commit observations, incidents, exact certificate notification keys and final health events using `events.Outbox.PublishTx`; publication failure rolls back the entire result. Add daily 30-day retention and stale-result/configuration fencing.
 - Keep API/export, CLI/supervisor wiring, status compatibility and full binary smoke for the next integration part. Slice1 and P3b remain open; defaults, dependencies and version are unchanged.
 
 ### Added (P3b Slice1b Persistence Part, `BB-056`)
+
 - Add forward-only migration `0005` for monitor configuration/state, samples, incidents and exact certificate-expiry notification keys, with indexes, constraints and cascading deletion.
 - Add Core store monitor CRUD with an atomic 200-monitor ceiling; configuration updates preserve observed state/counters. Test fresh and v4 database upgrades, checksum enforcement, concurrent capacity, constraints and cascades.
 - This is the persistence part only: healthsvc validation/scheduler/thresholds/retention/audit/events, API/export, wiring and status compatibility remain pending. No complete Slice1b, Slice1 or P3b delivery is claimed.
 
 ### Added (P3b Slice1a Probe Foundation, `BB-054`)
+
 - Add stateless `modules/health` with token-guarded manifests and HTTP/TCP/TLS probes, strict TLS, shared SSRF guard, bounded bodies/concurrency/deadlines, injectable clock, and Unix/HTTP process contract tests.
 - Return optional UTC RFC3339 `not_after` only from the verified TLS leaf certificate after a successful TLS probe; never infer expiry from rounded days.
 - Slice1b store/service and Slice1c API/CLI/supervisor wiring, events/status integration and full up/down/outbox smoke acceptance remain pending. This delivers Probe Foundation, not complete Health Core; Slice1 and P3b remain open.
 
 ### Changed (P3b Slice1 Probe-Guard Foundation, `BB-054`)
+
 - Extract widgets URL validation and SSRF-protected dialing into stdlib-only `internal/probeguard`, preserving the existing widgets tests and transport policy.
 - Record ADR-027's narrow shared-utility interpretation of N4, accepted for Probe Foundation. Core persistence, API and event delivery remain pending; default modules and version remain unchanged.
 
 ### Fixed (Slice0 Edit-Form Accessibility, `BB-053`)
+
 - Widget editors scroll into view and focus the title once per edit target, respect reduced motion, and return focus to the opener after cancel, save, or Escape. Existing status forms remain permanently visible and now have accessible names.
 - Regression coverage includes focus retention during field edits, Unicode-set icon validation, and browser assertions at 1440/390 px in German and English. The embedded assets are rebuilt; no backend, dependencies, or version changes.
 
 ### Added & Fixed (Embedded-UI Browser Check `scripts/ui-check/` & 390 px Table Fixes, `BB-052`)
+
 - **Committed browser check for the embedded UI** (`scripts/ui-check/`, `ui/package.json` `ui:check`): `node scripts/ui-check/run.mjs` builds a temporary `synapse`, completes first-start setup with random per-run passwords, seeds fixtures over `/api/v2`, and checks every view registered in `scripts/ui-check/views.mjs` (20 views) at `1440`/`390` px in `de`/`en` as admin, operator, and anonymous. Each row captures a full-page screenshot, runs `axe-core` with WCAG 2.1 AA tags, measures horizontal overflow, text clipping and mid-word breaks, and records console errors and failed requests; `result.json`, `summary.md`, `latest.{json,md}` land in gitignored `test-results/ui-check/`. Flags cover `--url`, `--binary`, `--no-build`, `--build-ui`, `--modules`, `--widths`, `--langs`, `--roles`, `--views`, `--out`, `--warn-only`, `--keep-server`; exit codes `0`/`1`/`2`. Unit, `TabID`-drift and real-browser self-tests run via `node --test "scripts/ui-check/*.test.mjs"` (also part of `cd ui && npm test`).
 - **Governance**: `.agents/rules/70-final-report.md` (rendered `AGENTS.md`) and `.agents/skills/synapse-ui/SKILL.md` now name this script as the mandatory embedded-UI check; `docs/DEVELOPMENT.md` and `docs/ENVIRONMENTS.md` document the commands and platform status (Linux executed; Termux and Windows documented only).
 - **390 px table fixes** (`ui/src/components/DashboardViews.tsx`, `ProjectsAndTokensViews.tsx`, `ui/src/__tests__/layout.test.ts`): data tables stack into labelled rows below `640 px` (`syn-table-stack`, `data-label` cells, `scope="col"` headers), scrollable `.syn-table-wrap` regions are keyboard-focusable named regions, monospace ID/timestamp cells use `syn-ref`/`syn-nowrap` so they never break mid-word, and the audit table spans the full card width. A full matrix run (`112` view rows) reports `0` axe violations and `0` overflow findings after the fix.
 
 ### Changed (Agent Governance: Saved Final Report for Every Run, `BB-051`)
+
 - **Report file mandatory for every run** (`.agents/rules/70-final-report.md`, `AGENTS.md`): every run, including read-only, analysis, question-only, and tiny tasks, must save its German final report to `test-results/reports/YYYY-MM-DD-HHMM-<short-name>.md`; a chat-only summary does not count. Runs approaching a quota or time limit save the report early (partial reports marked `unvollständig`).
 - **Stop-hook report reminder** (`.agents/scripts/session-start-lexicon.py`, `.agents/scripts/stop-verify-git.py`): the Stop hook reminds the agent once when no report file was saved during the session.
 
 ### Fixed (Antigravity Hooks, `BB-050`)
+
 - **Portable hook commands** (`.agents/hooks.json`): the `SessionStart` and `Stop` hooks now call `python3 ./scripts/...` with a fallback to `python`, and resolve the scripts relative to `.agents/`, so they run on Linux hosts without `python`, on Termux, and on Windows.
 
 ### Changed (Agent Governance: Mandatory Browser Verification & Final Report, `BB-049`)
+
 - **Model-independent end-of-run rules** (`.agents/rules/70-final-report.md`, `AGENTS.md`, `docs/REPORT_TEMPLATE.md`): every run that changes UI must finish with Playwright screenshots of the changed views at `1440` px and `390` px, a visual inspection, and a WCAG 2.1 AA `axe` run, plus the saved German final report under `test-results/reports/`, identically for every model; claims about checks that were not executed are forbidden.
 
 ### Added (P3a: `widgets` & `status` Read-Only Shadow Modules, `ADR-026`)
+
 - **`module.v1` modules `modules/widgets` & `modules/status`** (`synapse module widgets|status`): stateless engines importing only the stdlib and `internal/modulecontract`; `widgets` declares `rights: []` and probes `http`/`api` targets with an SSRF guard (no proxies, no redirects, strict TLS, dial-time IP check blocking unspecified/multicast/link-local incl. cloud metadata, fixed `error_class` enum); `status` declares only `events:consume` and builds sanitized snapshots (state ranking, sorted output, deterministic SHA-256 `content_hash`, rejection of `://` and IP literals).
 - **Core-mediated persistence & services**: forward-only migration `0004_p3a_widgets_status.sql`, `internal/store` methods, `internal/widgetsvc` (validation, role filter, `5 s` scheduler, coalesced refresh, `widgets.target.offline|online` events, audit) and `internal/statussvc` (pages/components/incidents, state resolution, provisional `health.check.*` consumer, `status.snapshot.published`).
 - **API**: `/api/v2/widgets` (+ `/{id}`, `/import`, `/refresh`) and `/api/v2/status/pages/*` (session auth, CSRF on mutations, admin-only writes, every status response tagged `"mode":"shadow"`, `503` when a module is not running).
@@ -84,6 +106,7 @@ All notable changes to **Synapse** are documented in this file.
 - Both modules are opt-in (`--modules echo,widgets,status`); the default stays `echo`, and Uptime Kuma, Beszel, and the legacy public-status exporter are not replaced.
 
 ### Changed & Documentation (Product-Showcase README, `--syn-*` Hero-Banner & Operator-Workflow SVGs & `copywriting` Skill)
+
 - **Zero-Raster Product-Showcase `README.md` & `docs/DEVELOPMENT.md` UI Reference (`README.md`, `docs/{DEVELOPMENT,README,ENVIRONMENTS}.md`, `.github/pull_request_template.md`)**:
   - Rewrote `README.md` (`149` lines `<= 220`, `<= 30` words per prose sentence, `0` raster images, `0` raw Mermaid fences, `0` emojis, `0` em-dashes, `0` prose exclamation marks) as a benefit-first product showcase for first-time visitors (`Why Synapse`, `From Core Deployment to Managed Fleet` with 4 expandable `<details>` modules, `Under the Hood` summary table, `Quick Start`, `For Developers` `<details>` blocks, `Documentation`, and `License`), while relocating the responsive `docs/readme/shots/dashboard-{1440,390}-dark.png` `<picture>` reference to `docs/DEVELOPMENT.md`.
 - **Theme-Generated `--syn-*` Hero-Banner & Operator-Workflow Light/Dark SVGs (`scripts/readme/{build-svgs,svg-diagrams,svg-primitives}.mjs`, `scripts/readme/diagrams/operator-workflow.mmd`, `docs/readme/hero-banner-{light,dark}.svg`, `docs/readme/diagrams/operator-workflow-{light,dark}.svg`, `apps/core-web/package.json`)**:
@@ -92,14 +115,16 @@ All notable changes to **Synapse** are documented in this file.
   - Audited and pinned `copywriting` (`coreyhaines31/marketingskills@64d38bd2457a813a7c8db1f2f7d0a0cd87bdecb1`, `MIT`) in `skills-lock.json` (`36` locked skills), wired `AGENTS.md` / `.agents/rules/` > `synapse-readme` > `copywriting` / `humanizer` / `pretty-mermaid` precedence (`AGENTS.md` `41` lines `<= 70`), updated `synapse-readme/SKILL.md`, and expanded `tests/readme.test.ts` (`10/10` passing, `593` lines `< 600`) to enforce zero-raster `README.md`, 3 Light/Dark `<picture>` SVG pairs, 6 `<details>` blocks, all 5 `.mmd` sources (`5`–`7` nodes) + 10 diagram SVGs + 2 hero-banner SVGs, and `docs/DEVELOPMENT.md` screenshot parity.
 
 ### Changed & Documentation (README Visuals Polish)
+
 - **English Dark-Theme Product Screenshots & Fail-Fast Language Guard (`scripts/readme/capture-screenshots.mjs`, `docs/readme/shots/dashboard-{1440,390}-dark.png`, `README.md`)**:
   - Injected `localStorage["synapse_ui_locale"] = "en"` via `context.addInitScript` (`locale: "en-US"`, `Accept-Language: "en-US,en;q=0.9"`), switched setup and dashboard selectors to English (`"Synapse First-Start Admin Setup"`, `"Complete Setup & Sign In"`, `"AI Copilot"`, `"Overview"`), added fail-fast `assertEnglishUi` DOM verification rejecting German characters/words across `innerText`, `placeholder`, `aria-label`, and `title` prior to each capture, regenerated `dashboard-1440-dark.png` (`102,897` bytes) and `dashboard-390-dark.png` (`49,720` bytes), and aligned `README.md` `## Product Preview` copy and `alt` text.
 - **`.mmd`-Backed `pretty-mermaid` Light/Dark Diagram SVGs & Diagram Placement (`scripts/readme/render-diagrams.mjs`, `scripts/readme/diagrams/*.mmd`, `docs/readme/diagrams/*-{light,dark}.svg`, `README.md`, `docs/{CAPABILITIES,DEVELOPMENT,ROADMAP,README}.md`, `apps/core-web/package.json`, `.gitattributes`)**:
-  - Replaced raw ```` ```mermaid ```` fences with 4 `.mmd` sources (`architecture.mmd`, `security.mmd`, `ci-release.mmd`, `strangler-roadmap.mmd`) and 8 `--syn-*`-themed Light/Dark SVGs (`<= 8.2 KB`, rounded `rx="8"` nodes, WCAG 2.1 AA `>= 4.5:1` contrast, `<title>`/`<desc>`, zero external `@import`, trailing `sha256` source stamp) rendered via `npm run readme:diagrams` (`beautiful-mermaid@1.1.3` installed transiently via `npm ci --ignore-scripts --omit=optional` in an OS scratch directory outside the repo); kept `architecture` as the single `<picture>` diagram in `README.md` (`88` lines `<= 140`) and placed `security`, `ci-release`, and `strangler-roadmap` in `docs/{CAPABILITIES,DEVELOPMENT,ROADMAP}.md`.
+  - Replaced raw ` ```mermaid ` fences with 4 `.mmd` sources (`architecture.mmd`, `security.mmd`, `ci-release.mmd`, `strangler-roadmap.mmd`) and 8 `--syn-*`-themed Light/Dark SVGs (`<= 8.2 KB`, rounded `rx="8"` nodes, WCAG 2.1 AA `>= 4.5:1` contrast, `<title>`/`<desc>`, zero external `@import`, trailing `sha256` source stamp) rendered via `npm run readme:diagrams` (`beautiful-mermaid@1.1.3` installed transiently via `npm ci --ignore-scripts --omit=optional` in an OS scratch directory outside the repo); kept `architecture` as the single `<picture>` diagram in `README.md` (`88` lines `<= 140`) and placed `security`, `ci-release`, and `strangler-roadmap` in `docs/{CAPABILITIES,DEVELOPMENT,ROADMAP}.md`.
 - **Owner Governance Exception & Offline SVG Hygiene Tests (`.agents/rules/60-skills-and-rule-precedence.md`, `.agents/rules/reference/governance-details.md`, `.agents/skills/synapse-readme/SKILL.md`, `skills-lock.json`, `docs/DEPENDENCIES.md`, `playbooks/scripts/verify-lexicon-completeness.py`, `apps/core-web/tests/{readme.test.ts,readme-visuals.helpers.ts}`)**:
   - Documented the narrow owner-approved exception allowing `pretty-mermaid` exclusively through `npm run readme:diagrams` in an OS temp directory (`0` repo `node_modules` or `package*.json` dependency changes), regenerated agent governance files (`AGENTS.md` `41` lines), updated `synapse-readme/SKILL.md` and its local `computedHash` in `skills-lock.json`, and added offline `.mmd` diet, SHA-256 freshness, `--syn-*` palette, `viewBox` (`150..900`), WCAG contrast, and `rx="8"` guards in `tests/readme.test.ts` (`576` lines `<= 590`, `10/10` passing, `97/97` total `core-web` tests).
 
 ### Changed & Documentation (README Checkup)
+
 - **Calm 11-Section `README.md` & Extracted Reference Guides (`README.md`, `docs/{CAPABILITIES,INSTALL,DEVELOPMENT,README}.md`)**:
   - Rewrote `README.md` (`117` lines, `<= 30`-word active-voice sentences, `<= 2` backtick terms per prose sentence) around a reader-first 11-section layout backed 1:1 by repository source code, keeping sentence 1 verbatim with `.github/repo-settings.json`, and extracted deep technical details into `docs/CAPABILITIES.md`, `docs/INSTALL.md`, and `docs/DEVELOPMENT.md`.
 - **Mermaid Graphic Diet, Legacy SVG Cleanup & Social-Preview Generator (`scripts/readme/{build-svgs,svg-diagrams,svg-primitives}.mjs`, `docs/readme/social-preview.svg`)**:
@@ -111,12 +136,14 @@ All notable changes to **Synapse** are documented in this file.
   - Added root `/task.md` and `/TASK.md` ignore rules in `.gitignore` and `.prettierignore`, updated `synapse-readme/SKILL.md`, report/PR templates, and `verify-lexicon-completeness.py` (`283` lines `< 300`), and expanded `tests/readme.test.ts` (`10/10` tests, `97/97` total `core-web` tests) enforcing the Mermaid graphic diet, PNG magic/IHDR width/`<= 450 KB` limits, responsive `<picture>` markup, and `docs/assets/` absence.
 
 ### Fixed & Developer Tooling (Termux/`proot` Global Browser Lock & Slim Chromium Profile)
+
 - **Workstation-Wide `flock` Serialization & Clean `proot` Branch Sync (`scripts/dev/synapse-browser.sh`, `docs/ENVIRONMENTS.md`)**:
   - Guarded `proot-distro` Playwright execution with the shared workstation lock `${TERMUX_BROWSER_LOCK:-$HOME/.cache/termux-proot-browser.lock}` (`exec flock -w 900 -E 75 -o`, `--bind "$HOME:/termux-home"`, `PROOT_BROWSER=1`) so concurrent AI agents across repositories never trip Android's 32-child-process `PhantomProcessKiller` or collide on `127.0.0.1`, switched `/root/synapse-browser` synchronization to `git checkout -f -B "$branch" FETCH_HEAD`, and enabled direct command passthrough inside the locked workspace.
 - **Slim `proot` Chromium Subprocess Profile & Loopback Reuse Guard (`apps/core-web/playwright.config.ts`)**:
   - Detected `isProotBrowser` (`!process.env.CI && (process.env.PROOT_BROWSER === "1" || existsSync("/termux-home"))`) to append `--disable-gpu`, `--no-zygote`, `--renderer-process-limit=1`, `--disable-extensions`, `--disable-background-networking`, and `--mute-audio` only under `proot` (without `--single-process`), set `reuseExistingServer: !process.env.CI && !isProotBrowser`, and allowed overriding the E2E port via `SYNAPSE_E2E_PORT` or `E2E_PORT`.
 
 ### Added & Verification (`P2c` Slice 5 — `R11` Multi-Node SQLite Contention Load Test & `P2c` Close-Out)
+
 - **`R11` Multi-Node & Multi-Process SQLite WAL Load Test & Store Hot-Path Hardening (`internal/store/{store,nodes_settings_vault,load_r11_test}.go`, `internal/events/outbox.go`, `internal/jobs/queue.go`, `.github/workflows/ci.yml`)**:
   - Separated writer vs. reader SQLite DSNs (`_txlock=immediate` on the single-connection writer pool, `_busy_timeout=15000`, `cache_size(-32000)`, `temp_store(MEMORY)`, `wal_autocheckpoint(4000)`), pre-compiled `Store.UpsertNode` prepared statements, and eliminated redundant pre-insert `SELECT` queries in `events.Publish` and `jobs.Enqueue` via `ON CONFLICT DO NOTHING`.
   - Added `internal/store/load_r11_test.go` (default light mode `8` nodes × `200` writes + `4` OS subprocesses × `20` writes in `go test`; heavy mode `SYNAPSE_R11_LOAD=1` running `50` nodes × `2,000` writes + `4` OS subprocesses × `60` writes = `100,240` mixed node/outbox/job/audit writes concurrent with reader workers in `<= 60 s`, asserting `0` `SQLITE_BUSY`, `0` lost writes, `Audit.Verify valid=true`, and `PRAGMA quick_check = ok`) plus the `R11-Load` CI job (`timeout-minutes: 5`).
@@ -124,6 +151,7 @@ All notable changes to **Synapse** are documented in this file.
   - Marked `P2c` complete across roadmap, milestones, risk register (`R9`, `R11`, `R14`, `R17`), `OPEN E19`, and generated Strangler/CI diagrams (`npm run readme:svgs`), setting `P3` as the next rebuild slice and documenting remaining Stage 1–6 follow-ups transparently.
 
 ### Added & Packaging (`P2c` Slice 4 — Zero-Dependency `.deb`/`.rpm` Packages, `synapse install` & `< 5 min` `Fresh-VM` CI Gate)
+
 - **`synapse install` Bootstrapper, Hardened `systemd` Unit & Pinned `nfpm` `.deb`/`.rpm` Packaging (`docs/adr/ADR-025`, `internal/install/{installer,runner}.go`, `cmd/synapse/install_cmd.go`, `packaging/{nfpm.yaml,synapse.service,scripts/*}`, `scripts/packaging/build-packages.sh`)**:
   - Recorded `ADR-025` and implemented `synapse install` (`internal/install`, `91.4%` coverage) supporting `--dry-run`, `--root <prefix>`, `--no-start`, and `--uninstall` (`--purge` required to remove `/var/lib/synapse`), idempotently creating the `synapse` system user (`useradd`/`adduser`), `/var/lib/synapse` (`0700`, `synapse:synapse`), `/etc/synapse/synapse.env` (`0600`, non-secret settings), and hardened `/etc/systemd/system/synapse.service` (`NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `ReadWritePaths=/var/lib/synapse`, `Restart=on-failure`), polling `/healthz` up to `60 s`, and printing only the setup-token path (never token plaintext).
   - Added `packaging/nfpm.yaml` (empty `depends` per `Z8`, `/usr/bin/synapse`, `/usr/lib/systemd/system/synapse.service`, `/usr/share/doc/synapse/LICENSE`, non-starting `postinstall` and graceful `preremove`) and `scripts/packaging/build-packages.sh` building static `CGO_ENABLED=0` `linux/amd64` and `linux/arm64` `.deb` and `.rpm` packages (`2.5.1~dev+<short-sha>`) via `GOWORK=off go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1` (`MIT`) into gitignored `dist/packages/` without modifying `go.mod`/`go.sum` or `.github/workflows/release.yml`.
@@ -131,6 +159,7 @@ All notable changes to **Synapse** are documented in this file.
   - Added non-required `Fresh-VM` job (`needs: [verify]`, `permissions: contents: read`) measuring `dpkg -i` -> `synapse install` -> `/healthz` -> `POST /api/v2/auth/setup` -> `/api/v2/auth/status` -> `/api/v2/modules` (`< 300 s` hard failure threshold), verifying `ldd` static linkage (`not a dynamic executable`), `synapse` process user, and `0700` data directory permissions, plus Fedora container `rpm -ivh`, `rpm -qlp`, and `synapse --version` checks.
 
 ### Added & Feature (`P2c` Slice 3 — `/api/v2/projects`, `/api/v2/tokens` & Embedded Projects/Enrollment UI)
+
 - **Go Core Project Registry, Read-Only Legacy `State.json` Import & Gateway Join-Token Delegation (`internal/store/migrations/0003_p2c_projects.sql`, `internal/projects/{service,tokens}.go`, `internal/api/handlers_projects_tokens.go`, `cmd/synapse/{main,frontdoor_flags}.go`, `docs/adr/ADR-024`)**:
   - Added forward-only SQLite migration `0003_p2c_projects.sql` (`projects`: `id`, `name`, `description`, `source` `native|legacy`, `created_at`, `updated_at`) and `internal/projects` (`90.3%` coverage) with startup idempotent read-only import of `<data-dir>/projects/*/State.json` (skipping and counting malformed files without writing to `State.json`), plus `GET /api/v2/projects`, `GET /api/v2/projects/{id}` (`admin`+`operator`), `POST /api/v2/projects` (`admin`+CSRF, `[a-z0-9][a-z0-9-]{2,63}`, `409` on duplicate), and `PATCH /api/v2/projects/{id}` (`admin`+CSRF; `DELETE` disabled with `405`).
   - Added `POST /api/v2/tokens` (`admin`+CSRF) delegating join-token creation to `core-gateway` (`--gateway-control-url` / `CORE_GATEWAY_URL`, default `http://127.0.0.1:8082` `/api/v1/tokens`) using read-only `.synapse-internal.token`, failing closed with `502` on gateway errors (zero fallback preview tokens) and auditing only `tier`, `expires_at`, `project_id`, and `actor` (never plaintext token values).
@@ -138,16 +167,19 @@ All notable changes to **Synapse** are documented in this file.
   - Added localized `de`/`en` (`156` keys, informal `"du"`/`"dein"`) `Projects` (list, create, rename) and `Connect Server` (tier selector, accessible `role="dialog" aria-modal="true"` `ConfirmModal` with `Escape` and `Tab`/`Shift+Tab` focus trap without `window.confirm`, one-time token display + copy button + `"visible only once"` & `https://` notice) views and rebuilt `internal/ui/static/`.
 
 ### Added & Architecture (`P2c` Slice 2 — Strangler Stage 1 Front-Door Proxy, Signed Session Bridge & Built-In TLS/ACME)
+
 - **Strangler Stage 1 Front-Door Reverse Proxy, Signed `X-Synapse-FD-*` Bridge & Built-In TLS/ACME (`docs/adr/ADR-024`, `internal/frontdoor/{proxy,signature,tls,acme}.go`, `cmd/synapse/{main,frontdoor_flags}.go`, `apps/core-web/src/{middleware.ts,lib/frontDoorTrust.ts,lib/safeFetch.ts}`)**:
   - Recorded `ADR-024` specifying Stage 1 routing (`/healthz` & `/api/v2/*` on Go Core, embedded SPA on `/core/` when `--legacy-web-url` is active, Go-answered `/api/auth` `AuthGate` bridge + `302 / -> /core/` redirect for unauthenticated browser HTML loads, public `/api/health`, exact `:8081` enrollment allowlist `/api/v1/bootstrap/csr`, `/install.sh`, `/dl/<single-segment>`, and Go-authenticated + CSRF/Origin-checked forwarding of remaining `/api/*` + WebSocket upgrades to Next.js without applying Go's `default-src 'none'` CSP to Next responses).
   - Implemented `HKDF-SHA256` subkey derivation from read-only `<data-dir>/.synapse-internal.token` (`0600`, failing closed at startup if missing) + `HMAC-SHA256` `X-Synapse-FD-{User,Role,Ts,Sig}` signing (`±60 s` window, mandatory stripping of client `X-Synapse-FD-*` headers and `__Host-synapse_session`), additive opt-in `SYNAPSE_FRONT_DOOR=1` trust verification in `apps/core-web/src/middleware.ts` (`front-door-trust.test.ts`), and `--tls-mode off|file|acme` (`TLS >= 1.2`, `SIGHUP` certificate reload, `golang.org/x/crypto/acme` with mandatory `--acme-domain` whitelist & `0700` cache, and non-loopback plain-HTTP startup refusal unless `--insecure-http` is set).
 
 ### Added & UI (`P2c` Slice 1 — Bilingual Embedded Go-Core UI `de`/`en` & Relative Asset Base)
+
 - **Compile-Time-Typed Bilingual Catalogs, `LanguageSwitcher` & Relative Vite Asset Base (`ui/src/i18n/{en.ts,de.ts,runtime.ts,index.tsx,LanguageSwitcher.tsx}`, `ui/src/{api.ts,App.tsx,main.tsx,styles.css}`, `ui/src/components/{AuthViews,DashboardViews}.tsx`, `ui/vite.config.ts`, `internal/ui/static/*`, `.agents/skills/synapse-text/SKILL.md`)**:
   - Added explicit `100`-key English (`en.ts` `as const`) and informal German (`de.ts`, `"du"`/`"dein"`, singular imperative) catalogs without DOM `TreeWalker`/`MutationObserver` translation, `I18nProvider` + `useI18n()` persisting `localStorage["synapse_ui_lang"]` (synchronized with `synapse_ui_locale`, default `"de"`) and setting `document.documentElement.lang` on mount, `Intl` number/timestamp formatting, localized `401`/`403`/`429`/network error catalog copy, and an accessible `DE | EN` `<button>` group (`aria-pressed`).
   - Switched `ui/vite.config.ts` to `base: "./"` so `internal/ui/static/index.html` loads relative `./assets/*` paths under both `/` and `/core/`, added `ui/src/__tests__/i18n.test.ts` (`11/11` `ui` tests passing), and updated `.agents/skills/synapse-text/SKILL.md` and `skills-lock.json` per the project owner's `2026-12-11` bilingual decision.
 
 ### Added & Governance (`G2` — Enterprise README, Generated Theme-Token SVGs, `synapse-readme` Skill & GitHub Repository Metadata)
+
 - **Enterprise `README.md`, Deterministic `--syn-*` SVG Generator & Offline `readme.test.ts` (`README.md`, `scripts/readme/{build-svgs,svg-primitives,svg-diagrams}.mjs`, `docs/readme/*.svg`, `apps/core-web/tests/readme.test.ts`)**:
   - Replaced the legacy marketing `README.md` with a calm, code-verified 10-section enterprise specification using exclusively GitHub Actions workflow badges (`ci.yml`, `release.yml`) and `<picture>` light/dark vector diagrams (`architecture`, `security-model`, `ci-release-flow`, `strangler-migration`), while keeping legacy `docs/assets/*.svg` untouched on disk.
   - Added `scripts/readme/build-svgs.mjs` (`npm run readme:svgs` in `apps/core-web/package.json`) reading colors exclusively from `apps/core-web/src/ui/theme.css` (`--syn-*`) with zero hardcoded hex literals, generating byte-deterministic `-light.svg` / `-dark.svg` diagram pairs plus `docs/readme/social-preview.svg` (`1280x640`).
@@ -157,6 +189,7 @@ All notable changes to **Synapse** are documented in this file.
   - Added `.github/repo-settings.json` (single source for description, topics, feature toggles, merge-commit-only policy, security switches keeping automatic Dependabot PRs disabled, and 9 `--syn-*`-derived repository labels) plus `scripts/repo/github-settings.mjs` (`npm run repo:check` / `npm run repo:apply` via `gh`, strictly isolated from taboo GitHub settings), updated PR/issue YAML templates, `.github/release.yml` release-note categories, `.github/CODEOWNERS`, and `SECURITY.md` Private Vulnerability Reporting guidance.
 
 ### Added & Governance (`G1` — Repo Governance, Quality Ratchets, E2E & Agent Discipline)
+
 - **Local `synapse-ui` & `synapse-text` Skills, Skill Load Policy & Compact `<= 70`-Line `AGENTS.md` (`.agents/skills/{synapse-ui,synapse-text}/SKILL.md`, `.agents/rules/*`, `.agents/scripts/render-agent-files.py`, `skills-lock.json`)**:
   - Added repository-local skills `synapse-ui` (`--syn-*` tokens, `src/ui` `Button`/`ConfirmDialog`, architecture & WCAG 2.1 AA `axe` ratchets, `390`/`1440` px before/after screenshot rule, dual-environment Playwright workflow, and mandatory `ui/` -> `internal/ui/static/` co-commit discipline) and `synapse-text` (empirical `IST` language/i18n/salutation baseline across bilingual `apps/core-web` informal `"du"` and English-only `ui/`, enforcing `STOPP-Tabelle` reporting over autonomous copy unification), bringing `skills-lock.json` to `32` SHA-256-locked skills.
   - Defined the default, on-demand, and prohibited (`antislop-ui`, `polish`, `oil-ui`, `anti-ui-slop`) skill load lists, anchored the `webapp-testing` Termux (`~/bin/synapse-browser`) vs. Desktop environment rule and single-PR/CI merge discipline in `.agents/rules/`, extracted extended governance details to `.agents/rules/reference/governance-details.md`, and compacted generated `AGENTS.md` to `<= 70` lines (`40` lines, enforced by `render-agent-files.py`).
@@ -179,6 +212,7 @@ All notable changes to **Synapse** are documented in this file.
   - Added the `Final report (mandatory)` rule to `AGENTS.md` via `.agents/rules/70-final-report.md` and a single-line pointer to `AGENTS.md` in `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`, and added `test-results/` to `.gitignore`.
 
 ### Added & Architecture (`P2b` — `module.v1` Supervisor, SQLite Outbox/Jobs & Embedded Minimal UI)
+
 - **Embedded UI Architecture Decision (`docs/adr/ADR-023`, `docs/DECISIONS.md`, `docs/OPEN-QUESTIONS.md`)**:
   - **`ADR-023` (`E2`, `D8`)**: Selected **Vite + React 19 + TypeScript (`ui/`)** compiled into deterministic static assets (`internal/ui/static/`, `~205 kB` raw / `~63 kB` gzipped, `1.66 s` build, `46/47` `core-web` TSX component compatibility) and served via Go `embed.FS` under a strict zero-inline, zero-CDN `Content-Security-Policy` (`script-src 'self'; style-src 'self'`).
 - **`module.v1` Child-Process Supervisor & Reference Module (`internal/modulecontract`, `internal/modules`, `modules/echo`, `docs/contracts/module.v1.md`)**:
@@ -189,6 +223,7 @@ All notable changes to **Synapse** are documented in this file.
   - Added `/api/v2/modules` (`GET` for `admin`+`operator`; CSRF-protected `POST` start/stop/restart for `admin`), `/api/v2/jobs` (read-only `GET` for `admin`), `/api/v2/auth/status`, and the embedded minimal cockpit UI (`/` — first-start setup wizard, login + TOTP/recovery codes, read-only nodes, module controls, and admin audit/jobs views), keeping `v2.5.1` `core-web`/`core-gateway`/Compose untouched.
 
 ### Added & Architecture (`P2a` — Go Core Foundation: ADRs, Store, Vault, Audit & Auth)
+
 - **Architecture Decision Records (`docs/adr/ADR-020..022`, `docs/DECISIONS.md`)**:
   - **`ADR-020`**: Standardized pure-Go `modernc.org/sqlite` (`CGO_ENABLED=0`, single-writer WAL pool + concurrent reader pool, `_pragma` enforcement, `PRAGMA quick_check(1)`) and versioned forward-only embedded SQL migrations (`schema_migrations` checksum guard).
   - **`ADR-021` (`E17`)**: Selected `minisign` (`Ed25519`, `ISC`) for standalone release-binary signature verification with pure-Go `crypto/ed25519` verification scheduled for `P3` alongside safe A/B updates.
@@ -200,6 +235,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v2.5.1] — 2026-12-10 (Close Unauthenticated Access: Default-On WebUI Auth, Split Gateway Enrollment/Control Planes, Internal Token Auth, HTTPS Env-Token Enrollment & Master-Key Pre-Hardening)
 
 ### Security & Hardening (`P1c` — Close Unauthenticated Access)
+
 - **Authenticated `core-gateway` Control/RPC Plane & Public Enrollment Mux (`apps/core-gateway/internal_auth.go`, `enrollment_mux.go`, `main.go`, `metrics.go`, `installer_and_tunnel.go`, `internal/proxy/proxy.go`, `docker-compose.yml`, `containers/docker-compose.yml`) (`R15`, `R24`)**:
   - Split the public node-enrollment listener (`SYNAPSE_ENROLL_HTTP_ADDR`, default `:8081`, exposing only `/healthz`, `/install.sh`, `/dl/axon-linux-{amd64,arm64}`, `/api/v1/bootstrap/csr`, and token-gated `/metrics`) from the Control/RPC listener (`SYNAPSE_GATEWAY_HTTP_ADDR`, default `127.0.0.1:8082`, or `internal: true` `synapse_internal` Docker network).
   - Required constant-time `SYNAPSE_INTERNAL_TOKEN` authentication (or auto-generated `0600` `<SYNAPSE_DATA_DIR>/.synapse-internal.token`) across `/api/v1/tokens`, `/api/v1/nodes`, `/api/v1/nodes/health-targets`, `/api/v1/nodes/revoke`, `/api/v1/crl`, `/api/v1/rpc/fs`, `/api/v1/rpc/pty`, `/api/v1/pty/stream`, `/api/v1/debug`, and `/preview/*`, and removed `Access-Control-Allow-Origin: *`.
@@ -212,6 +248,7 @@ All notable changes to **Synapse** are documented in this file.
   - Updated UI and MCP enrollment helpers to emit `https://`-only install/switch commands that prompt silently (`read -r -s`) for `SYNAPSE_JOIN_TOKEN` via environment variable instead of CLI arguments, and updated `install-axon.sh`, `/install.sh`, and `axon` (`join`, `switch`, `add-core`, `run`) to consume `SYNAPSE_JOIN_TOKEN` from the environment.
 
 ### Security & Hardening (`P1b`)
+
 - **Vault Master Key Hardening & Lossless Auto-Migration (`apps/core-web/src/lib/vault/masterKey.ts`, `secretsCrypto.ts`, `secretsMigration.ts`, `vault.ts`, `docker-compose.yml`, `containers/docker-compose.yml`, `.env.example`)**:
   - Removed all hardcoded fallback and placeholder `SYNAPSE_MASTER_KEY` defaults; known defaults and keys shorter than `32` characters are now rejected fail-closed.
   - When `SYNAPSE_MASTER_KEY` is unset, Synapse lazily generates a random `0600` `.synapse-master.key` file inside the persistent data directory on first vault access.
@@ -233,6 +270,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v2.5.0] — 2026-11-02 (X.509 CRL & Instant Session Eviction, Signed Topology Bundles & Drift Simulator, Multi-Stage DAG Playbooks, Procfs Anomaly Guard, Policy-as-Code & OpenMetrics)
 
 ### Added & Improved
+
 - **X.509 Certificate Revocation List (`CRL.json`) & Instant Yamux Session Eviction (`pki/crl.go`, `pki.go`, `hub/eviction.go`, `metrics.go`)**:
   - Added persistent `CRL.json` revocation tracking (`RevokeCertSerial`, `RevokeNode`, `IsCertRevoked`, `ListRevokedCerts`) wired into `VerifyPeerCertificate` in `ServerTLSConfig()` and `RenewClientCert`.
   - Added `POST /api/v1/nodes/revoke` & `GET /api/v1/crl` on `core-gateway` and `revoke_node` / `remove_node` in `core_manage_cluster_nodes` to immediately sever active Yamux/mTLS sessions and mark revoked nodes offline across project vaults.
@@ -251,6 +289,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v2.4.0] — 2026-11-02 (Zero-Trust MCP Hardening, Tamper-Evident Audit Hash-Chain, PBKDF2-SHA256 Secret Vault, mTLS Auto-Rotation & Standalone MCP Server)
 
 ### Added & Improved
+
 - **3-Tier MCP Scope Enforcement, Per-Key Rate Limits & HMAC-SHA256 Request Signing (`auditChatAndMcp.ts`, `/api/mcp/route.ts`)**:
   - Enforced strict 3-tier scope checks (`read`, `execute`, `admin`) across all 42 MCP tools (`isAdminOnlyMcpToolCall` requires `admin` scope for `synapse_create_join_token`, secret mutations, node removal, backup restore, and approval overrides).
   - Added per-key configurable sliding-window rate limits (`rate_limit_per_min`) and optional `HMAC-SHA256` request signing (`X-Synapse-Signature` + `X-Synapse-Timestamp` 300s replay guard).
@@ -269,6 +308,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v2.3.0] — 2026-11-01 (Lexicon-Everywhere: 4-Doc Topology Bundles, Vault Search, MCP Resources, Remote Muscle Workspace Sync & Remote FS Clean-Room Guard)
 
 ### Added & Improved
+
 - **4-Document Lexicon & Visibility in Topology Bundles, Vault Search, `@`-Mentions & `/api/mcp` (`topologyAndCanaryTools.ts`, `searchEngine.ts`, `llmStreamHelpers.ts`, `/api/mcp/route.ts`)**:
   - Extended `SynapseTopologyBundle` (`core_manage_topology_bundle` `export` & `import`) with `visibility` (`"public" | "private"`) and `lexicon_docs` (`architecture_md`, `memory_md`, `milestones_md`, `agents_md`), automatically sanitized via `sanitizeBrainContentForVisibility`.
   - Extended `executeCoreVaultSearch` (`core_vault_search`) with `milestones` and `agents` scopes, added `@Milestones.md` and `@AGENTS.md` context mentions to `expandContextMentions`, and exposed `Milestones.md`, `AGENTS.md`, and `visibility` in `/api/mcp` (`synapse_get_project_state`, `resources/list`, `resources/read`).
@@ -283,6 +323,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v2.2.0] — 2026-11-01 (SolidState 4-Document AI Lexicon, Public/Private Clean-Room Governance, Scoped MCP Key Tool & 100% Ephemeral PTY GC)
 
 ### Added & Improved
+
 - **SolidState 4-Document Brain Vault Lexicon & Public/Private Clean-Room Governance (`lexiconGovernance.ts`, `vault.ts`, `promptBuilder.ts`, `BrainVaultAndWorkspaceViews.tsx`, `cartridges/solidstate-*.md`)**:
   - Expanded every project's Brain Vault to the full 4-document SolidState Lexicon (`Architecture.md`, `Memory.md` with automatic `[BB-XXX]` Blackbox numbering, `Milestones.md`, and `AGENTS.md`) with a 1-click `PUBLIC (Clean-Room)` vs. `PRIVATE (Infrastructure)` governance switcher and automatic Zero-Secret + Public Clean-Room sanitization.
 - **Scoped MCP API Key Lifecycle AI/MCP Tool (`core_manage_mcp_keys`) & 100% Ephemeral PTY Garbage Collection (`workbenchAndAuthTools.ts`, `pty_discovery.go`)**:
@@ -296,6 +337,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v2.1.0] — 2026-11-01 (1-Click Topology Bundle UI, Interactive Multi-Node Canary Control Bar & Cron/Playbook Checkpoints)
 
 ### Added & Improved
+
 - **1-Click Topology Bundle (`synapse-stack/v2.0`) Export/Import Drawer in Brain Vault (`BrainVaultAndWorkspaceViews.tsx`, `/api/projects`)**:
   - Added `export_topology_bundle` and `import_topology_bundle` to `POST /api/projects` and integrated an interactive Topology Bundle Export/Import drawer into `BrainVaultView` displaying the Pre-Flight Time-Machine `checkpoint_id` upon import.
 - **Interactive Multi-Node Canary Rollout & Fleet-Health Control Bar in Peers View (`PeersView.tsx`, `/api/projects`)**:
@@ -308,6 +350,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v2.0.0] — 2026-11-01 (Declarative Topology Bundles, Multi-Node Canary Rollouts, Enterprise Architecture Lexicon & Domain/TLS Checkpoints)
 
 ### Added & Improved
+
 - **Declarative Topology Bundles & Multi-Node Canary Rollout AI/MCP Tools (`topologyAndCanaryTools.ts`, `extendedToolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_manage_topology_bundle` (`export`, `import`) to export and atomically import complete project topologies (`synapse-stack/v2.0` schema: services, mesh links, cartridges, playbooks, cron jobs, custom domains, and secret key names) with an automatic Pre-Flight Time-Machine Checkpoint (`checkpoint_id`).
   - Added `core_cluster_canary_exec` (`canary_rollout`, `verify_fleet_health`) to execute staged canary commands across assigned Muscle nodes with automatic Pre-Flight Checkpoint creation and instant canary abort on non-zero exit code.
@@ -321,6 +364,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.9.0] — 2026-11-01 (Service-Workbench, RBAC & AI-Endpoint AI/MCP Parity, Pre-Flight GitOps/Custom-Service Checkpoints & Studio Checkpoint Badges)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Service-Workbench, RBAC & AI-Endpoint Tools (`workbenchAndAuthTools.ts`, `extendedToolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_invoke_service_action` (`GET`, `POST`, `PUT`, `DELETE`, `SQL`) and `core_manage_auth_and_ai` (`inspect_auth`, `revoke_sessions`, `configure_ai_endpoint`) so the AI Copilot and external MCP Clients have 100% full-stack control over interactive Service Action Workbench requests, WebUI RBAC/2FA status, session revocation, and LLM provider configuration.
 - **Automatic Pre-Flight Time-Machine Checkpoints on GitOps Redeploy/Teardown & Custom-Service Deploy (`gitopsDeployer.ts`, `serviceMeshAndBuilder.ts`)**:
@@ -333,6 +377,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.8.0] — 2026-11-01 (Playbooks, Custom Cartridges & Approvals AI/MCP Parity, Complete Ephemeral PTY GC & Blueprint/OTA Checkpoint Badges)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Playbook, Custom Cartridge & Approval Tools (`playbookAndApprovalTools.ts`, `extendedToolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_manage_playbooks` (`list`, `upsert`, `delete`, `create_custom_cartridge`, `delete_custom_cartridge`) and `core_manage_approvals` (`list`, `approve`, `reject`) so the AI Copilot and external MCP Clients have 100% full-stack control over scheduled AI Playbooks, custom Rule Cartridges, and `TIER_3_SUPERVISED` approval requests.
 - **Complete Ephemeral PTY Garbage Collection in Axon (`pty_discovery.go`, `pty_test.go`)**:
@@ -345,6 +390,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.7.0] — 2026-11-01 (Project & Diagnostics AI/MCP Parity, Container-Native OTA Updates with Pre-Flight Checkpoints & Firewall Checkpoint Badge)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Project & Diagnostics Tools + Schema Modularization (`extendedToolSchemas.ts`, `projectAndDiagnosticTools.ts`, `toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Modularized `toolSchemas.ts` via `extendedToolSchemas.ts` and added `core_manage_projects` (`list`, `create`, `set_planning_only`, `audit_trail`) and `core_run_platform_self_test` (`self_test`, `toggle_debug`) so the AI Copilot and external MCP Clients have 100% full-stack control over Project Brain Vaults, Planning-Only mode, Audit trails, and Full-Platform Self-Test diagnostics.
 - **Container-Native OTA Updates & Automatic Pre-Flight Time-Machine Checkpoints (`/api/system-update`)**:
@@ -357,6 +403,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.6.0] — 2026-10-31 (Firewall, Cartridges & Cluster-Nodes AI/MCP Parity, Pre-Flight Firewall Checkpoints & Ephemeral FW-PTY Reaping)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Firewall, Cartridge & Cluster-Node Tools (`firewallCartridgeAndClusterTools.ts`, `toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_manage_firewall` (`inspect`, `toggle_port_shield`, `apply_profile`, `add_ip_rule`, `remove_ip_rule`), `core_manage_cartridges` (`list`, `toggle`, `activate`, `deactivate`), and `core_manage_cluster_nodes` (`list`, `create_join_token`, `assign_node`, `unassign_node`) so the AI Copilot and external MCP Clients have 100% full-stack control over Synapse Shield firewall policies, modular AI Rule Cartridges, and Muscle node enrollment.
 - **Automatic Pre-Flight Time-Machine Checkpoints on Firewall Policy Mutations (`/api/firewall` & `firewallCartridgeAndClusterTools.ts`)**:
@@ -369,6 +416,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.5.0] — 2026-10-31 (Blueprint, Domain/TLS & OTA AI/MCP Parity, Pre-Flight Blueprint Checkpoints & Full-Platform Self-Test)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Blueprint, Domain/TLS & OTA System Tools (`blueprintDomainAndOtaTools.ts`, `toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_manage_blueprint` (`list`, `deploy`, `undeploy`), `core_manage_domain_tls` (`list`, `bind`, `unbind`), and `core_system_ota_status` (`status`) so the AI Copilot and external MCP Clients can manage 1-Click Stack Blueprints, Custom Domain & Auto-TLS Reverse-Proxy bindings (`Domains.json`), and OTA system status checks.
 - **Automatic Pre-Flight Time-Machine Checkpoints on Blueprint Deploy & Undeploy (`/api/blueprints`)**:
@@ -381,6 +429,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.4.0] — 2026-10-31 (Self-Healing & Service-Mesh AI/MCP Parity, Ephemeral Hot-Reload PTY-GC & Studio Checkpoint-Badge)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Self-Healing & Service-Mesh Tools (`resilienceAndMeshTools.ts`, `toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_manage_self_healing` (`inspect`, `configure`, `heal_now`, `simulate_crash`) and `core_probe_service_mesh` (`probe_service`, `probe_link`, `deploy_custom_service`) so the AI Copilot and external MCP Clients can manage Self-Healing policies, trigger immediate service recovery/chaos tests, probe service-mesh links, and deploy custom microservices.
 - **Ephemeral `hot-reload-*` PTY Garbage Collection in Axon (`pty_discovery.go`, `pty_test.go`)**:
@@ -393,6 +442,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.3.0] — 2026-10-31 (Studio-DevOps AI/MCP Parity, Pre-Flight Hot-Reload Time-Machine Checkpoints & 1-Click SecOps Quick-Audit)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Studio-DevOps Tools (`studioDevOpsTools.ts`, `toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_hot_reload_service_code` (`inspect`, `hot_reload`), `core_sqlite_studio` (`db_path`, `table`, `custom_sql`, `insert_row`), and `core_manage_cron_jobs` (`list`, `save`, `delete`, `run_now`) so the AI Copilot and external MCP Clients have 100% parity with the Studio UI.
 - **Automatic Pre-Flight Time-Machine Checkpoints on Live-Code Hot-Reload (`v070-studio.ts`)**:
@@ -405,6 +455,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.2.0] — 2026-10-31 (Autonomous SecOps/Watchdog AI & MCP Tools, Background Threshold Evaluator & Ephemeral GitOps/Blueprint PTY Reaping)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP SecOps/Watchdog Tools (`secopsAndWatchdogTools.ts`, `toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_manage_alerts` (`inspect`, `configure`, `test_alert`, `evaluate`) and `core_intrusion_scan` (`scan`, `block_ip`) so the AI Copilot and external MCP Clients can inspect/configure Watchdog Alert Rules, evaluate threshold breaches, scan Linux SSH auth logs for brute-force IPs, and block attackers via UFW/IPTables.
 - **Throttled Background Watchdog Threshold Evaluator (`projectTelemetrySync.ts`, `secopsAndWatchdogTools.ts`)**:
@@ -418,6 +469,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.1.0] — 2026-10-31 (AI/MCP Disaster-Recovery & Time-Machine Tools, Pre-Flight GitOps Checkpoints & 1-Click Studio Backup)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP Disaster-Recovery Tools (`disasterRecoveryTools.ts`, `toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Added `core_manage_backup` (`list`, `create`, `restore`, `delete`) and `core_manage_checkpoint` (`list`, `create`, `rollback`) so the AI Copilot and external MCP Clients can create and restore AES-256-GCM Offsite Backups and Time-Machine Server Checkpoints autonomously.
   - Added `action: "delete"` to `/api/backups`.
@@ -431,6 +483,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v1.0.0] — 2026-10-31 (General Availability GA — Production OTA Sync, Ephemeral OTA-PTY GC, Cluster Self-Test & Bilingual Docs Seal)
 
 ### Added & Improved
+
 - **Production-Standalone OTA Updater & `ota-*` Ephemeral PTY GC (`systemUpdateHelpers.ts`, `system-update/route.ts`, `pty_discovery.go`)**:
   - `gatherSystemStatus` (`/api/system-update`) now exposes `version: SYNAPSE_VERSION` (`v1.0.0`) and uses `ota-check` ephemeral PTY sessions.
   - `performCoreUpdate` automatically synchronizes `.next/static` into `.next/standalone/.next/static` on standalone deployments.
@@ -445,6 +498,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.9.0] — 2026-10-31 (Single-Source Versioning, Interactive Live-Log Studio & AI/MCP Teardown + Telemetry Parity)
 
 ### Added & Improved
+
 - **Single-Source-of-Truth Versioning (`apps/core-web/src/lib/version.ts`)**:
   - Exported `SYNAPSE_VERSION = "v0.9.0"` and `SYNAPSE_SEMVER = "0.9.0"` from a central module and bound all UI version badges (`ControlCenterChrome.tsx`, `CommandPaletteModal.tsx`, `CanvasModalsAndToolbar.tsx`, `ReverseProxyCodeAndSqliteStudios.tsx`, `AccessRulesView.tsx`, `AuditLogView.tsx`, `GitOpsStudioPanel.tsx`) and `/api/mcp` `serverInfo.version` to it, eliminating UI version drift permanently.
 - **Interactive Live-Service-Log Inspector in Studio UI (`GitOpsStudioPanel.tsx`, `serviceMeshAndBuilder.ts`)**:
@@ -457,6 +511,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.8.0] — 2026-10-31 (Axon Ephemeral-PTY Garbage Collection, GitOps Stack Teardown & 60-Sample Telemetry Sparklines)
 
 ### Added & Improved
+
 - **Axon Ephemeral-PTY Garbage Collection & Session-Cap (`agents/axon/internal/pty/pty.go`, `pty_discovery.go`)**:
   - `IsEphemeralSessionID`, `CloseSession`, and `PruneClosedAndExcessSessions` automatically reap one-shot diagnostic, backup, cron, and log PTY sessions (`offsite-bkp-*`, `chaos-resilience-*`, `cron-runner-*`, `service-logs-*`, `probe-*`, `security-radar-*`, `db-explorer-*`, `checkpoint-*`) upon completion and cap total idle sessions to prevent file-descriptor or memory leaks on long-running Muscle nodes.
 - **Complete GitOps Stack Lifecycle — Teardown & Delete (`gitopsDeployer.ts`, `/api/service-ops`, `GitOpsStudioPanel.tsx`)**:
@@ -470,6 +525,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.7.0] — 2026-10-31 (AI-Orchestrator & MCP GitOps/Log/Cron Tools, Interactive GitOps Studio UI & Background Cron Scheduler)
 
 ### Added & Improved
+
 - **AI-Orchestrator & MCP-Server Integration (`toolSchemas.ts`, `coreTools.ts`, `autonomousFallback.ts`, `/api/mcp`)**:
   - Exposed `core_deploy_git_stack`, `core_tail_service_logs` (read-scope compatible), and `core_run_due_cron_jobs` across both the built-in Copilot and the Streamable HTTP JSON-RPC 2.0 MCP Server (`/api/mcp`).
   - Added deterministic chat workflows (`gitops:`, `logs:`, `cron-due`) in `autonomousFallback.ts`.
@@ -483,6 +539,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.6.0] — 2026-10-31 (Service-Mesh & Live-Log Observability, GitOps Stack-Deployer & Autonomous Cron-Due-Runner)
 
 ### Added & Improved
+
 - **Live Service-Log-Tailer, Cross-Node Mesh-Relay & 60-Sample Telemetry History (`apps/core-web/src/lib/self-healing/serviceMeshAndBuilder.ts`)**:
   - `tailServiceLogs` (`POST /api/service-ops` -> `tail_logs` / `tail_service_logs`) retrieves live `docker logs`, `journalctl -u`, SQLite WAL state, and workspace process logs over the mTLS PTY tunnel with automated error-line detection.
   - `fetchNodeTelemetryHistory` (`POST /api/service-ops` -> `node_telemetry_history`) exposes 60-sample CPU/RAM/Disk telemetry time-series per connected Muscle node alongside cross-node mesh forwarding probes.
@@ -498,6 +555,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.5.0] — 2026-10-30 (Live Code Hot-Reload, SQLite Data Studio, Cron Runbooks, Multi-Core Mesh & Production Hardening)
 
 ### Added & Improved
+
 - **Live Code Hot-Reload Studio, SQLite Data Studio & Scheduled Cron-Runbooks (`apps/core-web/src/lib/v070-studio.ts`)**:
   - Real-time microservice code inspection and syntax-validated hot-reload (`python3 -m py_compile` with automatic `.synapse.bak` rollback on syntax errors).
   - Embedded **SQLite Data Studio** for inspecting tables, schemas, row counts, and inserting/querying rows directly over the mTLS reverse tunnel.
@@ -523,6 +581,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.4.0] — 2026-10-29 (Firewall Port-Shield, RBAC Security & Time-Machine Snapshots)
 
 ### Added & Improved
+
 - **Interactive Firewall & Port-Shield (`apps/core-web/src/lib/firewall.ts`)**:
   - Live Port-Radar (`ss -tlnp`), one-click Port-Shielding (`ufw` / `iptables` / `nftables` with `127.0.0.1` Synapse Reverse-Tunnel whitelist), Anti-Lockout SSH protection, and 15-second Dead-Man's Switch Rollback.
 - **Zero-Trust RBAC & Watchdog Alert Engine (`auth.ts`, `alerts.ts`)**:
@@ -533,6 +592,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.3.0] — 2026-10-28 (GPU-Accelerated Control Center, Unified Service Workbench & Full Bilingual UI)
 
 ### Added & Improved
+
 - **GPU-Accelerated Interactive Control Center Canvas (`InteractiveControlCenterCanvas.tsx` & `globals.css`)**:
   - Replaced expensive SVG `<feGaussianBlur>` filters with layered vector geometry and GPU-composited CSS `@keyframes` (`offset-path`, `stroke-dashoffset`, `will-change: offset-distance, transform`), eliminating frame drops during pan, zoom, and hover.
   - Invariant particle animation durations (`forwardDur`, `reverseDur`, `staggerSec`) across hover states so animated data-flow packets never jump or reset when highlighting nodes (`<1.3px` natural frame delta).
@@ -556,6 +616,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.2.0] — 2026-10-27 (Over-the-Air Rollout, DevOps AI Skills & Interview Mode)
 
 ### Added
+
 - **1-Click System Update & Over-the-Air (OTA) Muscle Rollout (`/api/system-update`)**:
   - Live Git commit synchronization for the Core Plane and automated OTA binary rollout (`/usr/local/bin/axon`) with SHA-256 verification across all connected Muscle nodes.
   - NetBird-style version & update status card in the bottom-left sidebar.
@@ -568,6 +629,7 @@ All notable changes to **Synapse** are documented in this file.
 ## [v0.1.0] — 2026-10-25 ("Brain & Muscle" Reference Architecture Release)
 
 ### Added
+
 - **Multiplexed Reverse-Tunnel Wire Protocol (`proto/tunnel.proto`)**:
   - Single outbound TCP/443 mTLS 1.3 connection multiplexed via `hashicorp/yamux` across 4 logical streams:
     - Stream 1: Atomic Filesystem Operations (`read_file`, `write_file`, `apply_unified_diff`, `list_dir`, `stat`, `delete`, octal `file_mode`).

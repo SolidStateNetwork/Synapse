@@ -20,12 +20,11 @@ from __future__ import annotations
 
 import argparse
 import os
-import platform
 import re
+import runpy
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -38,35 +37,10 @@ if hasattr(sys.stdout, "reconfigure"):
 ROOT = Path(__file__).resolve().parents[2]
 REPO_SLUG = "SolidStateNetwork/Synapse"
 STATE_REL = "memory/PROJECT_STATE.md"
-VALID_ENVIRONMENTS = ("ci", "termux", "cloud-vm", "container", "workstation")
-_WIN_DRIVE_RE = re.compile(r"^[A-Za-z]:[/\\]")
-
-
-def detect_environment(
-    env: Mapping[str, str] | None = None,
-    *,
-    system: str | None = None,
-    dockerenv_exists: bool | None = None,
-    termux_exists: bool | None = None,
-) -> str:
-    """Classify runtime into ci, termux, cloud-vm, container, or workstation."""
-    environ = os.environ if env is None else env
-    sys_name = (platform.system() if system is None else system).strip().lower()
-    override = environ.get("SYNAPSE_EXECUTION_ENV", "").strip().lower()
-    if override in VALID_ENVIRONMENTS:
-        return override
-    if environ.get("CI", "").strip().lower() in {"1", "true", "yes"} or environ.get("GITHUB_ACTIONS", "").strip().lower() == "true":
-        return "ci"
-    has_termux_dir = Path("/data/data/com.termux/files/usr").exists() if termux_exists is None else termux_exists
-    if bool(environ.get("TERMUX_VERSION", "").strip()) or "/com.termux/" in environ.get("PREFIX", "") or has_termux_dir:
-        return "termux"
-    app_data = environ.get("ANTIGRAVITY_APP_DATA_DIR", "").strip()
-    is_agy_cloud = bool(app_data) and not _WIN_DRIVE_RE.match(app_data) and sys_name not in {"windows", "darwin"}
-    if bool(environ.get("CODESPACES", "").strip()) or bool(environ.get("GITPOD_WORKSPACE_ID", "").strip()) or is_agy_cloud:
-        return "cloud-vm"
-    if Path("/.dockerenv").exists() if dockerenv_exists is None else dockerenv_exists:
-        return "container"
-    return "workstation"
+_RUNTIME_ENV = runpy.run_path(str(ROOT / ".agents" / "scripts" / "runtime_env.py"))
+VALID_ENVIRONMENTS = _RUNTIME_ENV["VALID_ENVIRONMENTS"]
+detect_host_os = _RUNTIME_ENV["detect_host_os"]
+detect_environment = _RUNTIME_ENV["detect_environment"]
 
 
 def check_workstation_mutation(
@@ -179,11 +153,12 @@ def main(argv: list[str] | None = None) -> int:
         in {"1", "true", "yes"}
     )
     env_name = detect_environment()
+    host_os = detect_host_os()
 
     print("=" * 78)
     print(f"INITIALIZING REPOSITORY : {REPO_SLUG}")
     print(f"Workspace               : {ROOT}")
-    print(f"Detected Environment    : {env_name}")
+    print(f"Detected Environment    : {env_name} ({host_os})")
     print("=" * 78)
 
     ws_allowed, ws_reason = check_workstation_mutation(env_name, allow_override)

@@ -6,7 +6,7 @@
 > 2. **Environment B — Desktop Workstation (Windows Antigravity 2.0 / macOS / Desktop Linux)**
 > 3. **Environment C — Cloud VM & Linux Container (`cloud-vm` / `container`: Ubuntu 24.04 Cloud Devboxes, Codespaces, Gitpod)**
 
-`playbooks/scripts/init-repo.py` and `.agents/scripts/session-start-lexicon.py` automatically classify the active host into `ci`, `termux`, `cloud-vm`, `container`, or `workstation` (override via `SYNAPSE_EXECUTION_ENV`). Workstation-only mutations (such as unprompted remote `main` rebases) are automatically skipped outside `workstation` unless `--allow-workstation-mutations` (`SYNAPSE_ALLOW_WORKSTATION_MUTATIONS=1`) is explicitly passed.
+`playbooks/scripts/init-repo.py` and `.agents/scripts/session-start-lexicon.py` (via `.agents/scripts/runtime_env.py`) automatically classify the active host OS (`windows`, `macos`, `linux`, `posix`) and execution profile (`ci`, `termux`, `cloud-vm`, `container`, or `workstation`, overridable via `SYNAPSE_EXECUTION_ENV`). `ANTIGRAVITY_APP_DATA_DIR` is classified as `cloud-vm` strictly on Linux/POSIX hosts (never on Windows, macOS, MSYS2/MinGW/Cygwin, or WSL, and never when the path has a Windows drive, UNC, backslash, or drive-mount prefix such as `C:/...`), so a local Windows workstation running Antigravity 2.0 always stays `workstation` (`windows`). Workstation-only mutations (such as unprompted remote `main` rebases) are automatically skipped outside `workstation` unless `--allow-workstation-mutations` (`SYNAPSE_ALLOW_WORKSTATION_MUTATIONS=1`) is explicitly passed.
 
 ---
 
@@ -118,7 +118,7 @@ Cloud development environments (such as Ubuntu 24.04 cloud devboxes, Antigravity
 ### 3.1 Non-Destructive Bootstrap (`.agents/environment.json` & Lifecycle Hooks)
 
 - **Repository Bootstrap:** [`.agents/environment.json`](../.agents/environment.json) runs exclusively `git config core.hooksPath .githooks` inside the repository clone (zero network downloads, zero background daemons, and zero `--global` host mutations).
-- **Portable Lifecycle Hooks:** [`.agents/hooks.json`](../.agents/hooks.json) invokes [`.agents/scripts/run-lexicon-hook.sh`](../.agents/scripts/run-lexicon-hook.sh) safely whether the host sets `CWD` to the repository root or `.agents/`. The wrapper probes a working `python3 -B` first, falls back to `python -B`, and emits `{}` (`exit 0`) if Python is absent. Both `SessionStart` (`< 4 KB`) and `Stop` hooks auto-detect modern (`hook_event_name`) and legacy (`injectSteps` / `terminationReason`) JSON schemas on `stdin`.
+- **Portable Lifecycle & Pre-Commit Hooks:** [`.agents/hooks.json`](../.agents/hooks.json) invokes [`.agents/scripts/run-lexicon-hook.sh`](../.agents/scripts/run-lexicon-hook.sh) safely whether the host sets `CWD` to the repository root or `.agents/`. Both `.githooks/pre-commit` and `.agents/scripts/run-lexicon-hook.sh` probe `python3 -B -c "import sys" >/dev/null 2>&1` before choosing `python3`, falling back cleanly to `python -B` when Windows' inactive `WindowsApps\python3.exe` Microsoft Store stub is on `PATH` (and `run-lexicon-hook.sh` emits `{}` with `exit 0` if no working Python interpreter is present). Both `SessionStart` (`< 4 KB`) and `Stop` hooks auto-detect modern (`hook_event_name`) and legacy (`injectSteps` / `terminationReason`) JSON schemas on `stdin`.
 
 ### 3.2 Toolchain Alignment (`python3`, `gh`, Go `1.27.5`, Node 22 & Playwright)
 
