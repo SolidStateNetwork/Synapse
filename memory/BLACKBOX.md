@@ -37,6 +37,14 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-065] 2026-12-16 12:15 (CET) – [ARCH-LEXICON / HOOKS / v2.5.1] Enforce Linux/POSIX-Only `ANTIGRAVITY_APP_DATA_DIR` Classification & Windows `python3` Stub Hook Fallback
+- **Actor:** Antigravity (Gemini)
+- **Type:** `ARCHITECTURE` | `SECURITY` | `TEST`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Guarantee that local Windows (and macOS / MSYS2 / WSL) workstations running Antigravity 2.0 stay classified as `workstation` (`windows`) rather than `cloud-vm` when `ANTIGRAVITY_APP_DATA_DIR` is set, and prevent Windows' inactive `WindowsApps\python3.exe` Microsoft Store stub from breaking `.githooks/pre-commit` or lifecycle hook wrappers.
+- **Completed Steps:** Extracted single-source `detect_host_os` and `detect_environment` into `.agents/scripts/runtime_env.py` (consumed by `playbooks/scripts/init-repo.py` and `.agents/scripts/session-start-lexicon.py`), allowing `ANTIGRAVITY_APP_DATA_DIR` to trigger `cloud-vm` strictly on Linux/POSIX hosts without Windows drive/UNC/mount prefixes (`C:/...`, `C:\...`, `/c/...`, `/mnt/c/...`, `/cygdrive/c/...`) or Windows/MSYS2/Cygwin/WSL environment markers; updated `.githooks/pre-commit` and `.agents/scripts/run-lexicon-hook.sh` to probe `python3 -B -c "import sys" >/dev/null 2>&1` before selecting `python3` with clean fallback to `python -B`, while adding `< 300`-line Python ceiling checks and `playbooks/scripts/verify-lexicon-completeness.py` execution to `.githooks/pre-commit`; added `.agents/scripts/test_windows_guardrails.py` and registered `runtime_env.py` + `test_windows_guardrails.py` in `REQUIRED_FILES`; and updated `docs/ENVIRONMENTS.md`, `CHANGELOG.md`, and `memory/PROJECT_STATE.md`.
+- **Verification:** `verify-lexicon-completeness.py` (`169` mandatory artifacts, `BLACKBOX.md` `645 <= 650` lines, `0` leaks), `render-agent-files.py --check` (`4/4` up to date), `verify-skills-lock.py` (`36` pinned skills), `unittest discover -s .agents/scripts -p 'test_*.py' -v` (`20/20` passed incl. live Windows host `workstation`/`windows` and simulated `WindowsApps/python3` stub fallback), `sh -n`/`bash -n` across `9` shell scripts + live `.githooks/pre-commit` execution, 4-module `go vet` + 4-platform `CGO_ENABLED=0 go build ./cmd/synapse`, and `apps/core-web` `prettier`, `tsc --noEmit`, `lint` (`7` baseline warnings), `npm audit --audit-level=high` (`EXIT 0`), and `npm test` (`97/97` across `13` suites) passed; local `shellcheck` and `-race` skipped on Windows without `shellcheck`/`gcc` and verified in Linux CI (`ci.yml`).
+
 ### [BB-064] 2026-12-16 10:50 (CET) – [ARCH-LEXICON / CI / v2.5.1] Harden Multi-Device Portability, Compact Dual-Schema Hooks, Clean-Room Hygiene & On-Demand Skill Routing
 - **Actor:** Antigravity (Gemini)
 - **Type:** `ARCHITECTURE` | `SECURITY` | `TEST`

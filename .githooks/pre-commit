@@ -4,6 +4,9 @@
 # =============================================================================
 set -euo pipefail
 
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$REPO_ROOT"
+
 STAGED_DIFF=$(git diff --cached --unified=0 || true)
 
 # 1. Block Private Keys
@@ -30,19 +33,66 @@ if echo "$STAGED_DIFF" | grep -E "^\+.*(10\.[2]0\.20\.[0-9]+|10\.1[0]\.[12]\.[0-
   exit 1
 fi
 
-# 4. Enforce < 500 lines for Go files and < 600 lines for TS/TSX files
-OVERSIZE_GO=$(find cmd internal modules proto apps/core-gateway agents/axon -type f -name "*.go" -exec awk 'FNR == 500 { print FILENAME }' {} +)
-if [ -n "$OVERSIZE_GO" ]; then
-  echo "❌ [PRE-COMMIT BLOCKED] Go files exceeding 500 lines detected:" >&2
-  echo "$OVERSIZE_GO" >&2
-  exit 1
+# 4. Enforce < 500 lines for Go files, < 600 lines for TS/TSX files, and < 300 lines for Python scripts
+GO_DIRS=()
+for d in cmd internal modules proto apps/core-gateway agents/axon; do
+  if [ -d "$d" ]; then
+    GO_DIRS+=("$d")
+  fi
+done
+if [ "${#GO_DIRS[@]}" -gt 0 ]; then
+  OVERSIZE_GO=$(find "${GO_DIRS[@]}" -type f -name "*.go" -exec awk 'FNR == 500 { print FILENAME }' {} +)
+  if [ -n "$OVERSIZE_GO" ]; then
+    echo "❌ [PRE-COMMIT BLOCKED] Go files exceeding 500 lines detected:" >&2
+    echo "$OVERSIZE_GO" >&2
+    exit 1
+  fi
 fi
 
-OVERSIZE_TS=$(find apps/core-web/src ui/src -type f \( -name "*.ts" -o -name "*.tsx" \) -exec awk 'FNR == 600 { print FILENAME }' {} +)
-if [ -n "$OVERSIZE_TS" ]; then
-  echo "❌ [PRE-COMMIT BLOCKED] TypeScript/React files exceeding 600 lines detected:" >&2
-  echo "$OVERSIZE_TS" >&2
-  exit 1
+TS_DIRS=()
+for d in apps/core-web/src ui/src; do
+  if [ -d "$d" ]; then
+    TS_DIRS+=("$d")
+  fi
+done
+if [ "${#TS_DIRS[@]}" -gt 0 ]; then
+  OVERSIZE_TS=$(find "${TS_DIRS[@]}" -type f \( -name "*.ts" -o -name "*.tsx" \) -exec awk 'FNR == 600 { print FILENAME }' {} +)
+  if [ -n "$OVERSIZE_TS" ]; then
+    echo "❌ [PRE-COMMIT BLOCKED] TypeScript/React files exceeding 600 lines detected:" >&2
+    echo "$OVERSIZE_TS" >&2
+    exit 1
+  fi
+fi
+
+PY_DIRS=()
+for d in .agents/scripts playbooks/scripts; do
+  if [ -d "$d" ]; then
+    PY_DIRS+=("$d")
+  fi
+done
+if [ "${#PY_DIRS[@]}" -gt 0 ]; then
+  OVERSIZE_PY=$(find "${PY_DIRS[@]}" -maxdepth 1 -type f -name "*.py" -exec awk 'FNR == 300 { print FILENAME }' {} +)
+  if [ -n "$OVERSIZE_PY" ]; then
+    echo "❌ [PRE-COMMIT BLOCKED] Python scripts exceeding 300 lines detected:" >&2
+    echo "$OVERSIZE_PY" >&2
+    exit 1
+  fi
+fi
+
+# 5. Probe working Python 3 interpreter (`python3` first, falling back cleanly to `python -B`
+# when Windows' inactive `WindowsApps\python3.exe` stub is on PATH) and run lexicon verification.
+PYTHON_BIN=""
+if command -v python3 >/dev/null 2>&1 && python3 -B -c "import sys" >/dev/null 2>&1 </dev/null; then
+  PYTHON_BIN="python3"
+elif command -v python >/dev/null 2>&1 && python -B -c "import sys" >/dev/null 2>&1 </dev/null; then
+  PYTHON_BIN="python"
+fi
+
+if [ -n "$PYTHON_BIN" ] && [ -f "playbooks/scripts/verify-lexicon-completeness.py" ]; then
+  if ! LEXICON_OUT=$("$PYTHON_BIN" -B playbooks/scripts/verify-lexicon-completeness.py 2>&1); then
+    printf '%s\n' "$LEXICON_OUT" >&2
+    exit 1
+  fi
 fi
 
 exit 0

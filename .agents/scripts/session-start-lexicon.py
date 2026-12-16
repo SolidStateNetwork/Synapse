@@ -10,19 +10,19 @@ Supports both modern (`hook_event_name` -> `hookSpecificOutput`) and legacy
 from __future__ import annotations
 
 import json
-import os
-import platform
 import re
+import runpy
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
 from pathlib import Path
 
+_RUNTIME_ENV = runpy.run_path(str(Path(__file__).resolve().with_name("runtime_env.py")))
 MAX_PAYLOAD_BYTES = 4096
 MAX_MESSAGE_BYTES = 3500
-VALID_ENVIRONMENTS = ("ci", "termux", "cloud-vm", "container", "workstation")
-_WIN_DRIVE_RE = re.compile(r"^[A-Za-z]:[/\\]")
+VALID_ENVIRONMENTS = _RUNTIME_ENV["VALID_ENVIRONMENTS"]
+detect_host_os = _RUNTIME_ENV["detect_host_os"]
+detect_environment = _RUNTIME_ENV["detect_environment"]
 
 ENV_GUIDANCE: dict[str, str] = {
     "termux": (
@@ -51,33 +51,6 @@ ENV_GUIDANCE: dict[str, str] = {
         "work one `<type>/<slug>` branch and one PR at a time."
     ),
 }
-
-
-def detect_environment(
-    env: Mapping[str, str] | None = None,
-    *,
-    system: str | None = None,
-    dockerenv_exists: bool | None = None,
-    termux_exists: bool | None = None,
-) -> str:
-    """Classify runtime into ci, termux, cloud-vm, container, or workstation."""
-    environ = os.environ if env is None else env
-    sys_name = (platform.system() if system is None else system).strip().lower()
-    override = environ.get("SYNAPSE_EXECUTION_ENV", "").strip().lower()
-    if override in VALID_ENVIRONMENTS:
-        return override
-    if environ.get("CI", "").strip().lower() in {"1", "true", "yes"} or environ.get("GITHUB_ACTIONS", "").strip().lower() == "true":
-        return "ci"
-    has_termux_dir = Path("/data/data/com.termux/files/usr").exists() if termux_exists is None else termux_exists
-    if bool(environ.get("TERMUX_VERSION", "").strip()) or "/com.termux/" in environ.get("PREFIX", "") or has_termux_dir:
-        return "termux"
-    app_data = environ.get("ANTIGRAVITY_APP_DATA_DIR", "").strip()
-    is_agy_cloud = bool(app_data) and not _WIN_DRIVE_RE.match(app_data) and sys_name not in {"windows", "darwin"}
-    if bool(environ.get("CODESPACES", "").strip()) or bool(environ.get("GITPOD_WORKSPACE_ID", "").strip()) or is_agy_cloud:
-        return "cloud-vm"
-    if Path("/.dockerenv").exists() if dockerenv_exists is None else dockerenv_exists:
-        return "container"
-    return "workstation"
 
 
 def write_session_marker(repo_root: Path) -> None:
