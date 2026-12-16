@@ -5,3 +5,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-001 to BB-006](./BLACKBOX-BB-001-to-BB-006.md) — rotated during the P3b Slice1a Probe Foundation closeout.
 - [BB-007](./BLACKBOX-BB-007.md) — rotated during the accessible uptime preview.
 - [BB-008](./BLACKBOX-BB-008.md) — rotated unchanged during the compact dashboard fix.
+- [BB-009](./BLACKBOX-BB-009.md) — rotated unchanged during the embedded UI projects rename wrap fix.
