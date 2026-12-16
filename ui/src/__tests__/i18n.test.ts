@@ -219,3 +219,49 @@ test("P3b health catalog: shadow-mode copy, probe states, error classes, and 503
   assert.equal(localizeApiError(healthDown, tDe), de["error.module_not_running"]);
   assert.equal(localizeApiError(healthDown, tEn), en["error.module_not_running"]);
 });
+
+test("P3b Slice 3b host telemetry catalog: bilingual health.hosts_* keys and placeholder interpolation", () => {
+  const requiredKeys = [
+    "health.hosts_title",
+    "health.hosts_subtitle",
+    "health.hosts_count_badge",
+    "health.hosts_region_label",
+    "health.hosts_loading",
+    "health.hosts_error",
+    "health.hosts_empty",
+    "health.hosts_col_node",
+    "health.hosts_col_status",
+    "health.hosts_col_cpu",
+    "health.hosts_col_ram",
+    "health.hosts_col_disk",
+    "health.hosts_col_services",
+    "health.hosts_col_containers",
+    "health.hosts_col_arch",
+    "health.hosts_col_snapshot",
+    "health.hosts_col_actions",
+    "health.hosts_status_online",
+    "health.hosts_status_offline",
+    "health.hosts_action_history",
+    "health.hosts_history_title",
+    "health.hosts_history_subtitle",
+    "health.hosts_history_region_label",
+    "health.hosts_history_close",
+    "health.hosts_history_loading",
+    "health.hosts_history_empty",
+    "health.hosts_history_error",
+  ];
+  for (const key of requiredKeys) {
+    assert.ok(key in en, `missing en['${key}']`);
+    assert.ok(key in de, `missing de['${key}']`);
+  }
+  assert.match(en["health.hosts_empty"], /core-gateway/);
+  assert.match(de["health.hosts_empty"], /core-gateway/);
+  assert.equal(
+    translate("en", "health.hosts_history_title", { node: "edge-node-01" }),
+    "Host Metrics History — edge-node-01"
+  );
+  assert.equal(
+    translate("de", "health.hosts_history_title", { node: "edge-node-01" }),
+    "Metrik-Verlauf — edge-node-01"
+  );
+});

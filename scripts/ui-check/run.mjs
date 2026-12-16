@@ -7,12 +7,27 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UsageError, helpText, parseArgs } from "./args.mjs";
-import { SeedError, bootstrapInstance, seedInstance, startTargetServer, waitForModules } from "./bootstrap.mjs";
+import {
+  SeedError,
+  bootstrapInstance,
+  seedInstance,
+  startTargetServer,
+  waitForHostMetrics,
+  waitForModules,
+} from "./bootstrap.mjs";
 import { chromiumLaunchOptions, probePlaywright } from "./browser.mjs";
 import { loadCatalogs } from "./catalog.mjs";
 import { ensureDir, healthRoleCheck, runGroup, widgetRoleCheck } from "./matrix.mjs";
 import { buildResult, consoleLine, exitCodeFor, renderSummary, utcStamp } from "./report.mjs";
-import { StartupError, binaryName, buildBinary, buildUi, checkUiDrift, startServer } from "./server.mjs";
+import {
+  StartupError,
+  binaryName,
+  buildBinary,
+  buildUi,
+  checkUiDrift,
+  startFakeGatewayServer,
+  startServer,
+} from "./server.mjs";
 import { VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -93,7 +108,7 @@ async function main() {
   const outDir = path.resolve(REPO_ROOT, opts.out ?? path.join("test-results", "ui-check", utcStamp()));
   const shotsDir = ensureDir(path.join(outDir, "shots"));
   const cleanups = [];
-  const ctxPending = { server: null, target: null, dataDir: null };
+  const ctxPending = { server: null, target: null, gateway: null, dataDir: null };
   let tmpDir = null;
   let keepInfo = null;
   const runCleanups = async () => {
@@ -159,20 +174,41 @@ async function main() {
       fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
       const target = await startTargetServer();
       cleanups.push(target.close);
-      const server = await startServer({ binary, dataDir, modules: opts.modules });
+      const gateway = await startFakeGatewayServer();
+      cleanups.push(gateway.close);
+      const server = await startServer({
+        binary,
+        dataDir,
+        modules: opts.modules,
+        gatewayControlUrl: gateway.url,
+        internalToken: gateway.internalToken,
+      });
       cleanups.push(server.stop);
       base = server.base;
       log(`[ui-check] synapse listening on ${base}`);
       tPhase = mark("startMs", tPhase);
       ctxPending.server = server;
       ctxPending.target = target;
+      ctxPending.gateway = gateway;
       ctxPending.dataDir = dataDir;
     }
 
     const browser = await pw.chromium.launch(chromiumLaunchOptions(process.env));
     cleanups.push(() => browser.close());
     meta.versions.chromium = browser.version();
-    const ctx = { browser, AxeBuilder: pw.AxeBuilder, base, catalogs, shotsDir, repoRoot: REPO_ROOT, seeded: mode === "spawned", log, versions: meta.versions };
+    const hostsSeeded = mode === "spawned" && opts.modules.includes("health");
+    const ctx = {
+      browser,
+      AxeBuilder: pw.AxeBuilder,
+      base,
+      catalogs,
+      shotsDir,
+      repoRoot: REPO_ROOT,
+      seeded: mode === "spawned",
+      hostsSeeded,
+      log,
+      versions: meta.versions,
+    };
     const rows = [];
     const expectedAbsent = [];
     const pick = (phase, role) => plan.planned.filter((p) => p.view.phase === phase && p.role === role);
@@ -189,9 +225,18 @@ async function main() {
       const boot = await bootstrapInstance({ base, setupTokenPath: ctxPending.server.setupTokenPath });
       creds = { admin: boot.admin, operator: boot.operator };
       await waitForModules(boot.api, opts.modules);
+      if (opts.modules.includes("health") && ctxPending.gateway) {
+        await waitForHostMetrics(boot.api, ctxPending.gateway.nodeCount);
+      }
       if (opts.modules.includes("widgets") && opts.modules.includes("status")) {
-        seedFacts = await seedInstance(boot.api, { targetUrl: ctxPending.target.url, modules: opts.modules });
-        log(`[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, 2 status pages, projects`);
+        seedFacts = await seedInstance(boot.api, {
+          targetUrl: ctxPending.target.url,
+          modules: opts.modules,
+          expectedHosts: ctxPending.gateway ? ctxPending.gateway.nodeCount : 0,
+        });
+        log(
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, 2 status pages, projects`
+        );
       } else {
         ctx.seeded = false;
         log("[ui-check] widgets/status modules disabled: seeding skipped, seeded views will fail visibly");

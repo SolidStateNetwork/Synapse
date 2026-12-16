@@ -299,6 +299,40 @@ export interface HealthRefreshResponse {
   coalesced: boolean;
 }
 
+export interface HealthHostMetric {
+  id: number;
+  node_id: string;
+  ts: string;
+  online: boolean;
+  cpu_percent: number;
+  ram_percent: number;
+  ram_used_bytes: number;
+  ram_total_bytes: number;
+  disk_percent: number;
+  disk_used_bytes: number;
+  disk_total_bytes: number;
+  services_total: number;
+  services_healthy: number;
+  containers_total: number;
+  containers_healthy: number;
+  os_arch: string;
+  hostname: string;
+}
+
+export interface HealthHostsResponse {
+  ok: boolean;
+  mode: "shadow";
+  hosts: HealthHostMetric[];
+  module_available: boolean;
+}
+
+export interface HealthHostMetricsResponse {
+  ok: boolean;
+  mode: "shadow";
+  node_id: string;
+  metrics: HealthHostMetric[];
+}
+
 export class ApiV2Error extends Error {
   readonly status: number;
   readonly serverError?: string;
@@ -413,6 +447,11 @@ export function badgeClassForState(state: string): string {
     default:
       return "syn-badge";
   }
+}
+
+/** Maps host telemetry online boolean consistently onto the shared state badge classes. */
+export function badgeClassForHostOnline(online: boolean): string {
+  return badgeClassForState(online ? "online" : "offline");
 }
 
 /** True when the Core reports that an opt-in shadow module is not running or unavailable (HTTP 503). */

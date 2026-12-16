@@ -83,25 +83,39 @@ test("planViews rejects unknown view ids", () => {
   assert.throws(() => planViews(VIEWS, { views: ["nope"], roles: ["admin"], mode: "spawned", haveCreds: { admin: true, operator: true } }), /unknown view/);
 });
 
-test("health views cover health, health-edit, health-edit-save, and health-confirm, and healthRoleCheck enforces operator read-only", () => {
+test("health views cover health, health-host-history, health-edit, health-edit-save, and health-confirm, and healthRoleCheck enforces operator read-only", () => {
   const ids = new Set(VIEWS.map((v) => v.id));
-  for (const id of ["health", "health-edit", "health-edit-save", "health-confirm"]) {
+  for (const id of ["health", "health-host-history", "health-edit", "health-edit-save", "health-confirm"]) {
     assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
   }
+  const historyView = VIEWS.find((v) => v.id === "health-host-history");
+  assert.deepEqual(historyView?.roles, ["admin", "operator"]);
+  assert.equal(historyView?.seeded, true);
+
   const rows = [
-    { id: "health", role: "admin", facts: { monitors: 4, createForms: 1, editButtons: 4, deleteButtons: 4, readOnlyHint: 0 } },
-    { id: "health", role: "operator", facts: { monitors: 4, createForms: 0, editButtons: 0, deleteButtons: 0, readOnlyHint: 1 } },
+    { id: "health", role: "admin", facts: { monitors: 4, hosts: 2, createForms: 1, editButtons: 4, deleteButtons: 4, readOnlyHint: 0 } },
+    { id: "health", role: "operator", facts: { monitors: 4, hosts: 2, createForms: 0, editButtons: 0, deleteButtons: 0, readOnlyHint: 1 } },
   ];
-  const okCheck = healthRoleCheck(rows, { healthMonitors: 4 });
+  const okCheck = healthRoleCheck(rows, { healthMonitors: 4, healthHosts: 2 });
   assert.ok(okCheck);
   assert.equal(okCheck.ok, true);
+
+  const missingHosts = healthRoleCheck(
+    [
+      rows[0],
+      { id: "health", role: "operator", facts: { monitors: 4, hosts: 0, createForms: 0, editButtons: 0, deleteButtons: 0, readOnlyHint: 1 } },
+    ],
+    { healthMonitors: 4, healthHosts: 2 }
+  );
+  assert.ok(missingHosts);
+  assert.equal(missingHosts.ok, false);
 
   const leakedEdit = healthRoleCheck(
     [
       rows[0],
-      { id: "health", role: "operator", facts: { monitors: 4, createForms: 0, editButtons: 1, deleteButtons: 0, readOnlyHint: 1 } },
+      { id: "health", role: "operator", facts: { monitors: 4, hosts: 2, createForms: 0, editButtons: 1, deleteButtons: 0, readOnlyHint: 1 } },
     ],
-    { healthMonitors: 4 }
+    { healthMonitors: 4, healthHosts: 2 }
   );
   assert.ok(leakedEdit);
   assert.equal(leakedEdit.ok, false);

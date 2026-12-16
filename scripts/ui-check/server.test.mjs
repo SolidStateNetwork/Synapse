@@ -4,8 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createApiClient, randomPassword, redact } from "./bootstrap.mjs";
-import { binaryName, checkUiDrift, parseListenLine, parseSetupTokenPath } from "./server.mjs";
+import { createApiClient, randomPassword, redact, waitForHostMetrics } from "./bootstrap.mjs";
+import {
+  GATEWAY_NODE_FIXTURES,
+  binaryName,
+  checkUiDrift,
+  parseListenLine,
+  parseSetupTokenPath,
+  randomInternalToken,
+  startFakeGatewayServer,
+} from "./server.mjs";
 
 test("parseListenLine extracts the loopback base URL from the synapse stderr banner", () => {
   const line = "[synapse] Go Core foundation listening on http://127.0.0.1:41235 (data_dir=/tmp/x)\n";
@@ -97,4 +105,78 @@ test("api client errors include status and server message but never the request 
     assert.ok(!err.message.includes("top-secret-pass"));
     return true;
   });
+});
+
+test("startFakeGatewayServer authenticates GET /api/v1/nodes with >=32-char token and returns 404 on /api/v1/tokens", async () => {
+  const tokA = randomInternalToken();
+  const tokB = randomInternalToken();
+  assert.ok(tokA.length >= 32);
+  assert.notEqual(tokA, tokB);
+  assert.equal(GATEWAY_NODE_FIXTURES.length, 2);
+
+  const gw = await startFakeGatewayServer();
+  try {
+    assert.match(gw.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.ok(gw.internalToken.length >= 32);
+    assert.equal(gw.nodeCount, 2);
+
+    // Missing or wrong internal token -> 401
+    const unauth = await fetch(`${gw.url}/api/v1/nodes`);
+    assert.equal(unauth.status, 401);
+    const wrongTok = await fetch(`${gw.url}/api/v1/nodes`, {
+      headers: { "X-Synapse-Internal-Token": "wrong-token" },
+    });
+    assert.equal(wrongTok.status, 401);
+
+    // Non-GET on /api/v1/nodes -> 405 or 404
+    const postNodes = await fetch(`${gw.url}/api/v1/nodes`, {
+      method: "POST",
+      headers: { "X-Synapse-Internal-Token": gw.internalToken },
+    });
+    assert.equal(postNodes.status, 404);
+
+    // /api/v1/tokens stays 404 so existing enroll notCovered behavior is preserved
+    const tokensRes = await fetch(`${gw.url}/api/v1/tokens`, {
+      method: "POST",
+      headers: { "X-Synapse-Internal-Token": gw.internalToken },
+    });
+    assert.equal(tokensRes.status, 404);
+
+    // Authenticated GET /api/v1/nodes returns 2 clean-room synthetic nodes
+    const okRes = await fetch(`${gw.url}/api/v1/nodes`, {
+      headers: { "X-Synapse-Internal-Token": gw.internalToken },
+    });
+    assert.equal(okRes.status, 200);
+    const body = await okRes.json();
+    assert.equal(Array.isArray(body.nodes), true);
+    assert.equal(body.nodes.length, 2);
+    assert.deepEqual(
+      body.nodes.map((n) => n.node_id),
+      ["edge-node-01", "worker-node-02"]
+    );
+    for (const node of body.nodes) {
+      assert.match(node.hostname, /\.example\.invalid$/);
+      assert.ok(node.last_heartbeat.timestamp_unix > 0);
+    }
+  } finally {
+    await gw.close();
+  }
+});
+
+test("waitForHostMetrics resolves once /api/v2/health/hosts returns expected host rows", async () => {
+  let attempts = 0;
+  const fakeApi = {
+    async call(method, p) {
+      assert.equal(method, "GET");
+      assert.equal(p, "/api/v2/health/hosts");
+      attempts += 1;
+      return {
+        ok: true,
+        hosts: attempts < 2 ? [{ node_id: "edge-node-01" }] : [{ node_id: "edge-node-01" }, { node_id: "worker-node-02" }],
+      };
+    },
+  };
+  const hosts = await waitForHostMetrics(fakeApi, 2, 2000);
+  assert.equal(hosts.length, 2);
+  assert.equal(attempts, 2);
 });

@@ -1,9 +1,111 @@
 // Build, start and stop the synapse binary for a spawned ui-check run; embedded UI drift warning.
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 
 export class StartupError extends Error {}
+
+/** Per-run >= 32-char internal token for the loopback fake core-gateway; never printed or written to reports. */
+export function randomInternalToken() {
+  return crypto.randomBytes(32).toString("base64url");
+}
+
+export const GATEWAY_NODE_FIXTURES = [
+  {
+    node_id: "edge-node-01",
+    hostname: "edge-node-01.example.invalid",
+    os_arch: "linux/amd64",
+    online: true,
+    last_heartbeat: {
+      hostname: "edge-node-01.example.invalid",
+      os_arch: "linux/amd64",
+      cpu_percent: 21.4,
+      ram_percent: 38.8,
+      ram_used_bytes: 6_674_378_752,
+      ram_total_bytes: 17_179_869_184,
+      disk_percent: 40.5,
+      disk_used_bytes: 52_183_859_200,
+      disk_total_bytes: 128_849_018_880,
+      services: [
+        { healthy: true, container_name: "traefik-edge" },
+        { healthy: true, container_name: "coredns-cache" },
+        { healthy: true, container_name: "metrics-exporter" },
+        { healthy: true, container_name: "" },
+      ],
+    },
+  },
+  {
+    node_id: "worker-node-02",
+    hostname: "worker-node-02.example.invalid",
+    os_arch: "linux/arm64",
+    online: false,
+    last_heartbeat: {
+      hostname: "worker-node-02.example.invalid",
+      os_arch: "linux/arm64",
+      cpu_percent: 78.6,
+      ram_percent: 84.2,
+      ram_used_bytes: 7_232_995_328,
+      ram_total_bytes: 8_589_934_592,
+      disk_percent: 71.3,
+      disk_used_bytes: 48_962_627_174,
+      disk_total_bytes: 68_719_476_736,
+      services: [
+        { healthy: true, container_name: "queue-worker" },
+        { healthy: false, container_name: "batch-runner" },
+        { healthy: true, container_name: "" },
+      ],
+    },
+  },
+];
+
+function tokensMatch(expected, actual) {
+  if (typeof actual !== "string" || actual.length === 0) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(actual, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Loopback-only fake core-gateway (127.0.0.1:0) answering exclusively GET /api/v1/nodes.
+ * /api/v1/tokens and all other routes return 404 so existing enroll notCovered behavior stays unchanged.
+ */
+export async function startFakeGatewayServer() {
+  const internalToken = randomInternalToken();
+  const baseUnix = Math.floor(Date.now() / 1000);
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    if (req.method !== "GET" || pathname !== "/api/v1/nodes") {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "not found" }));
+      return;
+    }
+    const provided = req.headers["x-synapse-internal-token"];
+    const headerVal = Array.isArray(provided) ? provided[0] : provided;
+    if (!tokensMatch(internalToken, headerVal)) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "unauthorized" }));
+      return;
+    }
+    const nodes = GATEWAY_NODE_FIXTURES.map((node, idx) => ({
+      ...node,
+      last_heartbeat: {
+        ...node.last_heartbeat,
+        timestamp_unix: baseUnix - (idx + 1) * 30,
+      },
+    }));
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ nodes }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    internalToken,
+    nodeCount: GATEWAY_NODE_FIXTURES.length,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
 
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
@@ -83,21 +185,40 @@ export function stopChild(child, timeoutMs = 5000) {
 }
 
 /** Starts synapse on 127.0.0.1:0 and resolves once the listen banner reports the bound port. */
-export function startServer({ binary, dataDir, modules, timeoutMs = 20000 }) {
+export function startServer({
+  binary,
+  dataDir,
+  modules,
+  gatewayControlUrl = "",
+  internalToken = "",
+  timeoutMs = 20000,
+}) {
   return new Promise((resolve, reject) => {
     // An empty SYNAPSE_ENABLED_MODULES keeps the explicit --modules flag authoritative.
-    const env = { ...process.env, SYNAPSE_ENABLED_MODULES: "", SYNAPSE_CORE_HTTP_ADDR: "" };
-    const child = spawn(binary, ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")], {
+    const env = {
+      ...process.env,
+      SYNAPSE_ENABLED_MODULES: "",
+      SYNAPSE_CORE_HTTP_ADDR: "",
+      SYNAPSE_INTERNAL_TOKEN: internalToken || "",
+    };
+    const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
+    if (gatewayControlUrl) {
+      args.push("--gateway-control-url", gatewayControlUrl);
+    }
+    const child = spawn(binary, args, {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    const scrub = (text) => (internalToken ? String(text).split(internalToken).join("[redacted]") : String(text));
     let stderr = "";
     let settled = false;
     const fail = (msg) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      void stopChild(child).then(() => reject(new StartupError(`${msg}\n--- synapse stderr (tail) ---\n${stderr.slice(-2000)}`)));
+      void stopChild(child).then(() =>
+        reject(new StartupError(`${msg}\n--- synapse stderr (tail) ---\n${scrub(stderr.slice(-2000))}`))
+      );
     };
     const timer = setTimeout(() => fail(`synapse did not report "listening on" within ${timeoutMs} ms`), timeoutMs);
     child.stdout.on("data", () => {});
@@ -111,7 +232,7 @@ export function startServer({ binary, dataDir, modules, timeoutMs = 20000 }) {
           base,
           child,
           setupTokenPath: parseSetupTokenPath(stderr) ?? path.join(dataDir, ".synapse-setup.token"),
-          stderrTail: () => stderr.slice(-2000),
+          stderrTail: () => scrub(stderr.slice(-2000)),
           stop: () => stopChild(child),
         });
       }

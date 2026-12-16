@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P3b Slice 3b Host & Container Telemetry UI in Embedded Health Tab, `BB-069`)
+
+- Add typed `HealthHostMetric`, `HealthHostsResponse`, and `HealthHostMetricsResponse` contracts plus `badgeClassForHostOnline` in `ui/src/api.ts`, pure locale-aware formatters (`formatBytes`, `formatPercent`, `formatHealthyRatio`, `hostMetricsPath`) in `ui/src/healthHelpers.ts` (`100.00%` line/branch/function coverage), `27` matching `de`/`en` `health.hosts_*` keys (`401` keys total, informal `"du"`), and dedicated `ui/src/components/HealthHostsSection.tsx` mounted in `HealthViews.tsx` (`< 600` lines per file, `styles.css` unchanged, `0` raw hex literals, `0` `window.confirm`) rendering read-only host & container snapshots and a per-node `limit=25` **Host Metrics History** sub-card with `Escape`/Close opener focus return for both `admin` and `operator`; rebuild `internal/ui/static/`.
+- Extend `scripts/ui-check/` (`server.mjs`, `bootstrap.mjs`, `matrix.mjs`, `views.mjs`, `run.mjs`, `README.md`) with a loopback-only fake `core-gateway` (`127.0.0.1:0`, per-run random `>= 32`-char `SYNAPSE_INTERNAL_TOKEN`, answering exclusively `GET /api/v1/nodes` with two clean-room `*.example.invalid` nodes while keeping `/api/v1/tokens` `404`) and a dedicated `health-host-history` browser view across `admin` and `operator`, `1440` and `390` px, and `de` and `en` (`115/115` combined UI tests, `57/57` UI-only tests at `99.59%` instrumented line coverage, and **`164/164` clean** Playwright + WCAG 2.1 AA `axe` captures with `0` warnings).
+
 ### Added (P3b Slice 3a Host & Container Telemetry Core Persistence, Gateway Ingestion & Shadow API, `BB-068`)
 
 - Add forward-only SQLite migration `0006_p3b_host_metrics.sql` (`LatestSchemaVersion = 6`) and `internal/store/health_host_metrics.go` (`InsertHostMetric`, `ListLatestHostMetrics`, `ListHostMetrics`, `PruneHostMetricsBefore`) persisting sanitized node and container snapshots (`UNIQUE(node_id, ts)`, newest-first history bounded to `1..500`, daily 30-day UTC retention retaining the exact cutoff row, and zero `remote_addr`, secret, or container environment/command columns).

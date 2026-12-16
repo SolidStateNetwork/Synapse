@@ -68,6 +68,19 @@ export async function waitForModules(api, names, timeoutMs = 20000) {
   throw new SeedError(`modules not healthy after ${timeoutMs} ms: ${last.map((m) => `${m.name}=${m.status}`).join(", ") || "none"}`);
 }
 
+/** Polls GET /api/v2/health/hosts until GatewayHostSource has persisted at least expectedCount rows. */
+export async function waitForHostMetrics(api, expectedCount, timeoutMs = 15000) {
+  const deadline = performance.now() + timeoutMs;
+  let last = [];
+  while (performance.now() < deadline) {
+    const res = await api.call("GET", "/api/v2/health/hosts");
+    last = res.hosts || [];
+    if (last.length >= expectedCount) return last;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new SeedError(`expected >= ${expectedCount} host telemetry row(s) after ${timeoutMs} ms, got ${last.length}`);
+}
+
 /** POST /api/v2/auth/setup with the one-time token; creates admin + operator with random passwords. */
 export async function bootstrapInstance({ base, setupTokenPath, fetchImpl }) {
   const setupToken = fs.readFileSync(setupTokenPath, "utf8").trim();
@@ -118,8 +131,11 @@ export const HEALTH_FIXTURES = (targetUrl) => [
   { id: "standby-http", name: "Paused Maintenance Target", kind: "http", target: "http://192.0.2.10:8080/healthz", expected_status: 200, timeout_ms: 1500, interval_s: 120, failure_threshold: 3, recovery_threshold: 1, enabled: false },
 ];
 
-/** Seeds every view with data; returns facts used by role checks (e.g. admin-only widget count and health monitor count). */
-export async function seedInstance(api, { targetUrl, modules = ["echo", "widgets", "status", "health"] }) {
+/** Seeds every view with data; returns facts used by role checks (e.g. admin-only widget count and health monitor/host counts). */
+export async function seedInstance(
+  api,
+  { targetUrl, modules = ["echo", "widgets", "status", "health"], expectedHosts = 0 }
+) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
   const widgets = WIDGET_FIXTURES(targetUrl);
   for (const w of widgets) await api.call("POST", "/api/v2/widgets", w);
@@ -149,5 +165,11 @@ export async function seedInstance(api, { targetUrl, modules = ["echo", "widgets
   await api.call("POST", "/api/v2/status/pages", { slug: "customer-portal", title: "Customer Portal" });
 
   const adminOnly = widgets.filter((w) => w.roles && !w.roles.includes("operator")).length;
-  return { widgets: widgets.length, adminOnlyWidgets: adminOnly, healthMonitors: healthMonitors.length };
+  const healthHosts = !modules || modules.includes("health") ? expectedHosts : 0;
+  return {
+    widgets: widgets.length,
+    adminOnlyWidgets: adminOnly,
+    healthMonitors: healthMonitors.length,
+    healthHosts,
+  };
 }

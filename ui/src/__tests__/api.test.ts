@@ -4,7 +4,10 @@ import {
   API_V2_BASE,
   ApiV2Error,
   CSRF_HEADER,
+  type HealthHostMetricsResponse,
+  type HealthHostsResponse,
   assertApiV2Path,
+  badgeClassForHostOnline,
   badgeClassForState,
   badgeClassForStatus,
   isModuleNotRunningError,
@@ -150,4 +153,57 @@ test("isModuleNotRunningError only matches 503 shadow-module unavailable API err
   );
   assert.equal(isModuleNotRunningError(new ApiV2Error("x", { status: 500, serverError: "module not running" })), false);
   assert.equal(isModuleNotRunningError(new Error("module not running")), false);
+});
+
+test("badgeClassForHostOnline and typed /health/hosts* responses match shadow contract", async () => {
+  assert.equal(badgeClassForHostOnline(true), "syn-badge syn-badge-ok");
+  assert.equal(badgeClassForHostOnline(false), "syn-badge syn-badge-err");
+
+  const sampleHost = {
+    id: 1,
+    node_id: "edge-node-01",
+    ts: "2026-12-16T15:00:00Z",
+    online: true,
+    cpu_percent: 21.4,
+    ram_percent: 38.75,
+    ram_used_bytes: 6_657_199_308,
+    ram_total_bytes: 17_179_869_184,
+    disk_percent: 40.5,
+    disk_used_bytes: 52_076_478_464,
+    disk_total_bytes: 128_849_018_880,
+    services_total: 4,
+    services_healthy: 4,
+    containers_total: 3,
+    containers_healthy: 3,
+    os_arch: "linux/amd64",
+    hostname: "edge-node-01.example.invalid",
+  };
+
+  const hostsRes = await requestApiV2<HealthHostsResponse>("/health/hosts", {
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({ ok: true, mode: "shadow", hosts: [sampleHost], module_available: true }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      ),
+  });
+  assert.equal(hostsRes.mode, "shadow");
+  assert.equal(hostsRes.hosts[0].node_id, "edge-node-01");
+
+  const metricsRes = await requestApiV2<HealthHostMetricsResponse>(
+    "/health/hosts/edge-node-01/metrics?limit=25",
+    {
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            mode: "shadow",
+            node_id: "edge-node-01",
+            metrics: [sampleHost],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        ),
+    }
+  );
+  assert.equal(metricsRes.node_id, "edge-node-01");
+  assert.equal(metricsRes.metrics.length, 1);
 });
