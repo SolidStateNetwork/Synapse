@@ -7,3 +7,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-008](./BLACKBOX-BB-008.md) — rotated unchanged during the compact dashboard fix.
 - [BB-009](./BLACKBOX-BB-009.md) — rotated unchanged during the embedded UI projects rename wrap fix.
 - [BB-010](./BLACKBOX-BB-010.md) — rotated unchanged during the portable lifecycle hooks, Cloud VM profile, and on-demand skill-routing hardening.
+- [BB-011](./BLACKBOX-BB-011.md) — rotated unchanged during the deterministic gateway hub teardown and Go coverage parser fix.

@@ -55,8 +55,14 @@ type Hub struct {
 	VaultRoot     string
 	mu            sync.RWMutex
 	vaultMu       sync.Mutex
+	lifecycleMu   sync.Mutex
 	nodes         map[string]*ConnectedNode
 	historyByNode map[string][]tunnelv1.TelemetrySample
+	listeners     map[net.Listener]struct{}
+	activeConns   map[net.Conn]struct{}
+	activeBg      int
+	idleCh        chan struct{}
+	closed        bool
 	debugEnabled  bool
 	debugEvents   []DebugEvent
 	caCertPEM     []byte
@@ -138,12 +144,16 @@ func (h *Hub) GetDebugEvents() []DebugEvent {
 
 // ServeMTLS accepts incoming mTLS connections from Axon nodes and multiplexes them via hashicorp/yamux.
 func (h *Hub) ServeMTLS(listener net.Listener) error {
+	if !h.beginServe(listener) {
+		return net.ErrClosed
+	}
+	defer h.endServe(listener)
 	for {
 		rawConn, err := listener.Accept()
 		if err != nil {
 			return err
 		}
-		go h.handleConnection(rawConn)
+		h.startConnection(rawConn)
 	}
 }
 
@@ -168,6 +178,10 @@ func (h *Hub) handleConnection(rawConn net.Conn) {
 		return
 	}
 	_ = rawConn.SetDeadline(time.Time{})
+	if h.isClosed() {
+		_ = rawConn.Close()
+		return
+	}
 
 	state := tlsConn.ConnectionState()
 	if len(state.PeerCertificates) == 0 {
@@ -244,7 +258,7 @@ func (h *Hub) handleConnection(rawConn net.Conn) {
 		if err != nil {
 			return
 		}
-		go h.handleNodeInitiatedStream(node, stream)
+		h.startNodeStream(node, stream)
 	}
 }
 
@@ -276,12 +290,15 @@ func (h *Hub) handleNodeInitiatedStream(node *ConnectedNode, stream net.Conn) {
 	node.mu.Unlock()
 
 	h.RecordEvent("telemetry", node.NodeID, "StreamTypeTelemetry opened by Muscle node", 0, nil)
-	go h.syncHealthTargetsFromVaultsToNode(node.NodeID)
+	h.startVaultTargetSync(node.NodeID)
 
 	for {
+		if h.isClosed() {
+			return
+		}
 		_ = stream.SetReadDeadline(time.Now().Add(20 * time.Second))
 		var beat tunnelv1.NodeHeartbeat
-		if err := tunnelv1.ReadFrame(stream, &beat); err != nil {
+		if err := tunnelv1.ReadFrame(stream, &beat); err != nil || h.isClosed() {
 			return
 		}
 		_ = stream.SetReadDeadline(time.Time{})

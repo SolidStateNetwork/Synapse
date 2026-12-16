@@ -110,6 +110,7 @@ func TestHubVaultAssignmentAndTelemetrySync(t *testing.T) {
 func TestHubYamuxRPCStreamsAndTelemetryStream(t *testing.T) {
 	tmpDir := t.TempDir()
 	h := NewHub(tmpDir)
+	t.Cleanup(func() { _ = h.Close() })
 	h.SetDebugEnabled(true)
 	if !h.IsDebugEnabled() {
 		t.Fatalf("expected debug mode to be enabled")
@@ -232,7 +233,7 @@ func TestHubYamuxRPCStreamsAndTelemetryStream(t *testing.T) {
 
 	// 4. Test handleNodeInitiatedStream telemetry heartbeat loop
 	beatClient, beatServer := net.Pipe()
-	go h.handleNodeInitiatedStream(cNode, beatServer)
+	h.startNodeStream(cNode, beatServer)
 	_ = tunnelv1.WriteFrame(beatClient, tunnelv1.StreamHeader{StreamType: tunnelv1.StreamTypeTelemetry})
 	_ = tunnelv1.WriteFrame(beatClient, tunnelv1.NodeHeartbeat{
 		NodeID:        "node-a",
@@ -243,7 +244,7 @@ func TestHubYamuxRPCStreamsAndTelemetryStream(t *testing.T) {
 		Services:      []tunnelv1.ServiceHealthStatus{{ServiceID: "svc-1", Port: 3000, Healthy: true, LatencyMs: 4}},
 	})
 	_ = beatClient.Close()
-	time.Sleep(30 * time.Millisecond)
+	h.Wait()
 
 	nodes := h.ListNodes()
 	if len(nodes) != 1 || !nodes[0].Online || nodes[0].LastHeartbeat == nil {
@@ -259,6 +260,7 @@ func TestHubYamuxRPCStreamsAndTelemetryStream(t *testing.T) {
 func TestHubServeMTLSLiveSessionReplacementAndVaultTargetSync(t *testing.T) {
 	vaultDir := t.TempDir()
 	h := NewHub(vaultDir)
+	t.Cleanup(func() { _ = h.Close() })
 	h.SetDebugEnabled(true)
 
 	// Offline error paths for OpenStream, ExecFs, ExecPty, PushHealthTargets
@@ -347,50 +349,25 @@ func TestHubServeMTLSLiveSessionReplacementAndVaultTargetSync(t *testing.T) {
 	}()
 
 	dialNode := func() (*yamux.Session, net.Conn) {
-		tok := auth.CreateJoinToken("proj-mtls", tunnelv1.Tier1Unleashed, time.Minute)
-		priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		csrDER, _ := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
-			Subject: pkix.Name{CommonName: "mtls-node-1"},
-		}, priv)
-		csrPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})
-		certPEM, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
-			JoinToken: tok.Token,
-			NodeID:    "mtls-node-1",
-			CSRPerm:   csrPEM,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		keyDER, _ := x509.MarshalECPrivateKey(priv)
-		keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
-		cliCert, _ := tls.X509KeyPair(certPEM, keyPEM)
-		pool := x509.NewCertPool()
-		pool.AppendCertsFromPEM(auth.CACertPEM)
-		conn, err := tls.Dial("tcp", tlsLis.Addr().String(), &tls.Config{
-			Certificates: []tls.Certificate{cliCert},
-			RootCAs:      pool,
-			MinVersion:   tls.VersionTLS13,
-			ServerName:   "synapse-core-gateway",
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		sess, err := yamux.Server(conn, yamux.DefaultConfig())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return sess, conn
+		return dialTestMTLSNode(t, auth, tlsLis.Addr().String(), "proj-mtls", "mtls-node-1")
 	}
 
 	// First connection + replacement by second connection
 	sess1, conn1 := dialNode()
 	defer conn1.Close()
 	defer sess1.Close()
-	time.Sleep(20 * time.Millisecond)
+	waitForCondition(t, 3*time.Second, "initial mTLS session registration", func() bool {
+		return len(h.ListNodes()) == 1
+	})
 
 	sess2, conn2 := dialNode()
 	defer conn2.Close()
 	defer sess2.Close()
+	select {
+	case <-sess1.CloseChan():
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for replaced Yamux session to close")
+	}
 
 	// Open non-telemetry stream first (ignored cleanly by handleNodeInitiatedStream)
 	nonTel, _ := sess2.OpenStream()
@@ -463,13 +440,10 @@ func TestHubServeMTLSLiveSessionReplacementAndVaultTargetSync(t *testing.T) {
 	}
 
 	// Wait until all 62 heartbeats are processed (last CPU == 61.0)
-	for i := 0; i < 100; i++ {
+	waitForCondition(t, 5*time.Second, "all 62 heartbeats processed", func() bool {
 		nodes := h.ListNodes()
-		if len(nodes) == 1 && nodes[0].LastHeartbeat != nil && nodes[0].LastHeartbeat.CPUPercent == 61.0 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+		return len(nodes) == 1 && nodes[0].LastHeartbeat != nil && nodes[0].LastHeartbeat.CPUPercent == 61.0
+	})
 	if defProj := h.ResolveDefaultProjectID(); defProj == "" {
 		t.Fatalf("expected non-empty ResolveDefaultProjectID, got %q", defProj)
 	}
@@ -479,8 +453,11 @@ func TestHubServeMTLSLiveSessionReplacementAndVaultTargetSync(t *testing.T) {
 	_ = conn2.Close()
 	_ = sess1.Close()
 	_ = conn1.Close()
-	for i := 0; i < 50 && len(h.ListNodes()) > 0; i++ {
-		time.Sleep(10 * time.Millisecond)
+	_ = tlsLis.Close()
+	if err := h.Close(); err != nil {
+		t.Fatalf("Close hub: %v", err)
 	}
-	time.Sleep(25 * time.Millisecond)
+	if got := len(h.ListNodes()); got != 0 {
+		t.Fatalf("expected 0 connected nodes after Close, got %d", got)
+	}
 }

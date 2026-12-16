@@ -29,7 +29,8 @@ for mod in . proto apps/core-gateway agents/axon; do
       FAILED=1
     fi
     # Avoid `grep | head` under pipefail (SIGPIPE makes a successful match look failed).
-    cov="$(printf '%s\n' "${out}" | grep -oE '[0-9]+\.[0-9]+%' | tr -d '%' | awk 'NR==1 { print; exit }' || true)"
+    # Match specifically Go's `coverage: NN.N% of statements` report token, never arbitrary log percentages.
+    cov="$(printf '%s\n' "${out}" | grep -oE 'coverage:[[:space:]]*[0-9]+\.[0-9]+% of statements' | grep -oE '[0-9]+\.[0-9]+' | awk '{ last = $0 } END { if (NR > 0) print last }' || true)"
     if [ -z "${cov}" ]; then
       echo "::error::Missing coverage output for ${pkg}"
       FAILED=1
