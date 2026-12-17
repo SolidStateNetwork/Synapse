@@ -82,7 +82,7 @@ REQUIRED_FILES = [
     "internal/minisign/publickey.go",
     "internal/minisign/verify.go",
     "internal/minisign/checksums.go",
-    "internal/api/server.go",
+    "internal/api/server.go", "internal/api/handlers_metrics.go", "internal/api/handlers_alerts.go",
     "internal/api/handlers_projects_tokens.go",
     "internal/audit/audit.go",
     "internal/auth/service.go",

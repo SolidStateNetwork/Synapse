@@ -219,6 +219,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Status:    domain.status,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
+		DataDir:   dataDir,
+		Config: api.ServerConfig{
+			DataDir:      dataDir,
+			MetricsToken: strings.TrimSpace(os.Getenv(api.MetricsTokenEnvVar)),
+		},
 	})
 	if err != nil {
 		return err

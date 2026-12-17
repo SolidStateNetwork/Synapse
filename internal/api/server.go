@@ -30,27 +30,38 @@ const (
 	// DefaultListenAddr binds cmd/synapse strictly to loopback in P2a.
 	DefaultListenAddr = "127.0.0.1:8090"
 	// CoreVersion tracks the active v2.5.1 repository baseline without a version bump in P2a.
-	CoreVersion  = "v2.5.1"
-	maxJSONBytes = 1 << 20 // 1 MiB
+	CoreVersion = "v2.5.1"
+	// MetricsTokenEnvVar gates GET /api/v2/metrics (closed-by-default 404 when unset).
+	MetricsTokenEnvVar = "SYNAPSE_METRICS_TOKEN"
+	maxJSONBytes       = 1 << 20 // 1 MiB
 )
+
+// ServerConfig holds runtime configuration options for the Go Core HTTP server.
+type ServerConfig struct {
+	DataDir      string
+	MetricsToken string
+}
 
 // Dependencies groups all initialized subsystems wired into the v2 HTTP server.
 type Dependencies struct {
-	Store     *store.Store
-	Audit     *audit.Logger
-	Auth      *auth.Service
-	NodeHub   *hub.Hub
-	Modules   *modules.Supervisor
-	Events    *events.Outbox
-	Jobs      *jobs.Queue
-	Projects  *projects.Service
-	Tokens    *projects.TokenIssuer
-	Widgets   *widgetsvc.Service
-	Health    *healthsvc.Service
-	Status    *statussvc.Service
-	UI        http.Handler
-	Version   string
-	StartedAt time.Time
+	Store        *store.Store
+	Audit        *audit.Logger
+	Auth         *auth.Service
+	NodeHub      *hub.Hub
+	Modules      *modules.Supervisor
+	Events       *events.Outbox
+	Jobs         *jobs.Queue
+	Projects     *projects.Service
+	Tokens       *projects.TokenIssuer
+	Widgets      *widgetsvc.Service
+	Health       *healthsvc.Service
+	Status       *statussvc.Service
+	UI           http.Handler
+	Version      string
+	StartedAt    time.Time
+	DataDir      string
+	MetricsToken string
+	Config       ServerConfig
 }
 
 // Server serves the Synapse P2a/P2b Go Core HTTP API and embedded minimal cockpit UI.
@@ -71,6 +82,14 @@ func NewServer(deps Dependencies) (*Server, error) {
 	if deps.StartedAt.IsZero() {
 		deps.StartedAt = time.Now().UTC()
 	}
+	if strings.TrimSpace(deps.Config.DataDir) == "" {
+		deps.Config.DataDir = strings.TrimSpace(deps.DataDir)
+	}
+	deps.DataDir = strings.TrimSpace(deps.Config.DataDir)
+	if strings.TrimSpace(deps.Config.MetricsToken) == "" {
+		deps.Config.MetricsToken = strings.TrimSpace(deps.MetricsToken)
+	}
+	deps.MetricsToken = strings.TrimSpace(deps.Config.MetricsToken)
 	uiH := deps.UI
 	if uiH == nil {
 		var err error
@@ -138,6 +157,10 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleWidgetsRoute(w, r)
 		case "/api/v2/health":
 			s.handleHealthRoute(w, r)
+		case "/api/v2/metrics":
+			s.handleMetricsRoute(w, r)
+		case "/api/v2/alerts":
+			s.handleAlertsRoute(w, r)
 		default:
 			if strings.HasPrefix(r.URL.Path, "/api/v2/health/") {
 				s.handleHealthRoute(w, r)
