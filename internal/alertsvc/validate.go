@@ -84,7 +84,7 @@ func isValidChannel(ch string) bool {
 }
 
 func isValidEventType(et string) bool {
-	return len(et) <= 64 && eventTypePattern.MatchString(et)
+	return len(et) <= 64 && !strings.HasPrefix(et, "alerts.") && eventTypePattern.MatchString(et)
 }
 
 func isValidEntitySlug(id string) bool {

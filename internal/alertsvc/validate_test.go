@@ -76,6 +76,7 @@ func TestValidateRuleInputCases(t *testing.T) {
 		{name: "overlong name rejected", mutate: func(r *RuleInput) { r.Name = strings.Repeat("x", 81) }, wantErr: true},
 		{name: "empty event_types rejected", mutate: func(r *RuleInput) { r.EventTypes = nil }, wantErr: true},
 		{name: "invalid event_type rejected", mutate: func(r *RuleInput) { r.EventTypes = []string{"INVALID"} }, wantErr: true},
+		{name: "self alerts.* event_type rejected", mutate: func(r *RuleInput) { r.EventTypes = []string{TopicIncidentOpened} }, wantErr: true},
 		{name: "invalid severity rejected", mutate: func(r *RuleInput) { r.Severities = []string{"fatal"} }, wantErr: true},
 		{name: "unknown entity filter prefix rejected", mutate: func(r *RuleInput) { r.EntityFilter = "host:abc" }, wantErr: true},
 		{name: "invalid entity filter slug rejected", mutate: func(r *RuleInput) { r.EntityFilter = "bad/slug" }, wantErr: true},

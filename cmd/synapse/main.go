@@ -27,6 +27,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
+	"github.com/SolidStateNetwork/Synapse/modules/alerts"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
@@ -176,6 +177,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		gatewayControlURL: fdFlags.gatewayControlURL,
 		sup:               sup,
 		store:             st,
+		vault:             v,
 		audit:             aud,
 		outbox:            outbox,
 	})
@@ -217,6 +219,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Widgets:   domain.widgets,
 		Health:    domain.health,
 		Status:    domain.status,
+		Alerts:    domain.alerts,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
 		DataDir:   dataDir,
@@ -296,6 +299,8 @@ func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.W
 		return health.RunProcess(ctx, args[1:], version, stdout, stderr)
 	case status.ModuleName:
 		return status.RunProcess(ctx, args[1:], version, stdout, stderr)
+	case alerts.ModuleName:
+		return alerts.RunProcess(ctx, args[1:], version, stdout, stderr)
 	default:
 		return fmt.Errorf("unknown built-in module.v1 target %q", name)
 	}
