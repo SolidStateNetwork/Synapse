@@ -1,7 +1,7 @@
 # Module: `alerts`
 
-- **Status:** `IMPLEMENTED (P4 Slice 1a stateless engine; Core persistence, outbox & API follow in Slice 1b)`
-- **Phase:** `P4` (Read-only `/api/v2/alerts` in `P3c`/Stage 2; stateless `modules/alerts` engine + `notify` consolidation in `P4 Slice 1a` per [`ADR-028`](../../docs/adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md); Core `0007` persistence, `internal/alertsvc`, mutating API & Replacement Gate in `P4 Slice 1b`/Stage 3)
+- **Status:** `IMPLEMENTED (P4 Slice 1a stateless engine + Slice 1b Core 0007 persistence & internal/alertsvc; CLI opt-in & mutating API follow in Slice 1c)`
+- **Phase:** `P4` (Read-only `/api/v2/alerts` in `P3c`/Stage 2; stateless `modules/alerts` engine + `notify` consolidation in `P4 Slice 1a` per [`ADR-028`](../../docs/adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md); Core `0007` persistence & `internal/alertsvc` in `P4 Slice 1b`; CLI/supervisor opt-in, mutating `/api/v2/alerts/*` API & Replacement Gate in `P4 Slice 1c`/Stage 3)
 - **Replaces / Integrates:** Class `(a)` — replaces legacy alert and morning-briefing scripts (after the `P4` Replacement Gate) and embeds a Go standard-library `net/smtp` client; Class `(b)` — dispatches mobile push via external `ntfy` and optional host mail relay ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)). Permanently absorbs [`notify`](../notify/README.md) (`ADR-028`).
 
 ## Purpose
@@ -19,8 +19,8 @@ Implements [`module.v1`](../../docs/contracts/module.v1.md) (`ModuleName = "aler
 
 ## Data / Events (Core-Owned in `P4 Slice 1b`, `ADR-028`)
 
-- **Core Tables (`Slice 1b` migration `0007`):** `alert_rules`, `alert_silences`, `alert_incidents`, `alert_deliveries`, `alert_briefings`.
-- **Outbox Events (`Slice 1b` `internal/alertsvc`):** Consumes `health.check.down`, `health.check.recovered`, `health.cert.expiring`, `health.node.anomaly`, `backup.run.failed`, `security.intrusion.detected`, `panic.lockdown.triggered`; emits `alerts.incident.opened`, `alerts.incident.resolved`, `alerts.notification.queued`.
+- **Core Tables (`Slice 1b` migration `0007_p4_alerts.sql`):** `alert_rules` (`200`-rule cap), `alert_silences` (`100`-active-silence cap), `alert_incidents` (partial unique active `dedup_key` index), `alert_deliveries` (secret-free status/code/`error_class` rows; channel credentials encrypted via Vault scope `"alerts"`, purpose `"module:alerts:channels"`), `alert_briefings`.
+- **Outbox Events (`Slice 1b` `internal/alertsvc`):** Consumes `health.check.down`, `health.check.recovered`, `health.cert.expiring`, `health.node.anomaly`, `backup.run.failed`, `security.intrusion.detected`, `panic.lockdown.triggered`; emits `alerts.incident.opened`, `alerts.incident.resolved`, `alerts.notification.queued` via transactional `Store.CommitAlertTransition` + `Outbox.PublishTx` (`alerts:<dedup_key>:<action>:<unix_ts>`).
 
 ## Non-Goals
 
