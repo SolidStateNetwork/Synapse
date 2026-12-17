@@ -15,13 +15,14 @@ function displayPath(repoRoot, file) {
   return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
 }
 
-function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded }) {
+function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSeeded }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
   return {
     page,
     seeded,
     hostsSeeded,
+    alertsSeeded,
     t: tr.t,
     re: tr.re,
     goto: (p) => page.goto(base + p),
@@ -93,6 +94,7 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     lang,
     seeded: ctx.seeded,
     hostsSeeded: ctx.hostsSeeded,
+    alertsSeeded: ctx.alertsSeeded,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -171,6 +173,53 @@ export function healthRoleCheck(rows, seedFacts) {
     id: "health-role-readonly",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectMonitors} monitor(s)${hostNote} + create/edit/delete controls (${adminOk ? "ok" : "mismatch"}), operator sees ${expectMonitors} monitor(s)${hostNote} read-only with 0 create/edit/delete controls (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees Alerts CRUD/channel/briefing controls + Ack; operator sees identical rules/silences/incidents + Ack and 0 admin controls. */
+export function alertsRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "alerts" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.alertRules || admin.length === 0 || operator.length === 0) return null;
+  const expectRules = seedFacts.alertRules;
+  const expectSilences = seedFacts.alertSilences ?? 0;
+  const adminOk = admin.every(
+    (f) =>
+      f.rules === expectRules &&
+      f.silences === expectSilences &&
+      f.incidents >= 1 &&
+      f.ackButtons >= 1 &&
+      f.generateBriefingButtons === 1 &&
+      f.ruleCreateForms === 1 &&
+      f.silenceForms === 1 &&
+      f.channelForms === 1 &&
+      f.ruleEditButtons === expectRules &&
+      f.ruleDeleteButtons === expectRules &&
+      f.silenceDeleteButtons === expectSilences &&
+      f.channelActionButtons >= 3 &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      f.rules === expectRules &&
+      f.silences === expectSilences &&
+      f.incidents >= 1 &&
+      f.ackButtons >= 1 &&
+      f.generateBriefingButtons === 0 &&
+      f.ruleCreateForms === 0 &&
+      f.silenceForms === 0 &&
+      f.channelForms === 0 &&
+      f.ruleEditButtons === 0 &&
+      f.ruleDeleteButtons === 0 &&
+      f.silenceDeleteButtons === 0 &&
+      f.channelActionButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "alerts-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectRules} rule(s), ${expectSilences} silence(s), Ack + CRUD/channel/briefing controls (${adminOk ? "ok" : "mismatch"}); operator sees read-only tables + Ack and 0 admin forms/buttons (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

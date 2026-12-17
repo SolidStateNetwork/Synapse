@@ -14,3 +14,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-015](./BLACKBOX-BB-015.md) — rotated unchanged during the P4 Slice 1a stateless `modules/alerts` engine and `ADR-028` delivery.
 - [BB-016](./BLACKBOX-BB-016.md) — rotated unchanged during the P4 Slice 1b Core SQLite migration `0007` and `internal/alertsvc` delivery.
 - [BB-017](./BLACKBOX-BB-017.md) — rotated unchanged during the P4 Slice 1c `synapse module alerts` CLI/supervisor wiring and `/api/v2/alerts/*` API delivery.
+- [BB-018](./BLACKBOX-BB-018.md) — rotated unchanged during the P4 Slice 1d bilingual embedded Alerts tab and `180/180` browser/`axe` matrix delivery.

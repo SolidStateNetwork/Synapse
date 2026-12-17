@@ -14,6 +14,8 @@ import {
   type WidgetItem,
   requestApiV2,
 } from "./api";
+import type { AlertRule, AlertRulesResponse } from "./alertsApi";
+import { AlertsPanel } from "./components/AlertsViews";
 import { FirstStartSetupWizard, LoginView, TOTPManagementCard } from "./components/AuthViews";
 import {
   AuditAndJobsAdminPanel,
@@ -34,6 +36,7 @@ type TabID =
   | "widgets"
   | "status"
   | "health"
+  | "alerts"
   | "enroll"
   | "audit"
   | "security";
@@ -59,17 +62,20 @@ export default function App(): React.ReactElement {
   const [statusModuleAvailable, setStatusModuleAvailable] = useState(false);
   const [healthMonitors, setHealthMonitors] = useState<HealthMonitor[]>([]);
   const [healthModuleAvailable, setHealthModuleAvailable] = useState(false);
+  const [alertRules, setAlertRules] = useState<AlertRule[]>([]);
+  const [alertsModuleAvailable, setAlertsModuleAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
   const loadShadowModuleData = useCallback(async () => {
-    // Widgets, status, and health are opt-in shadow modules; their reads never block the rest of the dashboard.
-    const [widgetRes, statusRes, healthRes] = await Promise.allSettled([
+    // Widgets, status, health, and alerts are opt-in shadow modules; their reads never block the rest of the dashboard.
+    const [widgetRes, statusRes, healthRes, alertsRes] = await Promise.allSettled([
       requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
       requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
       requestApiV2<{ ok: boolean; monitors: HealthMonitor[]; module_available: boolean }>(
         "/health/monitors"
       ),
+      requestApiV2<AlertRulesResponse>("/alerts/rules"),
     ]);
     if (widgetRes.status === "fulfilled") {
       setWidgets(widgetRes.value.items || []);
@@ -88,6 +94,12 @@ export default function App(): React.ReactElement {
       setHealthModuleAvailable(Boolean(healthRes.value.module_available));
     } else {
       setRawError(healthRes.reason);
+    }
+    if (alertsRes.status === "fulfilled") {
+      setAlertRules(alertsRes.value.rules || []);
+      setAlertsModuleAvailable(Boolean(alertsRes.value.module_available));
+    } else {
+      setRawError(alertsRes.reason);
     }
   }, []);
 
@@ -289,6 +301,13 @@ export default function App(): React.ReactElement {
         >
           {t("tabs.health", { count: formatNumber(healthMonitors.length) })}
         </button>
+        <button
+          type="button"
+          className={activeTab === "alerts" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("alerts")}
+        >
+          {t("tabs.alerts", { count: formatNumber(alertRules.length) })}
+        </button>
         {isAdmin ? (
           <button
             type="button"
@@ -361,6 +380,16 @@ export default function App(): React.ReactElement {
         <HealthPanel
           monitors={healthMonitors}
           moduleAvailable={healthModuleAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "alerts" ? (
+        <AlertsPanel
+          rules={alertRules}
+          moduleAvailable={alertsModuleAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

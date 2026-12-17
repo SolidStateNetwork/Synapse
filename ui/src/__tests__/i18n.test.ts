@@ -265,3 +265,42 @@ test("P3b Slice 3b host telemetry catalog: bilingual health.hosts_* keys and pla
     "Metrik-Verlauf — edge-node-01"
   );
 });
+
+test("P4 Slice 1d alerts catalog: bilingual alerts.* keys, shadow copy, and 503 alerts-module-unavailable localization", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  for (const key of [
+    "tabs.alerts",
+    "alerts.title",
+    "alerts.shadow_banner",
+    "alerts.module_unavailable",
+    "alerts.operator_hint",
+    "alerts.incidents_title",
+    "alerts.rules_title",
+    "alerts.silences_title",
+    "alerts.channels_title",
+    "alerts.deliveries_title",
+    "alerts.briefings_title",
+    "alerts.action_ack",
+    "alerts.generate_briefing",
+    "alerts.rule_form_create_title",
+    "alerts.rule_form_edit_title",
+    "alerts.silence_form_title",
+    "alerts.channel_form_title",
+  ]) {
+    assert.ok(key in en, `missing en['${key}']`);
+    assert.ok(key in de, `missing de['${key}']`);
+  }
+  assert.match(en["alerts.shadow_banner"], /ntfy/);
+  assert.match(en["alerts.shadow_banner"], /Postfix/);
+  assert.match(de["alerts.shadow_banner"], /ntfy/);
+  assert.match(de["alerts.shadow_banner"], /Postfix/);
+
+  const alertsDown = new ApiV2Error("alerts module unavailable", {
+    status: 503,
+    serverError: "alerts module unavailable",
+  });
+  assert.equal(localizeApiError(alertsDown, tDe), de["error.module_not_running"]);
+  assert.equal(localizeApiError(alertsDown, tEn), en["error.module_not_running"]);
+});

@@ -18,13 +18,13 @@ Prerequisites: Go (for the default build), `cd apps/core-web && npm ci` and `npx
 ## What a default run does
 
 1. Warns (never rebuilds) when `ui/src` is newer than `internal/ui/static/index.html`; `--build-ui` runs `cd ui && npm ci && npm run build` first.
-2. Starts a loopback-only fake `core-gateway` HTTP server (`127.0.0.1:0`) with a per-run random `SYNAPSE_INTERNAL_TOKEN` (`>= 32` chars, never logged) answering exclusively `GET /api/v1/nodes` (`404` on `/api/v1/tokens`) with two synthetic `*.example.invalid` nodes, then builds `CGO_ENABLED=0 go build -o <tmp>/synapse ./cmd/synapse` (outside the repository) and starts it with `--listen 127.0.0.1:0 --data-dir <tmp> --modules echo,widgets,status,health --gateway-control-url <fake-gateway>`, reading the port from the `listening on` line.
+2. Starts a loopback-only fake `core-gateway` HTTP server (`127.0.0.1:0`) with a per-run random `SYNAPSE_INTERNAL_TOKEN` (`>= 32` chars, never logged) answering exclusively `GET /api/v1/nodes` (`404` on `/api/v1/tokens`) with two synthetic `*.example.invalid` nodes, then builds `CGO_ENABLED=0 go build -o <tmp>/synapse ./cmd/synapse` (outside the repository) and starts it with `--listen 127.0.0.1:0 --data-dir <tmp> --modules echo,widgets,status,health,alerts --gateway-control-url <fake-gateway>`, reading the port from the `listening on` line.
 3. Captures the first-start setup view, then completes `POST /api/v2/auth/setup` with the one-time token and creates `admin` and `operator` accounts with random per-run passwords (never printed or written to the report).
-4. Waits for `GatewayHostSource` to persist the two synthetic host & container telemetry rows into SQLite `health_host_metrics`, and seeds fixtures over `/api/v2` (projects, six widgets with up/down/unknown probes and an admin-only tile, four health monitors covering HTTP/TCP/TLS/paused states with samples and an open incident, plus a populated and an empty status page with open and resolved incidents) against a local `127.0.0.1` probe target. Fixtures only use `192.0.2.x`, `example.com`, `*.invalid` and `127.0.0.1`.
-5. For every width × language × role it opens a fresh browser context (dark scheme, reduced motion, UTC, `localStorage` `synapse_ui_lang`/`synapse_ui_locale`), signs in through the login form and visits every registered view in [`views.mjs`](./views.mjs) (including `health` with populated Host & Container Telemetry and `health-host-history` for both `admin` and `operator`).
+4. Waits for `GatewayHostSource` to persist the two synthetic host & container telemetry rows into SQLite `health_host_metrics`, and seeds fixtures over `/api/v2` (projects, six widgets with up/down/unknown probes and an admin-only tile, a write-only loopback webhook channel with a throwaway secret that is never logged or persisted in reports, two alert rules, one active silence, four health monitors covering HTTP/TCP/TLS/paused states triggering an open alert incident and webhook delivery via the SQLite outbox, one generated morning briefing, plus a populated and an empty status page with open and resolved incidents) against a local `127.0.0.1` probe target. Fixtures only use `192.0.2.x`, `example.com`, `*.invalid` and `127.0.0.1`.
+5. For every width × language × role it opens a fresh browser context (dark scheme, reduced motion, UTC, `localStorage` `synapse_ui_lang`/`synapse_ui_locale`), signs in through the login form and visits every registered view in [`views.mjs`](./views.mjs) (including `health`, `health-host-history`, and `alerts`/`alerts-edit`/`alerts-confirm` across `admin` and `operator`).
 6. Stops the browser, server, fake gateway and probe target and deletes the temp directory (also on `SIGINT`/`SIGTERM`).
 
-The operator run records admin-only tabs (`enroll`, `audit`) under `expectedAbsent` and compares visible widget tiles and read-only health controls with the admin run (`roleChecks`).
+The operator run records admin-only tabs (`enroll`, `audit`) under `expectedAbsent` and compares visible widget tiles, read-only health controls, and Alerts read-only + Acknowledge RBAC controls with the admin run (`roleChecks`).
 
 ## Flags
 
@@ -36,7 +36,7 @@ The operator run records admin-only tabs (`enroll`, `audit`) under `expectedAbse
 | `--binary <path>` | Use a prebuilt `synapse` binary. |
 | `--no-build` | Skip the Go build; uses `--binary` or `./synapse` in the repository root. |
 | `--build-ui` | Rebuild the embedded UI before the run. |
-| `--modules <csv>` | Enabled modules (default `echo,widgets,status,health`). |
+| `--modules <csv>` | Enabled modules (default `echo,widgets,status,health,alerts`). |
 | `--widths <csv>` | Viewport widths (default `1440,390`; heights `900` / `844`). |
 | `--langs <csv>` | `de`, `en` (default both). |
 | `--roles <csv>` | `admin`, `operator` (default both). Signed-out views always run. |

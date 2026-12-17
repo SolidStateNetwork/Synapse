@@ -17,7 +17,7 @@ import {
 } from "./bootstrap.mjs";
 import { chromiumLaunchOptions, probePlaywright } from "./browser.mjs";
 import { loadCatalogs } from "./catalog.mjs";
-import { ensureDir, healthRoleCheck, runGroup, widgetRoleCheck } from "./matrix.mjs";
+import { alertsRoleCheck, ensureDir, healthRoleCheck, runGroup, widgetRoleCheck } from "./matrix.mjs";
 import { buildResult, consoleLine, exitCodeFor, renderSummary, utcStamp } from "./report.mjs";
 import {
   StartupError,
@@ -197,6 +197,7 @@ async function main() {
     cleanups.push(() => browser.close());
     meta.versions.chromium = browser.version();
     const hostsSeeded = mode === "spawned" && opts.modules.includes("health");
+    const alertsSeeded = mode === "spawned" && opts.modules.includes("alerts");
     const ctx = {
       browser,
       AxeBuilder: pw.AxeBuilder,
@@ -206,6 +207,7 @@ async function main() {
       repoRoot: REPO_ROOT,
       seeded: mode === "spawned",
       hostsSeeded,
+      alertsSeeded,
       log,
       versions: meta.versions,
     };
@@ -235,7 +237,7 @@ async function main() {
           expectedHosts: ctxPending.gateway ? ctxPending.gateway.nodeCount : 0,
         });
         log(
-          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, 2 status pages, projects`
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, 2 status pages, projects`
         );
       } else {
         ctx.seeded = false;
@@ -259,7 +261,11 @@ async function main() {
       }
     }
 
-    const roleChecks = [widgetRoleCheck(rows, seedFacts), healthRoleCheck(rows, seedFacts)].filter(Boolean);
+    const roleChecks = [
+      widgetRoleCheck(rows, seedFacts),
+      healthRoleCheck(rows, seedFacts),
+      alertsRoleCheck(rows, seedFacts),
+    ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);
     meta.phasesMs = phases;

@@ -1,6 +1,8 @@
+import { alertsDe } from "./alertsDe.ts";
 import type { TranslationCatalog } from "./en.ts";
 
 export const de: TranslationCatalog = {
+  ...alertsDe,
   "lang.group_label": "Sprache wählen",
   "lang.switch_de": "DE — Deutsch",
   "lang.switch_en": "EN — Englisch",
@@ -426,7 +428,7 @@ export const de: TranslationCatalog = {
   "health.hosts_history_empty": "Für {node} liegen keine historischen Metrik-Snapshots vor.",
   "health.hosts_history_error": "Metrik-Verlauf für {node} konnte nicht geladen werden: {error}",
 
-  "error.module_not_running": "Dieses Shadow-Modul läuft nicht. Aktiviere es mit --modules echo,widgets,status,health (HTTP 503).",
+  "error.module_not_running": "Dieses Shadow-Modul läuft nicht. Aktiviere es mit --modules echo,widgets,status,health,alerts (HTTP 503).",
   "error.http_401":
     "Anmeldung erforderlich oder Zugangsdaten bzw. 2FA-Code ungültig (HTTP 401).",
   "error.http_403":

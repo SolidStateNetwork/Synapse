@@ -552,3 +552,15 @@ body {
 .syn-uptime-unknown { color: var(--text-muted); border-style: dashed; }
 .syn-uptime summary { cursor: pointer; }
 .syn-uptime summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.syn-pre-wrap {
+  margin: 0.45rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: break-word;
+}

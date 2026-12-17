@@ -15,9 +15,17 @@ export function parseCatalog(source) {
 
 export function loadCatalogs(repoRoot) {
   const dir = path.join(repoRoot, "ui", "src", "i18n");
+  const mergeFiles = (files) =>
+    Object.assign(
+      {},
+      ...files
+        .map((file) => path.join(dir, file))
+        .filter((full) => fs.existsSync(full))
+        .map((full) => parseCatalog(fs.readFileSync(full, "utf8")))
+    );
   return {
-    en: parseCatalog(fs.readFileSync(path.join(dir, "en.ts"), "utf8")),
-    de: parseCatalog(fs.readFileSync(path.join(dir, "de.ts"), "utf8")),
+    en: mergeFiles(["alertsEn.ts", "en.ts"]),
+    de: mergeFiles(["alertsDe.ts", "de.ts"]),
   };
 }
 

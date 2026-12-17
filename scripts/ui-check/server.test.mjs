@@ -4,7 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createApiClient, randomPassword, redact, waitForHostMetrics } from "./bootstrap.mjs";
+import {
+  createApiClient,
+  randomPassword,
+  redact,
+  waitForAlertIncidentAndDelivery,
+  waitForHostMetrics,
+} from "./bootstrap.mjs";
 import {
   GATEWAY_NODE_FIXTURES,
   binaryName,
@@ -179,4 +185,28 @@ test("waitForHostMetrics resolves once /api/v2/health/hosts returns expected hos
   const hosts = await waitForHostMetrics(fakeApi, 2, 2000);
   assert.equal(hosts.length, 2);
   assert.equal(attempts, 2);
+});
+
+test("waitForAlertIncidentAndDelivery resolves once an open alert incident and delivery row appear", async () => {
+  let polls = 0;
+  const fakeApi = {
+    async call(method, p) {
+      assert.equal(method, "GET");
+      if (p.startsWith("/api/v2/alerts/incidents")) {
+        polls += 1;
+        return {
+          ok: true,
+          incidents: polls < 2 ? [] : [{ id: 1, state: "open" }],
+        };
+      }
+      assert.match(p, /^\/api\/v2\/alerts\/deliveries/);
+      return {
+        ok: true,
+        deliveries: polls < 2 ? [] : [{ id: 1, status: "delivered" }],
+      };
+    },
+  };
+  const out = await waitForAlertIncidentAndDelivery(fakeApi, 2000);
+  assert.deepEqual(out, { openIncidents: 1, deliveries: 1 });
+  assert.equal(polls, 2);
 });

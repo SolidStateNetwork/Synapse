@@ -19,6 +19,9 @@ export async function installUptimeFixture(h) {
 }
 
 export async function checkUptime(h, fixture) {
+  if (fixture) {
+    await h.page.getByText("Synthetic uptime fixture (not live observations)").waitFor();
+  }
   const uptime = h.page.locator(".syn-uptime");
   await uptime.waitFor();
   assert.equal(await uptime.count(), 1, "only the health component gets uptime");
