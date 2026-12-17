@@ -122,6 +122,19 @@ test("requestApiV2 sends DELETE with X-CSRF-Token and supports JSON array bodies
   await requestApiV2<{ ok: boolean }>("/widgets", { csrfToken: "csrf-get", fetchImpl: mockFetch });
   const getHeaders = calls[2].init?.headers as Record<string, string>;
   assert.equal(getHeaders[CSRF_HEADER], undefined);
+
+  // PUT carries X-CSRF-Token and JSON body for write-only channel configuration.
+  await requestApiV2<{ ok: boolean }>("/alerts/channels/webhook", {
+    method: "PUT",
+    csrfToken: "csrf-put",
+    body: { url: "http://127.0.0.1:9090/hook", timeout_ms: 2000 },
+    fetchImpl: mockFetch,
+  });
+  const putHeaders = calls[3].init?.headers as Record<string, string>;
+  assert.equal(calls[3].url, "/api/v2/alerts/channels/webhook");
+  assert.equal(calls[3].init?.method, "PUT");
+  assert.equal(putHeaders[CSRF_HEADER], "csrf-put");
+  assert.equal(putHeaders["Content-Type"], "application/json");
 });
 
 test("badgeClassForState maps widget, status, and health states without relying on color alone", () => {
@@ -145,6 +158,10 @@ test("isModuleNotRunningError only matches 503 shadow-module unavailable API err
   );
   assert.equal(
     isModuleNotRunningError(new ApiV2Error("x", { status: 503, serverError: "health module unavailable" })),
+    true
+  );
+  assert.equal(
+    isModuleNotRunningError(new ApiV2Error("x", { status: 503, serverError: "alerts module unavailable" })),
     true
   );
   assert.equal(

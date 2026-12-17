@@ -12,6 +12,7 @@ export const TAB_LABELS = {
   widgets: "tabs.widgets",
   status: "tabs.status",
   health: "tabs.health",
+  alerts: "tabs.alerts",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -157,6 +158,57 @@ async function prepareHealthEdit(h) {
     throw new Error("Editing target field must not steal focus back to the display name");
   }
   await targetInput.fill("");
+}
+
+async function alertsEditor(h) {
+  const form = h.page.getByRole("form", { name: h.re("alerts.rule_form_edit_title") });
+  await form.waitFor();
+  const id = await form.getAttribute("aria-labelledby");
+  await h.page.waitForFunction((headingId) => {
+    const heading = document.getElementById(headingId);
+    const region = heading?.closest('[role="region"]');
+    const first = region?.querySelector("input");
+    if (!heading || !region || !first) return false;
+    const top = region.getBoundingClientRect().top;
+    return top >= -1 && top < innerHeight && first.getBoundingClientRect().bottom <= innerHeight && document.activeElement === first;
+  }, id);
+  const metrics = await form.evaluate((element) => ({
+    top: element.closest('[role="region"]').getBoundingClientRect().top,
+    fieldBottom: element.querySelector("input").getBoundingClientRect().bottom,
+    viewportHeight: innerHeight,
+    focused: document.activeElement === element.querySelector("input"),
+  }));
+  assertFormOpening(metrics);
+  return form;
+}
+
+async function assertAlertsEditReturn(h) {
+  const section = h.page.locator("section[aria-labelledby=alerts-rules-heading]");
+  const opener = section.getByRole("button", { name: h.re("alerts.action_edit") }).first();
+  await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+  if (!(await opener.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Closing the alert rule editor must return focus to its opener");
+  }
+}
+
+async function prepareAlertsEdit(h) {
+  await h.tab("alerts");
+  const section = h.page.locator("section[aria-labelledby=alerts-rules-heading]");
+  const opener = section.getByRole("button", { name: h.re("alerts.action_edit") }).first();
+  await h.page.emulateMedia({ reducedMotion: "reduce" });
+  await opener.click();
+  await alertsEditor(h);
+  await h.page.keyboard.press("Escape");
+  await assertAlertsEditReturn(h);
+  await h.page.emulateMedia({ reducedMotion: "no-preference" });
+  await opener.click();
+  const form = await alertsEditor(h);
+  const entityInput = form.getByRole("textbox", { name: h.re("alerts.rule_form_entity") });
+  await entityInput.fill("monitor:local-http");
+  if (!(await entityInput.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Editing entity filter must not steal focus back to the rule display name");
+  }
+  await entityInput.fill("");
 }
 
 const operationsMarker = (h) => () => h.page.getByText("Backup window overrun", { exact: true }).first().waitFor();
@@ -562,6 +614,96 @@ export const VIEWS = [
       await h.tab("health");
       const section = h.page.locator("section[aria-labelledby=health-monitors-heading]");
       await openDialog(h, section.getByRole("button", { name: h.re("health.action_delete") }).first());
+    },
+    cleanup: closeDialog,
+  },
+  {
+    id: "alerts",
+    phase: "session",
+    roles: BOTH,
+    tab: "alerts",
+    description: "Alerts shadow incidents, rules, silences, write-only Vault channel statuses, deliveries, and morning briefings",
+    labels: [
+      "alerts.title",
+      "alerts.incidents_title",
+      "alerts.rules_title",
+      "alerts.silences_title",
+      "alerts.channels_title",
+      "alerts.deliveries_title",
+      "alerts.briefings_title",
+      "alerts.action_ack",
+      "alerts.action_edit",
+      "alerts.action_delete",
+      "alerts.generate_briefing",
+      "alerts.rule_form_create_title",
+      "alerts.silence_form_title",
+      "alerts.channel_form_title",
+      "alerts.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("alerts");
+      await heading(h, "alerts.title");
+      await heading(h, "alerts.channels_title");
+      if (h.seeded && h.alertsSeeded !== false) {
+        await h.page.locator("section[aria-labelledby=alerts-rules-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=alerts-silences-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=alerts-briefings-heading] article").first().waitFor();
+        if (h.hostsSeeded !== false) {
+          await h.page.locator("section[aria-labelledby=alerts-incidents-heading] tbody tr td[data-label]").first().waitFor();
+          await h.page.locator("section[aria-labelledby=alerts-deliveries-heading] tbody tr td[data-label]").first().waitFor();
+        }
+      }
+    },
+    facts: async (h) => {
+      const incidentsSection = h.page.locator("section[aria-labelledby=alerts-incidents-heading]");
+      const rulesSection = h.page.locator("section[aria-labelledby=alerts-rules-heading]");
+      const silencesSection = h.page.locator("section[aria-labelledby=alerts-silences-heading]");
+      const channelsSection = h.page.locator("section[aria-labelledby=alerts-channels-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      return {
+        rules: await countRows(rulesSection),
+        silences: await countRows(silencesSection),
+        incidents: await countRows(incidentsSection),
+        ackButtons: await incidentsSection.getByRole("button", { name: h.re("alerts.action_ack") }).count(),
+        generateBriefingButtons: await h.page.getByRole("button", { name: h.re("alerts.generate_briefing") }).count(),
+        ruleCreateForms: await h.page.getByRole("form", { name: h.re("alerts.rule_form_create_title") }).count(),
+        silenceForms: await h.page.getByRole("form", { name: h.re("alerts.silence_form_title") }).count(),
+        channelForms: await h.page.getByRole("form", { name: h.re("alerts.channel_form_title") }).count(),
+        ruleEditButtons: await rulesSection.getByRole("button", { name: h.re("alerts.action_edit") }).count(),
+        ruleDeleteButtons: await rulesSection.getByRole("button", { name: h.re("alerts.action_delete") }).count(),
+        silenceDeleteButtons: await silencesSection.getByRole("button", { name: h.re("alerts.action_delete") }).count(),
+        channelActionButtons: await channelsSection.getByRole("button").count(),
+        operatorHint: await h.page.getByText(h.re("alerts.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "alerts-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "alerts",
+    seeded: true,
+    description: "Alert rule edit form opened from the first rule row with reduced-motion focus restoration",
+    labels: ["alerts.action_edit", "alerts.rule_form_edit_title", "alerts.form_cancel", "alerts.rule_form_entity"],
+    prepare: prepareAlertsEdit,
+    cleanup: async (h) => {
+      await h.page.getByRole("button", { name: h.re("alerts.form_cancel") }).first().click();
+      await assertAlertsEditReturn(h);
+    },
+  },
+  {
+    id: "alerts-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "alerts",
+    seeded: true,
+    description: "Alert rule delete confirmation dialog (closed with Escape, nothing deleted)",
+    labels: ["alerts.action_delete"],
+    prepare: async (h) => {
+      await h.tab("alerts");
+      const section = h.page.locator("section[aria-labelledby=alerts-rules-heading]");
+      await openDialog(h, section.getByRole("button", { name: h.re("alerts.action_delete") }).first());
     },
     cleanup: closeDialog,
   },

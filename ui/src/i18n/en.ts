@@ -1,4 +1,7 @@
+import { alertsEn } from "./alertsEn.ts";
+
 export const en = {
+  ...alertsEn,
   "lang.group_label": "Choose language",
   "lang.switch_de": "DE — German",
   "lang.switch_en": "EN — English",
@@ -423,7 +426,7 @@ export const en = {
   "health.hosts_history_empty": "No historical metric snapshots recorded for {node}.",
   "health.hosts_history_error": "Unable to load metrics history for {node}: {error}",
 
-  "error.module_not_running": "This shadow module is not running. Enable it with --modules echo,widgets,status,health (HTTP 503).",
+  "error.module_not_running": "This shadow module is not running. Enable it with --modules echo,widgets,status,health,alerts (HTTP 503).",
   "error.http_401":
     "Authentication required or invalid credentials / 2FA code (HTTP 401).",
   "error.http_403":

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { healthRoleCheck } from "./matrix.mjs";
+import { alertsRoleCheck, healthRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -119,4 +119,73 @@ test("health views cover health, health-host-history, health-edit, health-edit-s
   );
   assert.ok(leakedEdit);
   assert.equal(leakedEdit.ok, false);
+});
+
+test("alerts views cover alerts, alerts-edit, and alerts-confirm, and alertsRoleCheck verifies operator read+ack with zero admin forms", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["alerts", "alerts-edit", "alerts-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  const alertsView = VIEWS.find((v) => v.id === "alerts");
+  assert.deepEqual(alertsView?.roles, ["admin", "operator"]);
+
+  const adminFacts = {
+    rules: 2,
+    silences: 1,
+    incidents: 1,
+    ackButtons: 1,
+    generateBriefingButtons: 1,
+    ruleCreateForms: 1,
+    silenceForms: 1,
+    channelForms: 1,
+    ruleEditButtons: 2,
+    ruleDeleteButtons: 2,
+    silenceDeleteButtons: 1,
+    channelActionButtons: 4,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    rules: 2,
+    silences: 1,
+    incidents: 1,
+    ackButtons: 1,
+    generateBriefingButtons: 0,
+    ruleCreateForms: 0,
+    silenceForms: 0,
+    channelForms: 0,
+    ruleEditButtons: 0,
+    ruleDeleteButtons: 0,
+    silenceDeleteButtons: 0,
+    channelActionButtons: 0,
+    operatorHint: 1,
+  };
+  const okCheck = alertsRoleCheck(
+    [
+      { id: "alerts", role: "admin", facts: adminFacts },
+      { id: "alerts", role: "operator", facts: operatorFacts },
+    ],
+    { alertRules: 2, alertSilences: 1 }
+  );
+  assert.ok(okCheck);
+  assert.equal(okCheck.ok, true);
+
+  const missingOperatorAck = alertsRoleCheck(
+    [
+      { id: "alerts", role: "admin", facts: adminFacts },
+      { id: "alerts", role: "operator", facts: { ...operatorFacts, ackButtons: 0 } },
+    ],
+    { alertRules: 2, alertSilences: 1 }
+  );
+  assert.ok(missingOperatorAck);
+  assert.equal(missingOperatorAck.ok, false);
+
+  const leakedAdminControl = alertsRoleCheck(
+    [
+      { id: "alerts", role: "admin", facts: adminFacts },
+      { id: "alerts", role: "operator", facts: { ...operatorFacts, generateBriefingButtons: 1 } },
+    ],
+    { alertRules: 2, alertSilences: 1 }
+  );
+  assert.ok(leakedAdminControl);
+  assert.equal(leakedAdminControl.ok, false);
 });

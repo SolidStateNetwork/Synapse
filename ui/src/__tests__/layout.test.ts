@@ -11,12 +11,15 @@ const healthHostsSection = readFileSync(
   new URL("../components/HealthHostsSection.tsx", import.meta.url),
   "utf8"
 );
+const alertsViews = readFileSync(new URL("../components/AlertsViews.tsx", import.meta.url), "utf8");
+const alertsForms = readFileSync(new URL("../components/AlertsForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
   "StatusViews.tsx": statusViews,
   "HealthViews.tsx": healthViews,
   "HealthHostsSection.tsx": healthHostsSection,
+  "AlertsViews.tsx": alertsViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -159,4 +162,35 @@ test("HealthHostsSection enforces stacked tables, data-labels, aria-label scroll
   assert.match(healthHostsSection, /badgeClassForHostOnline\([^)]+\)\}\s+syn-nowrap/);
   assert.match(healthHostsSection, /syn-mono syn-ref syn-project-id/);
   assert.match(healthViews, /<HealthHostsSection\b/);
+});
+
+test("AlertsViews and AlertsForms enforce stacked tables, focusable scroll regions, /v-valid slug patterns, badge nowrap, unbroken slugs, and zero window.confirm", () => {
+  assert.doesNotMatch(alertsViews, /\bconfirm\s*\(/);
+  assert.doesNotMatch(alertsForms, /\bconfirm\s*\(/);
+
+  const tables = alertsViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 4, "expected incidents, rules, silences, and deliveries tables");
+  for (const table of tables) {
+    assert.match(table, /syn-table\s+syn-table-stack/);
+  }
+
+  const wraps = alertsViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 4, "expected four focusable scroll wrappers in AlertsViews");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+
+  assert.match(alertsViews, /syn-mono syn-ref syn-project-id/);
+  assert.match(alertsViews, /syn-nowrap/);
+  assert.match(alertsViews, /<ConfirmModal\b/);
+
+  const patterns = [...alertsForms.matchAll(/pattern="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(patterns.length >= 2, "expected HTML pattern attributes on rule and silence ID inputs");
+  for (const pattern of patterns) {
+    const expression = new RegExp(`^(?:${pattern})$`, "v");
+    assert.equal(expression.test("health-down-01"), true);
+    assert.equal(expression.test("BAD_ID"), false);
+  }
 });

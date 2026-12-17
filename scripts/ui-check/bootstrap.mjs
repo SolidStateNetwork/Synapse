@@ -81,6 +81,30 @@ export async function waitForHostMetrics(api, expectedCount, timeoutMs = 15000) 
   throw new SeedError(`expected >= ${expectedCount} host telemetry row(s) after ${timeoutMs} ms, got ${last.length}`);
 }
 
+/** Polls /api/v2/alerts/incidents and /api/v2/alerts/deliveries until outbox evaluation opens an incident and records a delivery. */
+export async function waitForAlertIncidentAndDelivery(api, timeoutMs = 15000) {
+  const deadline = performance.now() + timeoutMs;
+  let openIncidents = 0;
+  let deliveries = 0;
+  while (performance.now() < deadline) {
+    const [incRes, delRes] = await Promise.all([
+      api.call("GET", "/api/v2/alerts/incidents?limit=50"),
+      api.call("GET", "/api/v2/alerts/deliveries?limit=50"),
+    ]);
+    const incList = incRes.incidents || [];
+    const delList = delRes.deliveries || [];
+    openIncidents = incList.filter((inc) => inc.state === "open").length;
+    deliveries = delList.length;
+    if (openIncidents >= 1 && deliveries >= 1) {
+      return { openIncidents, deliveries };
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new SeedError(
+    `expected >= 1 open alert incident and >= 1 delivery after ${timeoutMs} ms, got open=${openIncidents}, deliveries=${deliveries}`
+  );
+}
+
 /** POST /api/v2/auth/setup with the one-time token; creates admin + operator with random passwords. */
 export async function bootstrapInstance({ base, setupTokenPath, fetchImpl }) {
   const setupToken = fs.readFileSync(setupTokenPath, "utf8").trim();
@@ -131,20 +155,80 @@ export const HEALTH_FIXTURES = (targetUrl) => [
   { id: "standby-http", name: "Paused Maintenance Target", kind: "http", target: "http://192.0.2.10:8080/healthz", expected_status: 200, timeout_ms: 1500, interval_s: 120, failure_threshold: 3, recovery_threshold: 1, enabled: false },
 ];
 
-/** Seeds every view with data; returns facts used by role checks (e.g. admin-only widget count and health monitor/host counts). */
+export const ALERT_RULE_FIXTURES = [
+  {
+    id: "health-down-critical",
+    name: "Health Probe Down",
+    enabled: true,
+    event_types: ["health.check.down", "health.check.recovered"],
+    severities: ["critical", "info"],
+    channels: ["webhook"],
+  },
+  {
+    id: "cert-expiry-warn",
+    name: "TLS Certificate Expiry",
+    enabled: true,
+    event_types: ["health.cert.expiring"],
+    severities: ["warning"],
+    channels: ["webhook"],
+    quiet_hours: { start: "22:00", end: "06:00", bypass_severities: ["critical"] },
+  },
+];
+
+/** Seeds every view with data; returns facts used by role checks (e.g. admin-only widget count, health, and alerts counts). */
 export async function seedInstance(
   api,
-  { targetUrl, modules = ["echo", "widgets", "status", "health"], expectedHosts = 0 }
+  { targetUrl, modules = ["echo", "widgets", "status", "health", "alerts"], expectedHosts = 0 }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
   const widgets = WIDGET_FIXTURES(targetUrl);
   for (const w of widgets) await api.call("POST", "/api/v2/widgets", w);
   await api.call("POST", "/api/v2/widgets/refresh");
 
+  const alertsEnabled = !modules || modules.includes("alerts");
+  const healthEnabled = !modules || modules.includes("health");
+  let alertRules = 0;
+  let alertSilences = 0;
+
+  // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
+  if (alertsEnabled) {
+    const webhookSecret = randomPassword();
+    const webhookUrl = `${targetUrl.replace(/\/+$/, "")}/alerts-webhook`;
+    try {
+      await api.call("PUT", "/api/v2/alerts/channels/webhook", {
+        url: webhookUrl,
+        signing_secret: webhookSecret,
+        timeout_ms: 2000,
+      });
+    } catch (err) {
+      throw new SeedError(redact(err.message, [webhookSecret, webhookUrl]));
+    }
+    for (const rule of ALERT_RULE_FIXTURES) {
+      await api.call("POST", "/api/v2/alerts/rules", rule);
+    }
+    const nowMs = Date.now();
+    await api.call("POST", "/api/v2/alerts/silences", {
+      id: "maint-standby-03",
+      reason: "Planned standby node maintenance window",
+      starts_at: new Date(nowMs - 10 * 60_000).toISOString(),
+      ends_at: new Date(nowMs + 2 * 3600_000).toISOString(),
+      matcher: { node_id: "standby-node-03" },
+    });
+    alertRules = ALERT_RULE_FIXTURES.length;
+    alertSilences = 1;
+  }
+
   const healthMonitors = HEALTH_FIXTURES(targetUrl);
   for (const m of healthMonitors) await api.call("POST", "/api/v2/health/monitors", m);
-  if (!modules || modules.includes("health")) {
+  if (healthEnabled) {
     await api.call("POST", "/api/v2/health/refresh");
+  }
+
+  if (alertsEnabled) {
+    if (healthEnabled) {
+      await waitForAlertIncidentAndDelivery(api);
+    }
+    await api.call("POST", "/api/v2/alerts/briefings", { window_hours: 24 });
   }
 
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
@@ -165,11 +249,13 @@ export async function seedInstance(
   await api.call("POST", "/api/v2/status/pages", { slug: "customer-portal", title: "Customer Portal" });
 
   const adminOnly = widgets.filter((w) => w.roles && !w.roles.includes("operator")).length;
-  const healthHosts = !modules || modules.includes("health") ? expectedHosts : 0;
+  const healthHosts = healthEnabled ? expectedHosts : 0;
   return {
     widgets: widgets.length,
     adminOnlyWidgets: adminOnly,
     healthMonitors: healthMonitors.length,
     healthHosts,
+    alertRules,
+    alertSilences,
   };
 }

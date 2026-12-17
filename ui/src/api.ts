@@ -363,7 +363,7 @@ export function assertApiV2Path(subPath: string): string {
 export async function requestApiV2<T>(
   subPath: string,
   options: {
-    method?: "GET" | "POST" | "PATCH" | "DELETE";
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     csrfToken?: string;
     body?: Record<string, unknown> | ReadonlyArray<unknown>;
     fetchImpl?: FetchLike;
