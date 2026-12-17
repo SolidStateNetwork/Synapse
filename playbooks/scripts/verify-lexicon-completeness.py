@@ -117,6 +117,8 @@ REQUIRED_FILES = [
     "apps/core-gateway/enrollment_mux.go",
     "apps/core-gateway/install_script.go",
     "apps/core-gateway/internal_auth.go",
+    "agents/axon/internal/updater/slots.go", "agents/axon/internal/updater/state.go", "agents/axon/internal/updater/fetch.go",
+    "agents/axon/internal/updater/manager.go", "agents/axon/internal/updater/rollback.go", "agents/axon/internal/updater/watchdog.go", "agents/axon/internal/updater/canary.go",
     "apps/core-web/LICENSE",
     "apps/core-web/eslint.config.mjs",
     "apps/core-web/eslint-baseline.json",

@@ -12,7 +12,7 @@ This document lists the repository layout, the sequential local verification gat
 - `packaging/`: Zero-dependency `.deb` and `.rpm` `nfpm` manifest (`nfpm.yaml`), hardened `synapse.service` unit, and package lifecycle scripts (`ADR-025`).
 - `modules/`: Isolated `module.v1` modules (`modules/echo` reference implementation, opt-in `P3a` shadow modules `modules/widgets` and `modules/status`, plus planned `P3` through `P7` module directories).
 - `ui/`: Bilingual (`de` and `en`) Vite 6 + React 19 + TypeScript SPA compiled deterministically into `internal/ui/static/` for Go `embed.FS` (`ADR-023`).
-- `agents/`: Static Linux node agent (`agents/axon`) with outbound mTLS 1.3 + Yamux client, PTY runner, symlink workspace jail, and Self-Lockout Guard.
+- `agents/`: Static Linux node agent (`agents/axon`) with outbound mTLS 1.3 + Yamux client, PTY runner, symlink workspace jail, Self-Lockout Guard, and safe A/B binary slot updater engine (`internal/updater`).
 - `packages/`: Dependency-free standalone Node.js Stdio and HTTP MCP server package (`packages/mcp-server`).
 - `proto/`: Shared Go wire-framing package (`tunnelv1`, 32 MB max frame) for `core-gateway` and `axon`.
 - `containers/`: Local two-container lab (`synapse-core` and `synapse-muscle`) managed via `containers/manage.sh`.
@@ -42,7 +42,7 @@ python3 .agents/scripts/render-agent-files.py --check
 python3 .agents/scripts/verify-skills-lock.py
 python3 -m unittest discover -s .agents/scripts -p 'test_*.py' -v
 
-# 3. Go statement coverage (>= 90.0% across all 34 packages, with -race on Linux/CI)
+# 3. Go statement coverage (>= 90.0% across all 35 packages, with -race on Linux/CI)
 bash playbooks/scripts/verify-go-coverage.sh
 
 # 4. Embedded Go-Core UI drift check, TypeScript typecheck, unit/ratchet/README tests & production build
@@ -81,7 +81,7 @@ Every change ships on a single `<type>/<slug>` branch via pull request against `
   <img src="./readme/diagrams/ci-release-light.svg" alt="Pull requests pass required verification checks before merge commits and owner release tags trigger attested builds" />
 </picture>
 
-1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 34 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
+1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 35 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
 2. `Build & Publish Multi-Arch Binaries + GHCR Docker Images` (`release.yml` required check): Cross-compiles release binaries in dry-run mode (`PUBLISH=false`) on pull requests. It exports multi-arch OCI container archives and verifies Buildx provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
 3. Follow-up `ci.yml` jobs (must also pass before merge):
    - `E2E`: Runs the Playwright E2E and WCAG 2.1 AA `axe` suite against a production standalone `core-web` server.
