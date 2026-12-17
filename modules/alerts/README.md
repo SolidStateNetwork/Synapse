@@ -1,22 +1,27 @@
 # Module: `alerts`
 
-- **Status:** `PLANNED, no code in this directory`
-- **Phase:** `P4` (Read-only endpoints in `P3`/Stage 2; full rules + delivery + Replacement Gate in `P4`/Stage 3)
-- **Replaces / Integrates:** Class `(a)` — replaces legacy alert and morning-briefing scripts and embeds a Go standard-library SMTP client; Class `(b)` — dispatches mobile push via external `ntfy` ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
+- **Status:** `IMPLEMENTED (P4 Slice 1a stateless engine; Core persistence, outbox & API follow in Slice 1b)`
+- **Phase:** `P4` (Read-only `/api/v2/alerts` in `P3c`/Stage 2; stateless `modules/alerts` engine + `notify` consolidation in `P4 Slice 1a` per [`ADR-028`](../../docs/adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md); Core `0007` persistence, `internal/alertsvc`, mutating API & Replacement Gate in `P4 Slice 1b`/Stage 3)
+- **Replaces / Integrates:** Class `(a)` — replaces legacy alert and morning-briefing scripts (after the `P4` Replacement Gate) and embeds a Go standard-library `net/smtp` client; Class `(b)` — dispatches mobile push via external `ntfy` and optional host mail relay ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)). Permanently absorbs [`notify`](../notify/README.md) (`ADR-028`).
 
 ## Purpose
 
-Evaluates alert rules, deduplication, escalation chains, quiet hours, and scheduled daily morning briefings across events from `health`, `logs`, `backup`, `security`, and `panic`, delivering notifications via `ntfy`, built-in SMTP, and signed webhooks (potentially absorbing `notify` permanently in `P4`, `[OPEN]`).
+Stateless [`module.v1`](../../docs/contracts/module.v1.md) evaluation, morning-briefing formatting, and outbound notification dispatch engine (`rights: []`, imports restricted to Go stdlib, `internal/modulecontract`, and `internal/probeguard`). Evaluates alert rules, deduplication keys, escalation chains, UTC quiet hours (with overnight wrap and severity bypass), and active silences; renders clean-room morning briefings (`SHA-256` `content_hash`, zero raw URLs, IPs, or secrets); and dispatches SSRF-guarded `ntfy`, `HMAC-SHA256` signed webhooks, and TLS 1.2+ CRLF-guarded SMTP notifications using per-call credentials supplied by Core without persisting or echoing secrets.
 
 ## Contract
 
-Implements [`module.v1`](../../docs/contracts/module.v1.md) with its own `/healthz`, `/manifest`, and version.
+Implements [`module.v1`](../../docs/contracts/module.v1.md) (`ModuleName = "alerts"`, `ModuleVersion = "0.1.0"`, `rights: []`, `X-Synapse-Module-Token`, `1 MiB` request body limit, `DisallowUnknownFields`):
 
-## Data / Events
+- `GET /healthz` and `GET /manifest` (verified over `0600` Unix domain sockets and `127.0.0.1` loopback HTTP).
+- `POST /v1/evaluate` — Deterministic rule, quiet-hours, silence, escalation, and `<rule_id>:<event_type>:<entity_id>` deduplication evaluation.
+- `POST /v1/briefing` — Clean-room plain-text + structured morning briefing formatter (`subject`, `text_body`, `severity`, `content_hash`).
+- `POST /v1/deliver` — Outbound `ntfy`, `HMAC-SHA256` signed `webhook`, and `net/smtp` (`MinVersion: tls.VersionTLS12`, `STARTTLS` or implicit TLS) dispatcher returning sanitized `error_class` enums.
 
-- **Tables:** `alert_rules`, `alert_silences`, `alert_incidents`, `alert_deliveries`, `alert_briefings`.
-- **Events:** Consumes `health.check.down`, `health.node.anomaly`, `backup.run.failed`, `security.intrusion.detected`, `panic.lockdown.triggered`; emits `alerts.incident.opened`, `alerts.incident.resolved`, `alerts.notification.queued`.
+## Data / Events (Core-Owned in `P4 Slice 1b`, `ADR-028`)
+
+- **Core Tables (`Slice 1b` migration `0007`):** `alert_rules`, `alert_silences`, `alert_incidents`, `alert_deliveries`, `alert_briefings`.
+- **Outbox Events (`Slice 1b` `internal/alertsvc`):** Consumes `health.check.down`, `health.check.recovered`, `health.cert.expiring`, `health.node.anomaly`, `backup.run.failed`, `security.intrusion.detected`, `panic.lockdown.triggered`; emits `alerts.incident.opened`, `alerts.incident.resolved`, `alerts.notification.queued`.
 
 ## Non-Goals
 
-- Does not run a full inbound mail server or custom mobile push broker (`ntfy` and host `Postfix` stay external).
+- Does not access SQLite or Vault directly (`N4`, `ADR-026`–`ADR-028`), and does not run an inbound mail server or custom mobile push broker (`ntfy` and host `Postfix` stay external).

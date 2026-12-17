@@ -11,3 +11,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-012](./BLACKBOX-BB-012.md) — rotated unchanged during the P3b Slice 2 embedded Health tab delivery.
 - [BB-013](./BLACKBOX-BB-013.md) — rotated unchanged during the P3b Slice 3a host and container telemetry Core delivery.
 - [BB-014](./BLACKBOX-BB-014.md) — rotated unchanged during the P3b Slice 5a `axon` v3 safe A/B updater engine delivery.
+- [BB-015](./BLACKBOX-BB-015.md) — rotated unchanged during the P4 Slice 1a stateless `modules/alerts` engine and `ADR-028` delivery.

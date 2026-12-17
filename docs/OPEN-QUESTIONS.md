@@ -59,7 +59,7 @@
 - **Target Phase:** `P3`–`P7` _(Stage 1 Front-Door complete in `P2c`)_
 - **Status:** `[STAGE 1 RESOLVED -> ADR-022, ADR-023, ADR-024]`
 
-_(Note: Whether the planned `notify` directory stub is permanently folded into `alerts` is also tracked as `[OPEN]` for `P4`; see [`../modules/notify/README.md`](../modules/notify/README.md).)_
+_(Note: The planned `notify` directory stub is permanently consolidated into `modules/alerts` per [`ADR-028`](./adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md); see [`../modules/notify/README.md`](../modules/notify/README.md).)_
 
 ## 2. Resolved Questions
 
