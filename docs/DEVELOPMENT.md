@@ -10,7 +10,7 @@ This document lists the repository layout, the sequential local verification gat
 - `cmd/`: Single-binary Go Core entrypoint (`cmd/synapse`, loopback `127.0.0.1:8090`, `synapse install`, `synapse verify`, and `synapse module <name>` subcommands).
 - `internal/`: Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `frontdoor`, `projects`, `install`, `minisign`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, `widgetsvc`, `statussvc`, `healthsvc`, `alertsvc`, `probeguard`, and `gateway/{hub,pki,proxy}`).
 - `packaging/`: Zero-dependency `.deb` and `.rpm` `nfpm` manifest (`nfpm.yaml`), hardened `synapse.service` unit, and package lifecycle scripts (`ADR-025`).
-- `modules/`: Isolated `module.v1` modules (`modules/echo` reference implementation, opt-in `P3a`/`P3b` shadow modules `modules/widgets`, `modules/status`, and `modules/health`, `P4 Slice 1a` stateless engine `modules/alerts` per `ADR-028`, plus planned `P4` through `P8` module directories).
+- `modules/`: Isolated `module.v1` modules (`modules/echo` reference implementation, opt-in `P3a`/`P3b`/`P4` shadow modules `modules/widgets`, `modules/status`, `modules/health`, and `modules/alerts` per `ADR-026`–`ADR-028`, plus planned `P4` through `P8` module directories).
 - `ui/`: Bilingual (`de` and `en`) Vite 6 + React 19 + TypeScript SPA compiled deterministically into `internal/ui/static/` for Go `embed.FS` (`ADR-023`).
 - `agents/`: Static Linux node agent (`agents/axon`) with outbound mTLS 1.3 + Yamux client, PTY runner, symlink workspace jail, Self-Lockout Guard, and safe A/B binary slot updater engine (`internal/updater`).
 - `packages/`: Dependency-free standalone Node.js Stdio and HTTP MCP server package (`packages/mcp-server`).

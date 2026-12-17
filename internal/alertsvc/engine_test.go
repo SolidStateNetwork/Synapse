@@ -199,6 +199,17 @@ func TestHandleEventFailClosedRollbackSuppressAckAndSecretErrorSanitization(t *t
 		t.Fatalf("ConsumeEnvelope = %+v (%v)", envRes, err)
 	}
 
+	// Self-emitted alerts.* outbox topics and malformed foreign envelopes are ignored cleanly without retrying or looping.
+	for _, ignoredEnv := range []modulecontract.EventEnvelope{
+		{EventID: 43, Topic: TopicIncidentOpened, Payload: json.RawMessage(`{"incident_id":1}`)},
+		{EventID: 44, Topic: "invalid_foreign_topic", Payload: json.RawMessage(`{}`)},
+	} {
+		igRes, igErr := h.svc.ConsumeEnvelope(ctx, ignoredEnv)
+		if igErr != nil || len(igRes.Decisions) != 0 {
+			t.Fatalf("ConsumeEnvelope(%q) = %+v (%v), want empty nil error", ignoredEnv.Topic, igRes, igErr)
+		}
+	}
+
 	// 6. Exercise inferDefaultSeverity, resolveEventEntityID, toWireRule filters, active silences, noop/unknown actions,
 	// unconfigured channel leaving queued status, and failed /v1/deliver outcomes.
 	if inferDefaultSeverity(EventHealthCertExpiring, false) != SeverityWarning ||

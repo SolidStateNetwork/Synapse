@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
@@ -56,6 +57,7 @@ type Dependencies struct {
 	Widgets      *widgetsvc.Service
 	Health       *healthsvc.Service
 	Status       *statussvc.Service
+	Alerts       *alertsvc.Service
 	UI           http.Handler
 	Version      string
 	StartedAt    time.Time
@@ -162,6 +164,10 @@ func (s *Server) buildRouter() http.Handler {
 		case "/api/v2/alerts":
 			s.handleAlertsRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/alerts/") {
+				s.handleAlertsSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/health/") {
 				s.handleHealthRoute(w, r)
 				return

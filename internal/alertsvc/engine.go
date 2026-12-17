@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -397,7 +398,11 @@ func (s *Service) applyDecision(
 }
 
 // ConsumeEnvelope adapts an outbox EventEnvelope into EventInput and delegates to HandleEvent.
+// Self-emitted alerts.* topics and malformed foreign payloads are acknowledged as no-ops to prevent retry storms or feedback loops.
 func (s *Service) ConsumeEnvelope(ctx context.Context, env modulecontract.EventEnvelope) (HandleResult, error) {
+	if strings.HasPrefix(strings.TrimSpace(env.Topic), "alerts.") {
+		return HandleResult{Decisions: []DecisionOutcome{}}, nil
+	}
 	var body struct {
 		Severity  string   `json:"severity"`
 		EntityID  string   `json:"entity_id"`
@@ -410,7 +415,7 @@ func (s *Service) ConsumeEnvelope(ctx context.Context, env modulecontract.EventE
 	if len(env.Payload) > 0 {
 		_ = json.Unmarshal(env.Payload, &body)
 	}
-	return s.HandleEvent(ctx, EventInput{
+	res, err := s.HandleEvent(ctx, EventInput{
 		Type:       env.Topic,
 		Severity:   body.Severity,
 		EntityID:   body.EntityID,
@@ -421,6 +426,10 @@ func (s *Service) ConsumeEnvelope(ctx context.Context, env modulecontract.EventE
 		Resolved:   body.Resolved,
 		OccurredAt: env.CreatedAt,
 	})
+	if errors.Is(err, ErrInvalidInput) {
+		return HandleResult{Decisions: []DecisionOutcome{}}, nil
+	}
+	return res, err
 }
 
 // AcknowledgeIncident marks an open incident acknowledged and appends a sanitized audit record.

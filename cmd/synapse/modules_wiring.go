@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
@@ -19,6 +20,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
 	"github.com/SolidStateNetwork/Synapse/internal/widgetsvc"
+	"github.com/SolidStateNetwork/Synapse/modules/alerts"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
@@ -73,6 +75,9 @@ func initSupervisorAndModules(
 	if enabledSet[health.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: health.ModuleName, AllowedRights: health.DefaultRights()})
 	}
+	if enabledSet[alerts.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: alerts.ModuleName, AllowedRights: alerts.DefaultRights()})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -96,6 +101,7 @@ type domainServices struct {
 	health  *healthsvc.Service
 	widgets *widgetsvc.Service
 	status  *statussvc.Service
+	alerts  *alertsvc.Service
 	stop    func()
 }
 
@@ -105,6 +111,7 @@ type domainServicesConfig struct {
 	gatewayControlURL string
 	sup               *modules.Supervisor
 	store             *store.Store
+	vault             *vault.Vault
 	audit             *audit.Logger
 	outbox            *events.Outbox
 }
@@ -194,6 +201,20 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init health service: %w", err)
 	}
+	var alertsCaller alertsvc.ModuleCaller
+	if enabledSet[alerts.ModuleName] && cfg.sup != nil {
+		alertsCaller = cfg.sup
+	}
+	asvc, err := alertsvc.New(alertsvc.Config{
+		Store:        cfg.store,
+		Audit:        cfg.audit,
+		Outbox:       cfg.outbox,
+		ModuleCaller: alertsCaller,
+		Secrets:      cfg.vault,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init alerts service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -209,5 +230,21 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 			return nil, fmt.Errorf("register status consumer: %w", err)
 		}
 	}
-	return &domainServices{health: hsvc, widgets: wsvc, status: ssvc, stop: func() { hsvc.Stop(); wsvc.Stop() }}, nil
+	if enabledSet[alerts.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+alerts.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
+			_, err := asvc.ConsumeEnvelope(c, env)
+			return err
+		}); err != nil {
+			wsvc.Stop()
+			hsvc.Stop()
+			return nil, fmt.Errorf("register alerts consumer: %w", err)
+		}
+	}
+	return &domainServices{
+		health:  hsvc,
+		widgets: wsvc,
+		status:  ssvc,
+		alerts:  asvc,
+		stop:    func() { hsvc.Stop(); wsvc.Stop() },
+	}, nil
 }
