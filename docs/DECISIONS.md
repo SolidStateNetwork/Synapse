@@ -33,6 +33,7 @@
 | [`ADR-025`](./adr/ADR-025-deb-rpm-packaging-synapse-install-and-fresh-vm-gate.md) | `Z8` / `D1` / `D7` | Zero-Dependency `.deb`/`.rpm` Packaging (`nfpm`), `synapse install`, and `< 5 min` Fresh-VM Gate | Accepted | 2026-12-11 |
 | [`ADR-026`](./adr/ADR-026-p3a-widgets-status-shadow-modules.md) | `D5` / `ADR-011` / `ADR-012` | `P3a` `widgets` and `status` as Read-Only Shadow Modules with Core-Mediated Persistence | Accepted | 2026-12-13 |
 | [`ADR-027`](./adr/ADR-027-p3b-health-shadow-probes-and-shared-network-policy.md) | `N4` / `ADR-026` | P3b Health Shadow Probes and Shared Network Policy (Slice1 integration complete; P3b remains open) | Accepted (Slice1) | 2026-12-14 |
+| [`ADR-028`](./adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md) | `Z0` / `N4` / `ADR-026` / `ADR-027` | P4 Stateless Alerts Engine and Permanent Notify Consolidation (`Slice 1a` foundation; Core persistence & API in `Slice 1b`) | Accepted (Slice 1a) | 2026-12-17 |
 
 ## 3. How New ADRs Are Created
 

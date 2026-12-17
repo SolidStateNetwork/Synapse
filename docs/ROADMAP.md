@@ -84,11 +84,12 @@ Slices `P0` through `P2c` are complete on `main`, delivering the pure-Go SQLite 
 - Run Replacement Gate for Uptime Kuma, Beszel, and the legacy public-status exporter (open; starts only after a 14-day shadow run activated by the project owner).
 - **TS-to-Go Stage 2 (`P3c`, delivered, `BB-072`):** Ported `GET /api/v2/metrics` (closed-by-default `404` when `SYNAPSE_METRICS_TOKEN` is unset, constant-time token or `admin` session auth rejecting `syn_sess_` bearer tokens and unprivileged `operator` sessions, dual OpenMetrics `text/plain; version=0.0.4` and JSON output across 17 live Go Core counters with zero target/IP/secret labels) and read-only `GET /api/v2/alerts` (`admin` + `operator` session auth, `405` on mutating methods deferring to `P4`, strict `^[a-z0-9][a-z0-9-]{1,63}$` `project_id` validation, `2 MiB`-bounded read-only `Alerts.json`/`.bak` inspection with `*_configured` boolean secret redaction, and unified `health_incidents`) to Go Core while keeping `v2.5.1` `apps/core-web` routes unchanged.
 
-### `P4` — Live Logs, Alerting Engine & Migration Stage 3
+### `P4` — Live Logs, Alerting Engine & Migration Stage 3 _(in progress)_
 
-- Deliver `logs` (read-only `journald`/Docker log streaming via `axon`) and `alerts` (alert rules, escalation, quiet hours, built-in SMTP client, `ntfy`/webhook dispatch, morning briefing; resolve whether `notify` merges permanently into `alerts`).
+- **`P4 Slice 1a` (delivered, [`ADR-028`](./adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md)):** Permanently consolidates `notify` into `modules/alerts` and delivers the stateless `module.v1` `modules/alerts` engine (`rights: []`, `36` first-party Go packages, `POST /v1/evaluate` for rule/UTC quiet-hours/silence/escalation evaluation, `POST /v1/briefing` for clean-room morning-briefing formatting with `SHA-256` `content_hash`, and `POST /v1/deliver` for `probeguard`-validated `ntfy`, `HMAC-SHA256` signed webhooks, and TLS 1.2+ CRLF-guarded `net/smtp`). Default `--modules` remains `echo`.
+- **`P4 Slice 1b` & `logs` (open):** Deliver Core SQLite migration `0007` (`alert_rules`, `alert_silences`, `alert_incidents`, `alert_deliveries`, `alert_briefings`), `internal/alertsvc` outbox/Vault/audit orchestration, opt-in CLI activation, and `logs` (read-only `journald`/Docker log streaming via `axon`).
 - Run Replacement Gate for Dozzle, the legacy alert script, and the legacy morning-briefing script (`ntfy` and host Postfix relay stay).
-- **TS-to-Go Stage 3:** Port mutating `alerts` endpoints, `debug` diagnostics, and `service-ops`.
+- **TS-to-Go Stage 3 (open):** Port mutating `alerts` endpoints, `debug` diagnostics, and `service-ops`.
 
 ### `P5` — Built-In AI Provider Layer, Embedded Chat, Go MCP Server & Migration Stage 4
 
