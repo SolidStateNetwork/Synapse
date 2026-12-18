@@ -13,6 +13,17 @@ import {
   isModuleNotRunningError,
   requestApiV2,
 } from "../api.ts";
+import {
+  createLogBookmark,
+  createLogSavedQuery,
+  deleteLogBookmark,
+  deleteLogSavedQuery,
+  detectLogsBurst,
+  listLogBookmarks,
+  listLogSavedQueries,
+  runLogsQuery,
+  updateLogSavedQuery,
+} from "../logsApi.ts";
 
 test("assertApiV2Path scopes every UI call strictly under /api/v2", () => {
   assert.equal(assertApiV2Path("/auth/status"), `${API_V2_BASE}/auth/status`);
@@ -223,4 +234,201 @@ test("badgeClassForHostOnline and typed /health/hosts* responses match shadow co
   );
   assert.equal(metricsRes.node_id, "edge-node-01");
   assert.equal(metricsRes.metrics.length, 1);
+});
+
+test("logsApi wrappers call /api/v2/logs/* with CSRF, omit redact_secrets, preserve 200 error_class, and map 503 offline", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const jsonRes = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  const queriesOut = await listLogSavedQueries({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return jsonRes({ ok: true, mode: "shadow", module_available: true, queries: [] });
+    },
+  });
+  assert.equal(queriesOut.mode, "shadow");
+  assert.equal(calls[0].url, "/api/v2/logs/queries");
+
+  const createdQ = await createLogSavedQuery(
+    {
+      id: "demo-q",
+      name: "Demo",
+      source: "workspace",
+      target: "demo/app.log",
+      level: "error",
+      contains: "",
+      limit_lines: 100,
+    },
+    {
+      csrfToken: "csrf-logs",
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return jsonRes({
+          ok: true,
+          mode: "shadow",
+          query: {
+            id: "demo-q",
+            name: "Demo",
+            source: "workspace",
+            target: "demo/app.log",
+            level: "error",
+            contains: "",
+            limit_lines: 100,
+            created_by: "user:admin",
+            created_at: "2026-12-18T12:00:00Z",
+            updated_at: "2026-12-18T12:00:00Z",
+          },
+        }, 201);
+      },
+    }
+  );
+  assert.equal(createdQ.query.id, "demo-q");
+  assert.equal((calls[1].init?.headers as Record<string, string>)[CSRF_HEADER], "csrf-logs");
+
+  await updateLogSavedQuery(
+    "demo/q",
+    { name: "Renamed", limit_lines: 50 },
+    {
+      csrfToken: "csrf-logs",
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return jsonRes({ ok: true, mode: "shadow", query: createdQ.query });
+      },
+    }
+  );
+  assert.equal(calls[2].url, "/api/v2/logs/queries/demo%2Fq");
+  assert.equal(calls[2].init?.method, "PATCH");
+
+  await deleteLogSavedQuery("demo/q", {
+    csrfToken: "csrf-logs",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return jsonRes({ ok: true, mode: "shadow", deleted: "demo/q" });
+    },
+  });
+  assert.equal(calls[3].url, "/api/v2/logs/queries/demo%2Fq");
+  assert.equal(calls[3].init?.method, "DELETE");
+
+  const bmList = await listLogBookmarks({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return jsonRes({ ok: true, mode: "shadow", module_available: true, bookmarks: [] });
+    },
+  });
+  assert.equal(bmList.bookmarks.length, 0);
+
+  await createLogBookmark(
+    {
+      id: "bm-1",
+      name: "Anchor",
+      source: "workspace",
+      target: "demo/app.log",
+      anchor_ts: "2026-12-18T12:00:00Z",
+    },
+    {
+      csrfToken: "csrf-logs",
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return jsonRes({
+          ok: true,
+          mode: "shadow",
+          bookmark: {
+            id: "bm-1",
+            name: "Anchor",
+            source: "workspace",
+            target: "demo/app.log",
+            anchor_ts: "2026-12-18T12:00:00Z",
+            note: "",
+            created_by: "user:admin",
+            created_at: "2026-12-18T12:00:00Z",
+          },
+        }, 201);
+      },
+    }
+  );
+  await deleteLogBookmark("bm/1", {
+    csrfToken: "csrf-logs",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return jsonRes({ ok: true, mode: "shadow", deleted: "bm/1" });
+    },
+  });
+  assert.equal(calls[6].url, "/api/v2/logs/bookmarks/bm%2F1");
+
+  // Verify redact_secrets is stripped even if injected via untrusted object keys, and 200 ok:false error_class is preserved
+  const untrustedQuery = Object.assign(
+    { source: "workspace" as const, target: "missing/app.log", limit: 25 },
+    { redact_secrets: ["never-send-this"] }
+  );
+  const softErrRes = await runLogsQuery(untrustedQuery, {
+    csrfToken: "csrf-logs",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return jsonRes({
+        ok: false,
+        mode: "shadow",
+        module_available: true,
+        source: "workspace",
+        target: "missing/app.log",
+        entries: [],
+        truncated: false,
+        redacted_total: 0,
+        next_cursor: "",
+        error_class: "not_found",
+        error: "log target not found",
+      });
+    },
+  });
+  const sentQueryBody = JSON.parse(String(calls[7].init?.body));
+  assert.equal("redact_secrets" in sentQueryBody, false);
+  assert.equal(softErrRes.ok, false);
+  assert.equal(softErrRes.module_available, true);
+  assert.equal(softErrRes.error_class, "not_found");
+
+  // Verify 503 "logs module unavailable" maps cleanly to offline/unavailable response without throwing
+  const offlineQuery = await runLogsQuery(
+    { source: "workspace", target: "demo/app.log" },
+    {
+      csrfToken: "csrf-logs",
+      fetchImpl: async () => jsonRes({ ok: false, mode: "shadow", error: "logs module unavailable" }, 503),
+    }
+  );
+  assert.equal(offlineQuery.ok, false);
+  assert.equal(offlineQuery.module_available, false);
+  assert.equal(offlineQuery.error_class, "module_unavailable");
+
+  const untrustedBurst = Object.assign(
+    { source: "workspace" as const, target: "demo/app.log", window_seconds: 300, threshold: 5 },
+    { redact_secrets: ["never-send-this"] }
+  );
+  const offlineBurst = await detectLogsBurst(untrustedBurst, {
+    csrfToken: "csrf-logs",
+    fetchImpl: async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body));
+      assert.equal("redact_secrets" in parsed, false);
+      return jsonRes({ ok: false, mode: "shadow", error: "logs module unavailable" }, 503);
+    },
+  });
+  assert.equal(offlineBurst.ok, false);
+  assert.equal(offlineBurst.module_available, false);
+  assert.equal(offlineBurst.error_class, "module_unavailable");
+
+  // Non-module-unavailable errors (400 / 503 secret store / invalid JSON 200) rethrow ApiV2Error cleanly
+  await assert.rejects(
+    () =>
+      runLogsQuery(
+        { source: "workspace", target: "demo/app.log" },
+        { fetchImpl: async () => new Response("not-json", { status: 200 }) }
+      ),
+    (err: unknown) => err instanceof ApiV2Error
+  );
+  await assert.rejects(
+    () =>
+      detectLogsBurst(
+        { source: "workspace", target: "demo/app.log" },
+        { fetchImpl: async () => jsonRes({ ok: false, mode: "shadow", error: "log secret store unavailable" }, 503) }
+      ),
+    (err: unknown) => err instanceof ApiV2Error && err.status === 503
+  );
 });

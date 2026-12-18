@@ -34,7 +34,7 @@
 | [`ADR-026`](./adr/ADR-026-p3a-widgets-status-shadow-modules.md) | `D5` / `ADR-011` / `ADR-012` | `P3a` `widgets` and `status` as Read-Only Shadow Modules with Core-Mediated Persistence | Accepted | 2026-12-13 |
 | [`ADR-027`](./adr/ADR-027-p3b-health-shadow-probes-and-shared-network-policy.md) | `N4` / `ADR-026` | P3b Health Shadow Probes and Shared Network Policy (Slice1 integration complete; P3b remains open) | Accepted (Slice1) | 2026-12-14 |
 | [`ADR-028`](./adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md) | `Z0` / `N4` / `ADR-026` / `ADR-027` | P4 Stateless Alerts Engine and Permanent Notify Consolidation (`Slice 1a` foundation; Core persistence & API in `Slice 1b`) | Accepted (Slice 1a) | 2026-12-17 |
-| [`ADR-029`](./adr/ADR-029-p4-readonly-logs-module-and-secret-scrubbing.md) | `Z0` / `N4` / `ADR-026`–`ADR-028` | P4 Stateless Read-Only Logs Engine and Two-Layer Secret Scrubbing (`Slice 2a` foundation; Core `0008` persistence & API/UI in `Slice 2b`/`2c`) | Accepted (Slice 2a) | 2026-12-18 |
+| [`ADR-029`](./adr/ADR-029-p4-readonly-logs-module-and-secret-scrubbing.md) | `Z0` / `N4` / `ADR-026`–`ADR-028` | P4 Stateless Read-Only Logs Engine and Two-Layer Secret Scrubbing (`Slice 2a`–`2c` shadow stack complete; `P4` Replacement Gate remains open) | Accepted (Slice 2a–2c) | 2026-12-18 |
 
 ## 3. How New ADRs Are Created
 

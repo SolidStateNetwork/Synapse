@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 
 export class SeedError extends Error {}
 
@@ -175,10 +176,69 @@ export const ALERT_RULE_FIXTURES = [
   },
 ];
 
-/** Seeds every view with data; returns facts used by role checks (e.g. admin-only widget count, health, and alerts counts). */
+export const LOG_SAVED_QUERY_FIXTURES = [
+  {
+    id: "demo-workspace-errors",
+    name: "Demo Workspace Errors",
+    source: "workspace",
+    target: "demo/app.log",
+    level: "error",
+    contains: "",
+    limit_lines: 100,
+  },
+  {
+    id: "synapse-unit-warnings",
+    name: "Synapse Unit Warnings",
+    source: "journald",
+    target: "synapse.service",
+    level: "warn",
+    contains: "",
+    limit_lines: 50,
+  },
+];
+
+export const LOG_BOOKMARK_FIXTURES = (anchorTs) => [
+  {
+    id: "demo-incident-anchor",
+    name: "Demo Incident Anchor",
+    source: "workspace",
+    target: "demo/app.log",
+    anchor_ts: anchorTs,
+    note: "First upstream gateway failure in demo workspace",
+  },
+];
+
+function utcSecondIso(ms) {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/**
+ * Writes a deterministic clean-room workspace log fixture at <dataDir>/workspaces/demo/app.log
+ * so live queries, ScrubLine redaction, and error-burst evaluation run offline without systemd or Docker.
+ */
+export function seedWorkspaceLogFixture(dataDir, nowMs = Date.now()) {
+  const demoDir = path.join(dataDir, "workspaces", "demo");
+  fs.mkdirSync(demoDir, { recursive: true, mode: 0o700 });
+  const anchorTs = utcSecondIso(nowMs - 60_000);
+  const lines = [
+    `${utcSecondIso(nowMs - 180_000)} INFO worker pool initialized for demo workspace`,
+    `${utcSecondIso(nowMs - 150_000)} WARN slow upstream cache response (412 ms)`,
+    `${anchorTs} ERROR upstream request failed with Authorization: Bearer syn-demo-token-fixture`,
+    `${utcSecondIso(nowMs - 50_000)} ERROR retry 1 rejected by upstream gateway (HTTP 502)`,
+    `${utcSecondIso(nowMs - 40_000)} ERROR retry 2 rejected by upstream gateway (HTTP 502)`,
+    `${utcSecondIso(nowMs - 30_000)} ERROR retry 3 rejected by upstream gateway (HTTP 503)`,
+    `${utcSecondIso(nowMs - 20_000)} ERROR circuit breaker opened for demo worker queue`,
+    `${utcSecondIso(nowMs - 10_000)} ERROR fallback queue dropped request with Authorization: Bearer syn-demo-fallback-fixture`,
+    "",
+  ];
+  fs.writeFileSync(path.join(demoDir, "app.log"), lines.join("\n"), { mode: 0o600 });
+  return { relativeTarget: "demo/app.log", anchorTs };
+}
+
+/** Seeds every view with data; returns facts used by role checks (widgets, health, alerts, and logs counts). */
 export async function seedInstance(
   api,
-  { targetUrl, modules = ["echo", "widgets", "status", "health", "alerts"], expectedHosts = 0 }
+  { targetUrl, dataDir = null, modules = ["echo", "widgets", "status", "health", "alerts", "logs"], expectedHosts = 0 }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
   const widgets = WIDGET_FIXTURES(targetUrl);
@@ -187,8 +247,11 @@ export async function seedInstance(
 
   const alertsEnabled = !modules || modules.includes("alerts");
   const healthEnabled = !modules || modules.includes("health");
+  const logsEnabled = !modules || modules.includes("logs");
   let alertRules = 0;
   let alertSilences = 0;
+  let logQueries = 0;
+  let logBookmarks = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -231,6 +294,19 @@ export async function seedInstance(
     await api.call("POST", "/api/v2/alerts/briefings", { window_hours: 24 });
   }
 
+  if (logsEnabled) {
+    const anchorTs = dataDir ? seedWorkspaceLogFixture(dataDir).anchorTs : utcSecondIso(Date.now() - 60_000);
+    for (const q of LOG_SAVED_QUERY_FIXTURES) {
+      await api.call("POST", "/api/v2/logs/queries", q);
+    }
+    const bookmarks = LOG_BOOKMARK_FIXTURES(anchorTs);
+    for (const bm of bookmarks) {
+      await api.call("POST", "/api/v2/logs/bookmarks", bm);
+    }
+    logQueries = LOG_SAVED_QUERY_FIXTURES.length;
+    logBookmarks = bookmarks.length;
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -257,5 +333,7 @@ export async function seedInstance(
     healthHosts,
     alertRules,
     alertSilences,
+    logQueries,
+    logBookmarks,
   };
 }

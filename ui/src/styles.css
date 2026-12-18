@@ -255,9 +255,14 @@ body {
   border-color: rgba(234, 179, 8, 0.4);
 }
 
-.syn-badge-err {
+.syn-badge-err,
+.syn-badge-danger {
   color: var(--err);
   border-color: rgba(239, 68, 68, 0.4);
+}
+
+.syn-badge-muted {
+  color: var(--text-muted);
 }
 
 .syn-mono {

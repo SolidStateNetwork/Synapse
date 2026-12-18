@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { alertsRoleCheck, healthRoleCheck } from "./matrix.mjs";
+import { alertsRoleCheck, healthRoleCheck, logsRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -188,4 +188,23 @@ test("alerts views cover alerts, alerts-edit, and alerts-confirm, and alertsRole
   );
   assert.ok(leakedAdminControl);
   assert.equal(leakedAdminControl.ok, false);
+});
+
+test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spawned matrix to 196 checks", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["logs", "logs-edit", "logs-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  const logsView = VIEWS.find((v) => v.id === "logs");
+  assert.deepEqual(logsView?.roles, ["admin", "operator"]);
+  assert.equal(typeof logsRoleCheck, "function");
+
+  const spawned = planViews(VIEWS, {
+    views: null,
+    roles: ["admin", "operator"],
+    mode: "spawned",
+    haveCreds: { admin: true, operator: true },
+  });
+  // 49 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 196 checks
+  assert.equal(spawned.planned.length * 4, 196);
 });

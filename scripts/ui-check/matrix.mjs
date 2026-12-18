@@ -15,7 +15,7 @@ function displayPath(repoRoot, file) {
   return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
 }
 
-function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSeeded }) {
+function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSeeded, logsSeeded }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
   return {
@@ -23,6 +23,7 @@ function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSe
     seeded,
     hostsSeeded,
     alertsSeeded,
+    logsSeeded,
     t: tr.t,
     re: tr.re,
     goto: (p) => page.goto(base + p),
@@ -95,6 +96,7 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     seeded: ctx.seeded,
     hostsSeeded: ctx.hostsSeeded,
     alertsSeeded: ctx.alertsSeeded,
+    logsSeeded: ctx.logsSeeded,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -220,6 +222,52 @@ export function alertsRoleCheck(rows, seedFacts) {
     id: "alerts-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectRules} rule(s), ${expectSilences} silence(s), Ack + CRUD/channel/briefing controls (${adminOk ? "ok" : "mismatch"}); operator sees read-only tables + Ack and 0 admin forms/buttons (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees saved-query & bookmark CRUD controls + live query/burst; operator sees identical rows + live query/burst and 0 CRUD controls. */
+export function logsRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "logs" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.logQueries || admin.length === 0 || operator.length === 0) return null;
+  const expectQueries = seedFacts.logQueries;
+  const expectBookmarks = seedFacts.logBookmarks ?? 0;
+  const sharedOk = (f) =>
+    f.queries === expectQueries &&
+    f.bookmarks === expectBookmarks &&
+    f.runQueryButtons === 1 &&
+    f.evaluateBurstButtons === 1 &&
+    f.loadQueryButtons === expectQueries &&
+    f.jumpBookmarkButtons === expectBookmarks &&
+    f.scrubbedEntries >= 1 &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.queryCreateForms === 1 &&
+      f.bookmarkForms === 1 &&
+      f.queryEditButtons === expectQueries &&
+      f.queryDeleteButtons === expectQueries &&
+      f.bookmarkDeleteButtons === expectBookmarks &&
+      f.bookmarkTimestampButtons >= 1 &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.queryCreateForms === 0 &&
+      f.bookmarkForms === 0 &&
+      f.queryEditButtons === 0 &&
+      f.queryDeleteButtons === 0 &&
+      f.bookmarkDeleteButtons === 0 &&
+      f.bookmarkTimestampButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "logs-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectQueries} saved query(ies), ${expectBookmarks} bookmark(s), scrubbed query/burst + CRUD controls (${adminOk ? "ok" : "mismatch"}); operator sees identical rows + live query/burst and 0 CRUD controls (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

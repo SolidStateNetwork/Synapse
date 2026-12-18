@@ -12,7 +12,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test --experimental-test-coverage src/__tests__/api.test.ts src/__tests__/i18n.test.ts src/__tests__/viewHelpers.test.ts src/__tests__/healthHelpers.test.ts src/__tests__/alertsHelpers.test.ts src/__tests__/formFocus.test.ts src/__tests__/layout.test.ts \"../scripts/ui-check/*.test.mjs\"",
+    "test": "node --experimental-strip-types --test --experimental-test-coverage src/__tests__/api.test.ts src/__tests__/i18n.test.ts src/__tests__/viewHelpers.test.ts src/__tests__/healthHelpers.test.ts src/__tests__/alertsHelpers.test.ts src/__tests__/logsHelpers.test.ts src/__tests__/formFocus.test.ts src/__tests__/layout.test.ts \"../scripts/ui-check/*.test.mjs\"",
     "ui:check": "node ../scripts/ui-check/run.mjs"
   },
   "dependencies": {

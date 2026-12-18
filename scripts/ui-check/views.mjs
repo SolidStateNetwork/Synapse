@@ -13,6 +13,7 @@ export const TAB_LABELS = {
   status: "tabs.status",
   health: "tabs.health",
   alerts: "tabs.alerts",
+  logs: "tabs.logs",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -209,6 +210,57 @@ async function prepareAlertsEdit(h) {
     throw new Error("Editing entity filter must not steal focus back to the rule display name");
   }
   await entityInput.fill("");
+}
+
+async function logsEditor(h) {
+  const form = h.page.getByRole("form", { name: h.re("logs.query_form_edit_title") });
+  await form.waitFor();
+  const id = await form.getAttribute("aria-labelledby");
+  await h.page.waitForFunction((headingId) => {
+    const heading = document.getElementById(headingId);
+    const region = heading?.closest('[role="region"]');
+    const first = region?.querySelector("input");
+    if (!heading || !region || !first) return false;
+    const top = region.getBoundingClientRect().top;
+    return top >= -1 && top < innerHeight && first.getBoundingClientRect().bottom <= innerHeight && document.activeElement === first;
+  }, id);
+  const metrics = await form.evaluate((element) => ({
+    top: element.closest('[role="region"]').getBoundingClientRect().top,
+    fieldBottom: element.querySelector("input").getBoundingClientRect().bottom,
+    viewportHeight: innerHeight,
+    focused: document.activeElement === element.querySelector("input"),
+  }));
+  assertFormOpening(metrics);
+  return form;
+}
+
+async function assertLogsEditReturn(h) {
+  const section = h.page.locator("section[aria-labelledby=logs-queries-heading]");
+  const opener = section.getByRole("button", { name: h.re("logs.action_edit") }).first();
+  await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+  if (!(await opener.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Closing the saved-query editor must return focus to its opener");
+  }
+}
+
+async function prepareLogsEdit(h) {
+  await h.tab("logs");
+  const section = h.page.locator("section[aria-labelledby=logs-queries-heading]");
+  const opener = section.getByRole("button", { name: h.re("logs.action_edit") }).first();
+  await h.page.emulateMedia({ reducedMotion: "reduce" });
+  await opener.click();
+  await logsEditor(h);
+  await h.page.keyboard.press("Escape");
+  await assertLogsEditReturn(h);
+  await h.page.emulateMedia({ reducedMotion: "no-preference" });
+  await opener.click();
+  const form = await logsEditor(h);
+  const containsInput = form.getByRole("textbox", { name: h.re("logs.query_form_contains") });
+  await containsInput.fill("upstream");
+  if (!(await containsInput.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Editing contains filter must not steal focus back to the saved-query display name");
+  }
+  await containsInput.fill("");
 }
 
 const operationsMarker = (h) => () => h.page.getByText("Backup window overrun", { exact: true }).first().waitFor();
@@ -704,6 +756,119 @@ export const VIEWS = [
       await h.tab("alerts");
       const section = h.page.locator("section[aria-labelledby=alerts-rules-heading]");
       await openDialog(h, section.getByRole("button", { name: h.re("alerts.action_delete") }).first());
+    },
+    cleanup: closeDialog,
+  },
+  {
+    id: "logs",
+    phase: "session",
+    roles: BOTH,
+    tab: "logs",
+    description: "Logs shadow explorer, secret-scrubbed live workspace query, error-burst check, saved queries, and stream bookmarks",
+    labels: [
+      "logs.title",
+      "logs.explorer_title",
+      "logs.burst_title",
+      "logs.queries_title",
+      "logs.bookmarks_title",
+      "logs.query_submit",
+      "logs.burst_submit",
+      "logs.burst_detected_badge",
+      "logs.summary_redacted",
+      "logs.action_load_query",
+      "logs.action_jump_bookmark",
+      "logs.action_bookmark_ts",
+      "logs.action_edit",
+      "logs.action_delete",
+      "logs.query_form_create_title",
+      "logs.bookmark_form_title",
+      "logs.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("logs");
+      await heading(h, "logs.title");
+      await heading(h, "logs.explorer_title");
+      await heading(h, "logs.queries_title");
+      await heading(h, "logs.bookmarks_title");
+      if (h.seeded && h.logsSeeded !== false) {
+        const explorerSection = h.page.locator("section[aria-labelledby=logs-explorer-heading]");
+        const queriesSection = h.page.locator("section[aria-labelledby=logs-queries-heading]");
+        const bookmarksSection = h.page.locator("section[aria-labelledby=logs-bookmarks-heading]");
+        await queriesSection.locator("tbody tr td[data-label]").first().waitFor();
+        await bookmarksSection.locator("tbody tr td[data-label]").first().waitFor();
+        await queriesSection.getByRole("button", { name: h.re("logs.action_load_query") }).first().click();
+        await explorerSection.getByRole("button", { name: h.re("logs.query_submit") }).click();
+        await explorerSection.locator("tbody tr td[data-label]").first().waitFor();
+        await explorerSection.getByText("[REDACTED_SECRET]").first().waitFor();
+        await explorerSection.getByRole("button", { name: h.re("logs.burst_submit") }).click();
+        await explorerSection.getByText(h.re("logs.burst_detected_badge")).first().waitFor();
+        const leaked = await h.page.evaluate(
+          () =>
+            document.body.textContent.includes("syn-demo-token-fixture") ||
+            document.body.textContent.includes("syn-demo-fallback-fixture")
+        );
+        if (leaked) {
+          throw new Error("Unredacted synthetic secret token leaked into Logs DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const explorerSection = h.page.locator("section[aria-labelledby=logs-explorer-heading]");
+      const queriesSection = h.page.locator("section[aria-labelledby=logs-queries-heading]");
+      const bookmarksSection = h.page.locator("section[aria-labelledby=logs-bookmarks-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      const rawSecretLeaks = await h.page.evaluate(() =>
+        Number(
+          document.body.textContent.includes("syn-demo-token-fixture") ||
+            document.body.textContent.includes("syn-demo-fallback-fixture")
+        )
+      );
+      return {
+        queries: await countRows(queriesSection),
+        bookmarks: await countRows(bookmarksSection),
+        scrubbedEntries: await countRows(explorerSection),
+        rawSecretLeaks,
+        runQueryButtons: await explorerSection.getByRole("button", { name: h.re("logs.query_submit") }).count(),
+        evaluateBurstButtons: await explorerSection.getByRole("button", { name: h.re("logs.burst_submit") }).count(),
+        loadQueryButtons: await queriesSection.getByRole("button", { name: h.re("logs.action_load_query") }).count(),
+        jumpBookmarkButtons: await bookmarksSection.getByRole("button", { name: h.re("logs.action_jump_bookmark") }).count(),
+        queryCreateForms: await h.page.getByRole("form", { name: h.re("logs.query_form_create_title") }).count(),
+        bookmarkForms: await h.page.getByRole("form", { name: h.re("logs.bookmark_form_title") }).count(),
+        queryEditButtons: await queriesSection.getByRole("button", { name: h.re("logs.action_edit") }).count(),
+        queryDeleteButtons: await queriesSection.getByRole("button", { name: h.re("logs.action_delete") }).count(),
+        bookmarkDeleteButtons: await bookmarksSection.getByRole("button", { name: h.re("logs.action_delete") }).count(),
+        bookmarkTimestampButtons: await explorerSection.getByRole("button", { name: h.re("logs.action_bookmark_ts") }).count(),
+        operatorHint: await h.page.getByText(h.re("logs.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "logs-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "logs",
+    seeded: true,
+    description: "Saved log query edit form opened from the first row with reduced-motion focus restoration",
+    labels: ["logs.action_edit", "logs.query_form_edit_title", "logs.form_cancel", "logs.query_form_contains"],
+    prepare: prepareLogsEdit,
+    cleanup: async (h) => {
+      await h.page.getByRole("button", { name: h.re("logs.form_cancel") }).first().click();
+      await assertLogsEditReturn(h);
+    },
+  },
+  {
+    id: "logs-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "logs",
+    seeded: true,
+    description: "Saved log query delete confirmation dialog (closed with Escape, nothing deleted)",
+    labels: ["logs.action_delete"],
+    prepare: async (h) => {
+      await h.tab("logs");
+      const section = h.page.locator("section[aria-labelledby=logs-queries-heading]");
+      await openDialog(h, section.getByRole("button", { name: h.re("logs.action_delete") }).first());
     },
     cleanup: closeDialog,
   },

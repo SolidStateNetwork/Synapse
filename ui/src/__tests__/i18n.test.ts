@@ -304,3 +304,45 @@ test("P4 Slice 1d alerts catalog: bilingual alerts.* keys, shadow copy, and 503 
   assert.equal(localizeApiError(alertsDown, tDe), de["error.module_not_running"]);
   assert.equal(localizeApiError(alertsDown, tEn), en["error.module_not_running"]);
 });
+
+test("P4 Slice 2c logs catalog: bilingual logs.* keys, shadow Dozzle/Loki copy, and 503 logs-module-unavailable localization", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  for (const key of [
+    "tabs.logs",
+    "logs.title",
+    "logs.shadow_banner",
+    "logs.module_unavailable",
+    "logs.operator_hint",
+    "logs.explorer_title",
+    "logs.burst_title",
+    "logs.queries_title",
+    "logs.bookmarks_title",
+    "logs.query_submit",
+    "logs.query_load_more",
+    "logs.burst_submit",
+    "logs.action_load_query",
+    "logs.action_jump_bookmark",
+    "logs.action_bookmark_ts",
+    "logs.query_form_create_title",
+    "logs.query_form_edit_title",
+    "logs.bookmark_form_title",
+  ]) {
+    assert.ok(key in en, `missing en['${key}']`);
+    assert.ok(key in de, `missing de['${key}']`);
+  }
+  assert.equal(en["tabs.logs"], "Logs");
+  assert.equal(de["tabs.logs"], "Logs");
+  assert.match(en["logs.shadow_banner"], /Dozzle/);
+  assert.match(en["logs.shadow_banner"], /Loki/);
+  assert.match(de["logs.shadow_banner"], /Dozzle/);
+  assert.match(de["logs.shadow_banner"], /Loki/);
+
+  const logsDown = new ApiV2Error("logs module unavailable", {
+    status: 503,
+    serverError: "logs module unavailable",
+  });
+  assert.equal(localizeApiError(logsDown, tDe), de["error.module_not_running"]);
+  assert.equal(localizeApiError(logsDown, tEn), en["error.module_not_running"]);
+});

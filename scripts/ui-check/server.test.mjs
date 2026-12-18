@@ -8,6 +8,7 @@ import {
   createApiClient,
   randomPassword,
   redact,
+  seedWorkspaceLogFixture,
   waitForAlertIncidentAndDelivery,
   waitForHostMetrics,
 } from "./bootstrap.mjs";
@@ -209,4 +210,24 @@ test("waitForAlertIncidentAndDelivery resolves once an open alert incident and d
   const out = await waitForAlertIncidentAndDelivery(fakeApi, 2000);
   assert.deepEqual(out, { openIncidents: 1, deliveries: 1 });
   assert.equal(polls, 2);
+});
+
+test("seedWorkspaceLogFixture writes clean-room demo/app.log with UTC RFC3339 timestamps and synthetic Bearer fixture", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ui-check-logs-seed-"));
+  try {
+    const fixedNow = Date.parse("2026-12-18T18:00:00Z");
+    const seeded = seedWorkspaceLogFixture(tmp, fixedNow);
+    assert.equal(seeded.relativeTarget, "demo/app.log");
+    assert.match(seeded.anchorTs, /^2026-12-18T17:59:00Z$/);
+    const logPath = path.join(tmp, "workspaces", "demo", "app.log");
+    assert.equal(fs.existsSync(logPath), true);
+    const content = fs.readFileSync(logPath, "utf8");
+    assert.match(content, /INFO /);
+    assert.match(content, /WARN /);
+    assert.match(content, /ERROR .*Authorization: Bearer syn-demo-token-fixture/);
+    const errorLines = content.split("\n").filter((line) => line.includes(" ERROR "));
+    assert.ok(errorLines.length >= 5, `expected >= 5 ERROR lines for burst check, got ${errorLines.length}`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
