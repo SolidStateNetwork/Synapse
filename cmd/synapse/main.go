@@ -228,6 +228,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Config: api.ServerConfig{
 			DataDir:      dataDir,
 			MetricsToken: strings.TrimSpace(os.Getenv(api.MetricsTokenEnvVar)),
+			DebugEnabled: strings.TrimSpace(os.Getenv(api.DebugEnvVar)) == "1",
+			GatewayDebug: api.NewHTTPGatewayDebugProber(api.HTTPGatewayDebugProberConfig{
+				BaseURL: fdFlags.gatewayControlURL,
+				TokenGetter: func() (string, error) {
+					return readGatewayInternalToken(dataDir)
+				},
+			}),
 		},
 	})
 	if err != nil {
