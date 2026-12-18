@@ -18,3 +18,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-019](./BLACKBOX-BB-019.md) — rotated unchanged during the P4 Slice 2b Core SQLite migration `0008`, `internal/logsvc`, opt-in `synapse module logs`, and `/api/v2/logs/*` shadow API delivery.
 - [BB-020](./BLACKBOX-BB-020.md) — rotated unchanged during the P4 Slice 2c bilingual embedded Logs shadow tab and `196/196` browser/`axe` matrix delivery.
 - [BB-021](./BLACKBOX-BB-021.md) — rotated unchanged during the P4c TS-to-Go Stage 3 `/api/v2/debug` and `/api/v2/service-ops` closeout.
+- [BB-022](./BLACKBOX-BB-022.md) — rotated unchanged during the P5 Slice 1b Core SQLite migration `0009` and `internal/aisvc` delivery.
