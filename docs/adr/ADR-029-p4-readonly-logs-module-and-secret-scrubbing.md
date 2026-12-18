@@ -1,6 +1,6 @@
 # ADR-029: P4 Stateless Read-Only Logs Engine and Two-Layer Secret Scrubbing
 
-- **Status:** Accepted (`Slice 2a` stateless engine; Core `0008` persistence, `internal/logsvc` & API/UI follow in `Slice 2b`/`2c`)
+- **Status:** Accepted (`Slice 2a`–`2c` shadow stack delivered: stateless `modules/logs` engine, Core `0008` persistence, `internal/logsvc`, opt-in CLI/supervisor, `/api/v2/logs/*` & bilingual embedded Logs UI; `P4` Replacement Gate remains open)
 - **Date:** 2026-12-18
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `N4`, `ADR-011`, `ADR-013`, `ADR-026`, `ADR-027`, `ADR-028`, `docs/contracts/module.v1.md`, `docs/TOOL-REPLACEMENT.md`
@@ -25,8 +25,8 @@ Phase `P4` adds live read-only `journald`, Docker container, and workspace log i
 
 ## Consequences
 
-- `Slice 2a` delivers an offline-testable, injection- and secret-hardened `modules/logs` package (`38` first-party Go packages total) without modifying `go.mod`/`go.sum`, Core persistence, CLI defaults, or taboo paths.
-- `Slice 2b` and `2c` layer SQLite migration `0008` (`log_saved_queries`, `log_stream_bookmarks`), `internal/logsvc` (Vault secret injection + outbox `logs.error_burst.detected` publishing), `/api/v2/logs/*`, `synapse module logs`, and the bilingual embedded Logs UI cleanly onto this contract.
+- `Slice 2a` delivers an offline-testable, injection- and secret-hardened `modules/logs` package without modifying `go.mod`/`go.sum`, Core persistence, CLI defaults, or taboo paths.
+- `Slice 2b` and `2c` layer SQLite migration `0008` (`log_saved_queries`, `log_stream_bookmarks`), `internal/logsvc` (Vault secret injection + outbox `logs.error_burst.detected` publishing), `/api/v2/logs/*`, `synapse module logs`, and the bilingual (`de`/`en`) embedded Logs UI tab + `scripts/ui-check/` Playwright/WCAG 2.1 AA `axe` matrix (`39` first-party Go packages total) cleanly onto this contract while Dozzle and `Loki + Promtail` remain active until the `P4` Replacement Gate.
 
 ## Alternatives Considered
 

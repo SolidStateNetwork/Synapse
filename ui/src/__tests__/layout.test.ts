@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Source-level layout ratchets for the 390 px browser verification (P3a widgets/status views).
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -13,6 +15,8 @@ const healthHostsSection = readFileSync(
 );
 const alertsViews = readFileSync(new URL("../components/AlertsViews.tsx", import.meta.url), "utf8");
 const alertsForms = readFileSync(new URL("../components/AlertsForms.tsx", import.meta.url), "utf8");
+const logsViews = readFileSync(new URL("../components/LogsViews.tsx", import.meta.url), "utf8");
+const logsForms = readFileSync(new URL("../components/LogsForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -20,6 +24,7 @@ const tableSources: Record<string, string> = {
   "HealthViews.tsx": healthViews,
   "HealthHostsSection.tsx": healthHostsSection,
   "AlertsViews.tsx": alertsViews,
+  "LogsViews.tsx": logsViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -192,5 +197,75 @@ test("AlertsViews and AlertsForms enforce stacked tables, focusable scroll regio
     const expression = new RegExp(`^(?:${pattern})$`, "v");
     assert.equal(expression.test("health-down-01"), true);
     assert.equal(expression.test("BAD_ID"), false);
+  }
+});
+
+test("LogsViews and LogsForms enforce stacked tables, focusable scroll regions, /v-valid slug patterns, zero raw hex colors, and zero window.confirm", () => {
+  assert.doesNotMatch(logsViews, /\bconfirm\s*\(/);
+  assert.doesNotMatch(logsForms, /\bconfirm\s*\(/);
+  assert.doesNotMatch(logsViews, /#[0-9a-fA-F]{3,8}\b/);
+  assert.doesNotMatch(logsForms, /#[0-9a-fA-F]{3,8}\b/);
+
+  const tables = logsViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 3, "expected live entries, saved queries, and bookmarks tables in LogsViews");
+  for (const table of tables) {
+    assert.match(table, /syn-table\s+syn-table-stack/);
+  }
+
+  const wraps = logsViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 3, "expected three focusable scroll wrappers in LogsViews");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+
+  assert.match(logsViews, /syn-mono syn-pre-wrap/);
+  assert.match(logsViews, /syn-mono syn-ref syn-project-id/);
+  assert.match(logsViews, /<ConfirmModal\b/);
+  assert.match(css, /\.syn-badge-danger\b/);
+  assert.match(css, /\.syn-badge-muted\b/);
+
+  const patterns = [...logsForms.matchAll(/pattern="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(patterns.length >= 2, "expected HTML pattern attributes on saved-query and bookmark ID inputs");
+  for (const pattern of patterns) {
+    const expression = new RegExp(`^(?:${pattern})$`, "v");
+    assert.equal(expression.test("demo-workspace-errors"), true);
+    assert.equal(expression.test("BAD_ID"), false);
+  }
+
+  // Regression guard: never clobber HTMLFormElement / Node prototype properties (e.g. form.contains, form.id, form.name, form.target)
+  assert.doesNotMatch(
+    logsForms,
+    /\bname="(?:contains|id|name|target|action|method|elements|submit|reset)"/,
+    "LogsForms inputs must use prefixed log_* names to avoid clobbering HTMLFormElement DOM methods"
+  );
+});
+
+test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {
+  const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const hexRe = /(?<![A-Za-z0-9_-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![0-9a-fA-F_-])/g;
+
+  function walk(dir: string): string[] {
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else if (/\.(?:ts|tsx|css)$/.test(entry.name)) out.push(full);
+    }
+    return out;
+  }
+
+  for (const file of walk(srcRoot)) {
+    const rel = path.relative(srcRoot, file).split(path.sep).join("/");
+    const text = readFileSync(file, "utf8");
+    const lines = text.length === 0 ? 0 : text.endsWith("\n") ? text.split("\n").length - 1 : text.split("\n").length;
+    assert.ok(lines < 600, `ui/src/${rel} has ${lines} lines (must stay < 600)`);
+    const hexCount = (text.match(hexRe) ?? []).length;
+    if (rel === "styles.css") {
+      assert.ok(hexCount <= 18, `ui/src/styles.css hex literal ceiling exceeded (${hexCount} > 18)`);
+    } else {
+      assert.equal(hexCount, 0, `ui/src/${rel} must contain 0 raw hex colors, found ${hexCount}`);
+    }
   }
 });

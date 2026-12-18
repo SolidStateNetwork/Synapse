@@ -23,11 +23,13 @@ import {
   NodesReadOnlyPanel,
 } from "./components/DashboardViews";
 import { HealthPanel } from "./components/HealthViews";
+import { LogsPanel } from "./components/LogsViews";
 import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
 import { StatusPanel } from "./components/StatusViews";
 import { WidgetsPanel } from "./components/WidgetsViews";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
+import { type LogBookmark, type LogSavedQuery, listLogBookmarks, listLogSavedQueries } from "./logsApi";
 
 type TabID =
   | "modules"
@@ -37,6 +39,7 @@ type TabID =
   | "status"
   | "health"
   | "alerts"
+  | "logs"
   | "enroll"
   | "audit"
   | "security";
@@ -64,19 +67,25 @@ export default function App(): React.ReactElement {
   const [healthModuleAvailable, setHealthModuleAvailable] = useState(false);
   const [alertRules, setAlertRules] = useState<AlertRule[]>([]);
   const [alertsModuleAvailable, setAlertsModuleAvailable] = useState(false);
+  const [logQueries, setLogQueries] = useState<LogSavedQuery[]>([]);
+  const [logBookmarks, setLogBookmarks] = useState<LogBookmark[]>([]);
+  const [logsModuleAvailable, setLogsModuleAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
   const loadShadowModuleData = useCallback(async () => {
-    // Widgets, status, health, and alerts are opt-in shadow modules; their reads never block the rest of the dashboard.
-    const [widgetRes, statusRes, healthRes, alertsRes] = await Promise.allSettled([
-      requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
-      requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
-      requestApiV2<{ ok: boolean; monitors: HealthMonitor[]; module_available: boolean }>(
-        "/health/monitors"
-      ),
-      requestApiV2<AlertRulesResponse>("/alerts/rules"),
-    ]);
+    // Opt-in shadow modules (widgets, status, health, alerts, logs) never block the rest of the dashboard.
+    const [widgetRes, statusRes, healthRes, alertsRes, logQueriesRes, logBookmarksRes] =
+      await Promise.allSettled([
+        requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
+        requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
+        requestApiV2<{ ok: boolean; monitors: HealthMonitor[]; module_available: boolean }>(
+          "/health/monitors"
+        ),
+        requestApiV2<AlertRulesResponse>("/alerts/rules"),
+        listLogSavedQueries(),
+        listLogBookmarks(),
+      ]);
     if (widgetRes.status === "fulfilled") {
       setWidgets(widgetRes.value.items || []);
       setWidgetsModuleAvailable(Boolean(widgetRes.value.module_available));
@@ -100,6 +109,20 @@ export default function App(): React.ReactElement {
       setAlertsModuleAvailable(Boolean(alertsRes.value.module_available));
     } else {
       setRawError(alertsRes.reason);
+    }
+    if (logQueriesRes.status === "fulfilled") {
+      setLogQueries(logQueriesRes.value.queries || []);
+      setLogsModuleAvailable(Boolean(logQueriesRes.value.module_available));
+    } else {
+      setRawError(logQueriesRes.reason);
+    }
+    if (logBookmarksRes.status === "fulfilled") {
+      setLogBookmarks(logBookmarksRes.value.bookmarks || []);
+      if (logQueriesRes.status !== "fulfilled") {
+        setLogsModuleAvailable(Boolean(logBookmarksRes.value.module_available));
+      }
+    } else {
+      setRawError(logBookmarksRes.reason);
     }
   }, []);
 
@@ -308,6 +331,13 @@ export default function App(): React.ReactElement {
         >
           {t("tabs.alerts", { count: formatNumber(alertRules.length) })}
         </button>
+        <button
+          type="button"
+          className={activeTab === "logs" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("logs")}
+        >
+          {t("tabs.logs")}
+        </button>
         {isAdmin ? (
           <button
             type="button"
@@ -390,6 +420,17 @@ export default function App(): React.ReactElement {
         <AlertsPanel
           rules={alertRules}
           moduleAvailable={alertsModuleAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "logs" ? (
+        <LogsPanel
+          queries={logQueries}
+          bookmarks={logBookmarks}
+          moduleAvailable={logsModuleAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

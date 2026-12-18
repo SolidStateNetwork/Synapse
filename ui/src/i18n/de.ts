@@ -1,8 +1,10 @@
 import { alertsDe } from "./alertsDe.ts";
 import type { TranslationCatalog } from "./en.ts";
+import { logsDe } from "./logsDe.ts";
 
 export const de: TranslationCatalog = {
   ...alertsDe,
+  ...logsDe,
   "lang.group_label": "Sprache wählen",
   "lang.switch_de": "DE — Deutsch",
   "lang.switch_en": "EN — Englisch",
