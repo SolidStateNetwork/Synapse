@@ -119,7 +119,7 @@ See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/
 <summary>Security at a Glance</summary>
 
 - Default-on WebUI authentication bootstraps from a single-use `0600` `.synapse-setup.token` and separates `admin` users from read-only `operator` accounts (`Argon2id`, `__Host-` sessions, CSRF, and optional Vault TOTP on Go Core).
-- Diagnostic `/api/debug` and metrics endpoints stay closed (`404`) by default unless explicitly enabled with administrator credentials or `SYNAPSE_METRICS_TOKEN`.
+- Diagnostic `/api/debug` and `/api/v2/debug` endpoints plus metrics routes stay closed (`404`) by default unless enabled with administrator credentials or `SYNAPSE_METRICS_TOKEN`.
 - Managed Linux nodes open zero inbound administrative ports, enforce `TIER_1` through `TIER_3` plus the Self-Lockout Guardrail, and isolate `module.v1` processes over `0600` Unix sockets.
 - Every project mutation records a Pre-Flight Checkpoint (`chk-...`) and appends a `SHA-256` hash-chained audit entry.
 - Architectural security details live in [Capabilities and Security](./docs/CAPABILITIES.md); vulnerability reporting lives in [Security Policy](./SECURITY.md).

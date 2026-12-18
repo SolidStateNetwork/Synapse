@@ -52,7 +52,7 @@ Security rules execute deterministically in Go and TypeScript code paths rather 
 ### Authentication, Sessions, and Front-Door Bridge
 
 - Next.js middleware (`src/middleware.ts`) requires a valid `12 h` `HttpOnly; SameSite=Strict` session cookie verified in constant time, or scoped MCP credentials on `/api/mcp`.
-- Diagnostic `/api/debug` routes require both an `admin` session and `SYNAPSE_DEBUG=1` (`404` otherwise); metrics endpoints return `404` unless `SYNAPSE_METRICS_TOKEN` is set.
+- Diagnostic `/api/debug` and `/api/v2/debug` routes require both an `admin` session and `SYNAPSE_DEBUG=1` (`404` otherwise, with `R19` host-path redaction on Go Core); metrics endpoints return `404` unless `SYNAPSE_METRICS_TOKEN` is set.
 - Go Core (`cmd/synapse`, [ADR-022](./adr/ADR-022-go-core-auth-sessions-csrf-totp-and-rbac.md), [ADR-023](./adr/ADR-023-embedded-ui-stack-vite-react-spa.md)) enforces `Argon2id` password hashing, `__Host-synapse_session` cookies, Vault-HMAC `X-CSRF-Token` checks, and zero-inline Content-Security-Policy headers.
 - Administrators can enable Vault-encrypted RFC 6238 TOTP with 8 single-use recovery codes alongside built-in login rate limiting.
 - In opt-in Stage 1 Front-Door mode ([ADR-024](./adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md)), `cmd/synapse --legacy-web-url` validates browser sessions on Go Core. It then forwards short-lived (`±60 s`) `HKDF-SHA256` and `HMAC-SHA256` signed `X-Synapse-FD-*` headers to `apps/core-web` (`SYNAPSE_FRONT_DOOR=1`).

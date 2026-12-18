@@ -35,13 +35,17 @@ const (
 	CoreVersion = "v2.5.1"
 	// MetricsTokenEnvVar gates GET /api/v2/metrics (closed-by-default 404 when unset).
 	MetricsTokenEnvVar = "SYNAPSE_METRICS_TOKEN"
-	maxJSONBytes       = 1 << 20 // 1 MiB
+	// DebugEnvVar gates /api/v2/debug (closed-by-default 404 unless SYNAPSE_DEBUG=1 and admin session).
+	DebugEnvVar  = "SYNAPSE_DEBUG"
+	maxJSONBytes = 1 << 20 // 1 MiB
 )
 
 // ServerConfig holds runtime configuration options for the Go Core HTTP server.
 type ServerConfig struct {
 	DataDir      string
 	MetricsToken string
+	DebugEnabled bool
+	GatewayDebug GatewayDebugProber
 }
 
 // Dependencies groups all initialized subsystems wired into the v2 HTTP server.
@@ -65,6 +69,8 @@ type Dependencies struct {
 	StartedAt    time.Time
 	DataDir      string
 	MetricsToken string
+	DebugEnabled bool
+	GatewayDebug GatewayDebugProber
 	Config       ServerConfig
 }
 
@@ -94,6 +100,14 @@ func NewServer(deps Dependencies) (*Server, error) {
 		deps.Config.MetricsToken = strings.TrimSpace(deps.MetricsToken)
 	}
 	deps.MetricsToken = strings.TrimSpace(deps.Config.MetricsToken)
+	if deps.DebugEnabled {
+		deps.Config.DebugEnabled = true
+	}
+	deps.DebugEnabled = deps.Config.DebugEnabled
+	if deps.Config.GatewayDebug == nil && deps.GatewayDebug != nil {
+		deps.Config.GatewayDebug = deps.GatewayDebug
+	}
+	deps.GatewayDebug = deps.Config.GatewayDebug
 	uiH := deps.UI
 	if uiH == nil {
 		var err error
@@ -165,6 +179,10 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleMetricsRoute(w, r)
 		case "/api/v2/alerts":
 			s.handleAlertsRoute(w, r)
+		case "/api/v2/debug":
+			s.handleDebugRoute(w, r)
+		case "/api/v2/service-ops":
+			s.handleServiceOpsRoute(w, r)
 		default:
 			if strings.HasPrefix(r.URL.Path, "/api/v2/logs/") {
 				s.handleLogsSubpath(w, r)
