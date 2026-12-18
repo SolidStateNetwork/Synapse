@@ -89,7 +89,7 @@ Alongside the `v2.5.1` Compose runtime, the static Go Core binary (`cmd/synapse`
 | **Active Release**        | `2.5.1` (`v2.5.1`) synchronized across Go binaries, `apps/core-web`, `ui`, and `packages/mcp-server`                                                                                                        |
 | **Core and Agent Stack**  | Static Go (`CGO_ENABLED=0`), pure-Go SQLite WAL, Next.js 15 / React 19 / TypeScript 5.7, Vite 6 embedded SPA                                                                                                |
 | **Runtime and Packaging** | Default Docker Compose stack (`:3000`, `:8081`, `:8443`, `127.0.0.1:8082`) plus `cmd/synapse` (`127.0.0.1:8090`, source-built `.deb` and `.rpm`)                                                            |
-| **Roadmap Status**        | Slices `P2a` through `P2c` complete, opt-in shadow modules active via `--modules echo,widgets,status,health,alerts`, and remaining phases tracked in [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
+| **Roadmap Status**        | Slices `P2a` through `P2c` complete, opt-in shadow modules active via `--modules echo,widgets,status,health,alerts,logs`, and remaining phases tracked in [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
 
 ## Quick Start
 
@@ -130,7 +130,7 @@ See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/
 <summary>Development, Coverage, and CI Workflow</summary>
 
 - Changes land one branch and one pull request at a time against `main` using a merge commit (`gh pr merge --merge --delete-branch`).
-- Pull requests must pass two required workflows: `ci.yml` (`>= 90.0%` Go coverage across 38 packages, TypeScript gates, `UI-Drift-Check`, clean-room and skills-lock checks) and `release.yml` dry-run OCI attestations.
+- Pull requests must pass two required workflows: `ci.yml` (`>= 90.0%` Go coverage across 39 packages, TypeScript gates, `UI-Drift-Check`, clean-room and skills-lock checks) and `release.yml` dry-run OCI attestations.
 - Follow-up `ci.yml` jobs (`E2E` Playwright + WCAG 2.1 AA `axe`, `< 300 s` `Fresh-VM` `.deb`/`.rpm` install, and `R11-Load` SQLite WAL contention) must also pass before merging; only the project owner pushes `vX.Y.Z` release tags.
 - Local gate commands, directory layout, and UI baseline captures live in [Development Guide](./docs/DEVELOPMENT.md); Desktop, Cloud VM, and Termux setups live in [Environments](./docs/ENVIRONMENTS.md).
 

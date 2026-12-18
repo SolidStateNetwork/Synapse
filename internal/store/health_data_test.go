@@ -21,8 +21,8 @@ func TestHealthMigrationFreshAndExisting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(migrations) != 7 {
-				t.Fatalf("migration count = %d, want 7", len(migrations))
+			if len(migrations) != LatestSchemaVersion {
+				t.Fatalf("migration count = %d, want %d", len(migrations), LatestSchemaVersion)
 			}
 			if existing {
 				db, err := sql.Open("sqlite", buildFileSQLiteDSN(path, true))
@@ -45,7 +45,7 @@ func TestHealthMigrationFreshAndExisting(t *testing.T) {
 			}
 			defer st.Close()
 			applied, err := st.AppliedMigrations(ctx)
-			if err != nil || len(applied) != 7 {
+			if err != nil || len(applied) != LatestSchemaVersion {
 				t.Fatalf("applied = %v, %v", applied, err)
 			}
 			for i, migration := range migrations {

@@ -13,6 +13,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/logsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
@@ -23,6 +24,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
+	"github.com/SolidStateNetwork/Synapse/modules/logs"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
 	"github.com/SolidStateNetwork/Synapse/modules/widgets"
 )
@@ -78,6 +80,21 @@ func initSupervisorAndModules(
 	if enabledSet[alerts.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: alerts.ModuleName, AllowedRights: alerts.DefaultRights()})
 	}
+	if enabledSet[logs.ModuleName] {
+		workspaceRoot := strings.TrimSpace(os.Getenv(logs.WorkspaceRootEnvVar))
+		if workspaceRoot == "" {
+			workspaceRoot = filepath.Join(dataDir, "workspaces")
+			if err := os.MkdirAll(workspaceRoot, 0o700); err != nil {
+				return nil, fmt.Errorf("create logs workspace root %s: %w", workspaceRoot, err)
+			}
+			_ = os.Chmod(workspaceRoot, 0o700)
+		}
+		specs = append(specs, modules.ModuleSpec{
+			Name:          logs.ModuleName,
+			AllowedRights: logs.DefaultRights(),
+			ExtraEnv:      []string{logs.WorkspaceRootEnvVar + "=" + workspaceRoot},
+		})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -102,6 +119,7 @@ type domainServices struct {
 	widgets *widgetsvc.Service
 	status  *statussvc.Service
 	alerts  *alertsvc.Service
+	logs    *logsvc.Service
 	stop    func()
 }
 
@@ -215,6 +233,20 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init alerts service: %w", err)
 	}
+	var logsCaller logsvc.ModuleCaller
+	if enabledSet[logs.ModuleName] && cfg.sup != nil {
+		logsCaller = cfg.sup
+	}
+	lsvc, err := logsvc.New(logsvc.Config{
+		Store:        cfg.store,
+		Audit:        cfg.audit,
+		Outbox:       cfg.outbox,
+		ModuleCaller: logsCaller,
+		Secrets:      cfg.vault,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init logs service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -245,6 +277,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		widgets: wsvc,
 		status:  ssvc,
 		alerts:  asvc,
+		logs:    lsvc,
 		stop:    func() { hsvc.Stop(); wsvc.Stop() },
 	}, nil
 }
