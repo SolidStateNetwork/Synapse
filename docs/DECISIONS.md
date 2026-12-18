@@ -35,6 +35,7 @@
 | [`ADR-027`](./adr/ADR-027-p3b-health-shadow-probes-and-shared-network-policy.md) | `N4` / `ADR-026` | P3b Health Shadow Probes and Shared Network Policy (Slice1 integration complete; P3b remains open) | Accepted (Slice1) | 2026-12-14 |
 | [`ADR-028`](./adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md) | `Z0` / `N4` / `ADR-026` / `ADR-027` | P4 Stateless Alerts Engine and Permanent Notify Consolidation (`Slice 1a` foundation; Core persistence & API in `Slice 1b`) | Accepted (Slice 1a) | 2026-12-17 |
 | [`ADR-029`](./adr/ADR-029-p4-readonly-logs-module-and-secret-scrubbing.md) | `Z0` / `N4` / `ADR-026`–`ADR-028` | P4 Stateless Read-Only Logs Engine and Two-Layer Secret Scrubbing (`Slice 2a`–`2c` shadow stack complete; `P4` Replacement Gate remains open) | Accepted (Slice 2a–2c) | 2026-12-18 |
+| [`ADR-030`](./adr/ADR-030-p5-go-ai-provider-module-and-fail-isolated-execution.md) | `Z5` / `Z6` / `N2` / `N4` / `N6` / `R3` / `D5` | P5 Stateless Go AI Provider Module and Fail-Isolated Execution (`Slice 1a` foundation; `0009` persistence, `internal/aisvc`, 42-tool Go MCP & embedded chat follow in `Slice 1b`–`3`) | Accepted (Slice 1a) | 2026-12-18 |
 
 ## 3. How New ADRs Are Created
 
