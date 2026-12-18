@@ -23,8 +23,8 @@ func TestMigration0006FreshUpgradeAndChecksumImmutability(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 7 {
-			t.Fatalf("applied migrations = %d (LatestSchemaVersion=%d), want 7", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 6 {
+			t.Fatalf("applied migrations = %d (LatestSchemaVersion=%d)", len(applied), LatestSchemaVersion)
 		}
 		if applied[5].Version != 6 || applied[5].Name != "p3b_host_metrics" {
 			t.Fatalf("unexpected v6 migration metadata: %+v", applied[5])
@@ -69,8 +69,8 @@ func TestMigration0006FreshUpgradeAndChecksumImmutability(t *testing.T) {
 		if err != nil {
 			t.Fatalf("load migrations: %v", err)
 		}
-		if len(migs) != 7 {
-			t.Fatalf("loaded %d migrations, want 7", len(migs))
+		if len(migs) != LatestSchemaVersion {
+			t.Fatalf("loaded %d migrations, want %d", len(migs), LatestSchemaVersion)
 		}
 
 		rawDB, err := sql.Open("sqlite", buildFileSQLiteDSN(dbPath, true))
