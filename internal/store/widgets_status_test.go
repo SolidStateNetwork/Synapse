@@ -283,7 +283,7 @@ func TestMigration0004AppliesOnExistingP2cDatabase(t *testing.T) {
 	}
 	defer st.Close()
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != 8 || applied[3].Version != 4 || applied[4].Version != 5 || applied[5].Version != 6 || applied[6].Version != 7 || applied[7].Version != 8 {
+	if err != nil || len(applied) != LatestSchemaVersion || applied[3].Version != 4 || applied[4].Version != 5 || applied[5].Version != 6 || applied[6].Version != 7 || applied[7].Version != 8 || applied[8].Version != 9 {
 		t.Fatalf("expected 0004 applied on existing DB, got %+v (%v)", applied, err)
 	}
 	var projects int

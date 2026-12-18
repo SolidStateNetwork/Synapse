@@ -23,8 +23,8 @@ func TestMigration0008FreshUpgradeAndChecksumImmutability(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 8 {
-			t.Fatalf("applied migrations = %d (LatestSchemaVersion=%d), want 8", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 8 {
+			t.Fatalf("applied migrations = %d (LatestSchemaVersion=%d), want >= 8", len(applied), LatestSchemaVersion)
 		}
 		if applied[7].Version != 8 || applied[7].Name != "p4_logs" {
 			t.Fatalf("unexpected v8 migration metadata: %+v", applied[7])
@@ -71,8 +71,8 @@ func TestMigration0008FreshUpgradeAndChecksumImmutability(t *testing.T) {
 		if err != nil {
 			t.Fatalf("load migrations: %v", err)
 		}
-		if len(migs) != 8 {
-			t.Fatalf("loaded %d migrations, want 8", len(migs))
+		if len(migs) != LatestSchemaVersion {
+			t.Fatalf("loaded %d migrations, want %d", len(migs), LatestSchemaVersion)
 		}
 
 		rawDB, err := sql.Open("sqlite", buildFileSQLiteDSN(dbPath, true))
