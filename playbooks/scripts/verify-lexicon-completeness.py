@@ -88,7 +88,7 @@ REQUIRED_FILES = [
     "internal/minisign/publickey.go",
     "internal/minisign/verify.go",
     "internal/minisign/checksums.go",
-    "internal/api/server.go", "internal/api/handlers_metrics.go", "internal/api/handlers_alerts.go", "internal/api/handlers_alerts_manage.go", "internal/api/handlers_alerts_channels.go", "internal/api/handlers_logs.go", "internal/api/handlers_debug.go", "internal/api/handlers_debug_prober.go", "internal/api/handlers_service_ops.go", "internal/api/handlers_service_ops_views.go",
+    "internal/api/server.go", "internal/api/handlers_metrics.go", "internal/api/handlers_alerts.go", "internal/api/handlers_alerts_manage.go", "internal/api/handlers_alerts_channels.go", "internal/api/handlers_logs.go", "internal/api/handlers_ai.go", "internal/api/handlers_ai_admin.go", "internal/api/handlers_debug.go", "internal/api/handlers_debug_prober.go", "internal/api/handlers_service_ops.go", "internal/api/handlers_service_ops_views.go",
     "internal/api/handlers_projects_tokens.go",
     "internal/alertsvc/wire.go", "internal/alertsvc/service.go", "internal/alertsvc/validate.go",
     "internal/alertsvc/channels.go", "internal/alertsvc/engine.go", "internal/alertsvc/briefing.go",

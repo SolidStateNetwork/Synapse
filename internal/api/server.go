@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
@@ -64,6 +65,7 @@ type Dependencies struct {
 	Status       *statussvc.Service
 	Alerts       *alertsvc.Service
 	Logs         *logsvc.Service
+	AI           *aisvc.Service
 	UI           http.Handler
 	Version      string
 	StartedAt    time.Time
@@ -184,6 +186,10 @@ func (s *Server) buildRouter() http.Handler {
 		case "/api/v2/service-ops":
 			s.handleServiceOpsRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/ai/") {
+				s.handleAISubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/logs/") {
 				s.handleLogsSubpath(w, r)
 				return

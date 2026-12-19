@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 )
 
@@ -201,5 +202,33 @@ func TestCompleteChatOrchestrationScrubbingAndFailIsolation(t *testing.T) {
 	}
 	if maxInt(-3, 0) != 0 || maxFloat(-1.5, 0) != 0 {
 		t.Fatal("maxInt/maxFloat floor check failed")
+	}
+}
+
+func TestModuleUnavailablePrecedesNoProviders(t *testing.T) {
+	ctx := context.Background()
+	fx := newTestFixture(t)
+	offlineSvc, err := New(Config{
+		Store:        fx.store,
+		Audit:        fx.audit,
+		Outbox:       fx.outbox,
+		ModuleCaller: nil,
+		Secrets:      fx.secrets,
+		Clock:        fx.svc.clock,
+	})
+	if err != nil {
+		t.Fatalf("New offline service: %v", err)
+	}
+	if _, err := offlineSvc.CompleteChat(ctx, "user:admin", ChatInput{Message: "hello"}); !errors.Is(err, ErrModuleUnavailable) {
+		t.Fatalf("CompleteChat offline with zero providers = %v, want ErrModuleUnavailable", err)
+	}
+	incEnv := modulecontract.EventEnvelope{
+		EventID:        99,
+		Topic:          TopicAlertsIncidentOpened,
+		IdempotencyKey: "alerts:offline:99",
+		Payload:        json.RawMessage(`{"incident_id":99,"severity":"critical","summary":"Down"}`),
+	}
+	if _, err := offlineSvc.ConsumeEnvelope(ctx, incEnv); !errors.Is(err, ErrModuleUnavailable) {
+		t.Fatalf("ConsumeEnvelope offline with zero providers = %v, want ErrModuleUnavailable", err)
 	}
 }

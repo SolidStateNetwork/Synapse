@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
@@ -21,6 +22,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
 	"github.com/SolidStateNetwork/Synapse/internal/widgetsvc"
+	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
@@ -95,6 +97,9 @@ func initSupervisorAndModules(
 			ExtraEnv:      []string{logs.WorkspaceRootEnvVar + "=" + workspaceRoot},
 		})
 	}
+	if enabledSet[ai.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: ai.ModuleName, AllowedRights: ai.DefaultRights()})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -120,6 +125,7 @@ type domainServices struct {
 	status  *statussvc.Service
 	alerts  *alertsvc.Service
 	logs    *logsvc.Service
+	ai      *aisvc.Service
 	stop    func()
 }
 
@@ -247,6 +253,20 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init logs service: %w", err)
 	}
+	var aiCaller aisvc.ModuleCaller
+	if enabledSet[ai.ModuleName] && cfg.sup != nil {
+		aiCaller = cfg.sup
+	}
+	aisvcInst, err := aisvc.New(aisvc.Config{
+		Store:        cfg.store,
+		Audit:        cfg.audit,
+		Outbox:       cfg.outbox,
+		ModuleCaller: aiCaller,
+		Secrets:      cfg.vault,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init ai service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -272,12 +292,23 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 			return nil, fmt.Errorf("register alerts consumer: %w", err)
 		}
 	}
+	if enabledSet[ai.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+ai.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
+			_, err := aisvcInst.ConsumeEnvelope(c, env)
+			return err
+		}); err != nil {
+			wsvc.Stop()
+			hsvc.Stop()
+			return nil, fmt.Errorf("register ai consumer: %w", err)
+		}
+	}
 	return &domainServices{
 		health:  hsvc,
 		widgets: wsvc,
 		status:  ssvc,
 		alerts:  asvc,
 		logs:    lsvc,
+		ai:      aisvcInst,
 		stop:    func() { hsvc.Stop(); wsvc.Stop() },
 	}, nil
 }

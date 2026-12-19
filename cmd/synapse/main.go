@@ -27,6 +27,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
+	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
@@ -222,6 +223,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Status:    domain.status,
 		Alerts:    domain.alerts,
 		Logs:      domain.logs,
+		AI:        domain.ai,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
 		DataDir:   dataDir,
@@ -312,6 +314,8 @@ func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.W
 		return alerts.RunProcess(ctx, args[1:], version, stdout, stderr)
 	case logs.ModuleName:
 		return logs.RunProcess(ctx, args[1:], version, stdout, stderr)
+	case ai.ModuleName:
+		return ai.RunProcess(ctx, args[1:], version, stdout, stderr)
 	default:
 		return fmt.Errorf("unknown built-in module.v1 target %q", name)
 	}
