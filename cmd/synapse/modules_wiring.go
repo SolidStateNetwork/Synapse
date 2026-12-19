@@ -12,6 +12,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
+	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/logsvc"
@@ -24,12 +25,16 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/widgetsvc"
 	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
+	"github.com/SolidStateNetwork/Synapse/modules/backup"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/logs"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
 	"github.com/SolidStateNetwork/Synapse/modules/widgets"
 )
+
+// BackupAllowLoopbackHTTPEnvVar enables plain HTTP strictly for loopback PBS hosts (127.0.0.1, ::1, localhost).
+const BackupAllowLoopbackHTTPEnvVar = "SYNAPSE_BACKUP_ALLOW_LOOPBACK_HTTP"
 
 // parseEnabledModules turns "--modules echo,widgets,status" (or "none") into a lookup set.
 func parseEnabledModules(raw string) map[string]bool {
@@ -100,6 +105,9 @@ func initSupervisorAndModules(
 	if enabledSet[ai.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: ai.ModuleName, AllowedRights: ai.DefaultRights()})
 	}
+	if enabledSet[backup.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: backup.ModuleName, AllowedRights: nil})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -126,6 +134,7 @@ type domainServices struct {
 	alerts  *alertsvc.Service
 	logs    *logsvc.Service
 	ai      *aisvc.Service
+	backups *backupsvc.Service
 	stop    func()
 }
 
@@ -267,6 +276,23 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init ai service: %w", err)
 	}
+	var backupCaller backupsvc.ModuleCaller
+	if enabledSet[backup.ModuleName] && cfg.sup != nil {
+		backupCaller = cfg.sup
+	}
+	bsvc, err := backupsvc.New(backupsvc.Config{
+		Store:                cfg.store,
+		Audit:                cfg.audit,
+		Outbox:               cfg.outbox,
+		ModuleCaller:         backupCaller,
+		Secrets:              cfg.vault,
+		Subkeys:              cfg.vault,
+		DataDir:              cfg.dataDir,
+		AllowLoopbackPBSHTTP: strings.TrimSpace(os.Getenv(BackupAllowLoopbackHTTPEnvVar)) == "1",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init backups service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -275,10 +301,17 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if enabledSet[widgets.ModuleName] {
 		wsvc.Start(ctx)
 	}
-	if enabledSet[status.ModuleName] {
-		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
+	if enabledSet[backup.ModuleName] {
+		if err := bsvc.Start(ctx); err != nil {
 			wsvc.Stop()
 			hsvc.Stop()
+			return nil, fmt.Errorf("start backups scheduler: %w", err)
+		}
+	}
+	stopStarted := func() { bsvc.Stop(); wsvc.Stop(); hsvc.Stop() }
+	if enabledSet[status.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
+			stopStarted()
 			return nil, fmt.Errorf("register status consumer: %w", err)
 		}
 	}
@@ -287,8 +320,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 			_, err := asvc.ConsumeEnvelope(c, env)
 			return err
 		}); err != nil {
-			wsvc.Stop()
-			hsvc.Stop()
+			stopStarted()
 			return nil, fmt.Errorf("register alerts consumer: %w", err)
 		}
 	}
@@ -297,8 +329,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 			_, err := aisvcInst.ConsumeEnvelope(c, env)
 			return err
 		}); err != nil {
-			wsvc.Stop()
-			hsvc.Stop()
+			stopStarted()
 			return nil, fmt.Errorf("register ai consumer: %w", err)
 		}
 	}
@@ -309,6 +340,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		alerts:  asvc,
 		logs:    lsvc,
 		ai:      aisvcInst,
-		stop:    func() { hsvc.Stop(); wsvc.Stop() },
+		backups: bsvc,
+		stop:    stopStarted,
 	}, nil
 }

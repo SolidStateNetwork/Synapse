@@ -54,7 +54,11 @@ type storedPBSCredentials struct {
 
 func pbsSecretKey(policyID string) string { return "pbs:" + policyID }
 
-func validatePBSBaseURL(rawURL string, allowInsecureHTTP bool) (string, string, error) {
+func isLoopbackPBSHost(host string) bool {
+	return host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost")
+}
+
+func validatePBSBaseURL(rawURL string, allowInsecureHTTP, allowLoopbackHTTP bool) (string, string, error) {
 	raw := strings.TrimSpace(rawURL)
 	if raw == "" || hasControl(raw) || strings.ContainsAny(raw, " \t") {
 		return "", "", ErrInvalidInput
@@ -69,7 +73,8 @@ func validatePBSBaseURL(rawURL string, allowInsecureHTTP bool) (string, string, 
 	if u.ForceQuery || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(raw, "?#") {
 		return "", "", ErrInvalidInput
 	}
-	if u.Scheme != "https" && !(allowInsecureHTTP && u.Scheme == "http") {
+	httpAllowed := allowInsecureHTTP || (allowLoopbackHTTP && isLoopbackPBSHost(u.Hostname()))
+	if u.Scheme != "https" && !(httpAllowed && u.Scheme == "http") {
 		return "", "", ErrInvalidInput
 	}
 	if _, err := probeguard.CheckLiteral(u.Hostname()); err != nil {
@@ -195,7 +200,7 @@ func (s *Service) buildPBSCreds(in PolicyInput, existing *storedPBSCredentials) 
 			authSecret = existing.AuthSecret
 		}
 	}
-	cleanURL, schemeHost, err := validatePBSBaseURL(rawURL, s.allowInsecurePBSHTTP)
+	cleanURL, schemeHost, err := validatePBSBaseURL(rawURL, s.allowInsecurePBSHTTP, s.allowLoopbackPBSHTTP)
 	if err != nil {
 		return storedPBSCredentials{}, err
 	}

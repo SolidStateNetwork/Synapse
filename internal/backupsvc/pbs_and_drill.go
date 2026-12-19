@@ -109,7 +109,7 @@ func (s *Service) VerifyPBS(ctx context.Context, actor, policyID string) (store.
 	if err != nil || creds == nil || creds.BaseURL == "" || creds.AuthID == "" || creds.AuthSecret == "" {
 		return recordResult(store.BackupVerifyResultRecord{Healthy: false, ErrorClass: "secrets_unavailable"}, ErrSecretsUnavailable)
 	}
-	cleanURL, _, err := validatePBSBaseURL(creds.BaseURL, s.allowInsecurePBSHTTP)
+	cleanURL, _, err := validatePBSBaseURL(creds.BaseURL, s.allowInsecurePBSHTTP, s.allowLoopbackPBSHTTP)
 	if err != nil {
 		return recordResult(store.BackupVerifyResultRecord{Healthy: false, ErrorClass: "invalid_target"}, nil)
 	}

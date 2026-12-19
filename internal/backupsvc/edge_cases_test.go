@@ -348,3 +348,97 @@ func TestAdditionalClosedAndPartialBranches(t *testing.T) {
 		t.Fatalf("expected error on closed DB RunBackup, got run=%+v err=%v", run, err)
 	}
 }
+
+func TestAllowLoopbackPBSHTTPOptIn(t *testing.T) {
+	ctx := context.Background()
+	loopbackHosts := []string{
+		"http://127.0.0.1:8007",
+		"http://[::1]:8007",
+		"http://localhost:8007",
+		"http://LOCALHOST:8007",
+	}
+	nonLoopbackHosts := []string{
+		"http://10.0.0.5:8007",
+		"http://127.0.0.2:8007",
+		"http://pbs.example.invalid",
+	}
+
+	caller := &spyCaller{
+		mod: store.ModuleStateRecord{Status: "healthy", CircuitState: "closed"},
+		fn: func(_ context.Context, _, path string, _, out any, _ time.Duration) error {
+			if path == "/v1/pbs-status" {
+				*(out.(*PBSStatusResponse)) = PBSStatusResponse{OK: true, Healthy: true, Datastore: "ds1"}
+			}
+			return nil
+		},
+	}
+
+	// Default (both flags false): reject all http:// URLs including loopback.
+	svcDefault, _, _, _ := newTestFixture(t, caller, newSpySecrets(), false)
+	for _, rawURL := range append(append([]string{}, loopbackHosts...), nonLoopbackHosts...) {
+		t.Run("default_reject_"+rawURL, func(t *testing.T) {
+			if _, _, err := validatePBSBaseURL(rawURL, false, false); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("expected ErrInvalidInput for %q with default flags, got %v", rawURL, err)
+			}
+			_, err := svcDefault.CreatePolicy(ctx, "admin", PolicyInput{
+				ID: "pbs-def", Name: "PBS Def", Kind: KindPBSMonitor, Enabled: true, IntervalS: 3600,
+				PBSDatastore: "ds1", PBSBaseURL: rawURL, PBSAuthID: "syn@pbs!tok", PBSAuthSecret: "sec-1234",
+			})
+			if !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("CreatePolicy(%q) default = %v, want ErrInvalidInput", rawURL, err)
+			}
+		})
+	}
+
+	// AllowLoopbackPBSHTTP=true: allow strictly 127.0.0.1, ::1, and case-insensitive localhost.
+	svcLoop, _, _, _ := newTestFixture(t, caller, newSpySecrets(), false)
+	svcLoop.allowLoopbackPBSHTTP = true
+	for i, rawURL := range loopbackHosts {
+		id := "pbs-loop-" + string(rune('a'+i))
+		t.Run("loopback_allow_"+id, func(t *testing.T) {
+			pol, err := svcLoop.CreatePolicy(ctx, "admin", PolicyInput{
+				ID: id, Name: "PBS Loop", Kind: KindPBSMonitor, Enabled: true, IntervalS: 3600,
+				PBSDatastore: "ds1", PBSBaseURL: rawURL, PBSAuthID: "syn@pbs!tok", PBSAuthSecret: "sec-1234",
+			})
+			if err != nil || !pol.PBSConfigured {
+				t.Fatalf("expected %q allowed when AllowLoopbackPBSHTTP=true, got %+v (%v)", rawURL, pol, err)
+			}
+			vr, vErr := svcLoop.VerifyPBS(ctx, "admin", id)
+			if vErr != nil || !vr.Healthy || vr.ErrorClass != "" {
+				t.Fatalf("VerifyPBS(%q) = %+v (%v), want healthy", rawURL, vr, vErr)
+			}
+		})
+	}
+	for _, rawURL := range nonLoopbackHosts {
+		t.Run("loopback_reject_"+rawURL, func(t *testing.T) {
+			if _, _, err := validatePBSBaseURL(rawURL, false, true); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("expected ErrInvalidInput for non-loopback %q, got %v", rawURL, err)
+			}
+			_, err := svcLoop.CreatePolicy(ctx, "admin", PolicyInput{
+				ID: "pbs-bad", Name: "PBS Bad", Kind: KindPBSMonitor, Enabled: true, IntervalS: 3600,
+				PBSDatastore: "ds1", PBSBaseURL: rawURL, PBSAuthID: "syn@pbs!tok", PBSAuthSecret: "sec-1234",
+			})
+			if !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("CreatePolicy(%q) with AllowLoopbackPBSHTTP=true = %v, want ErrInvalidInput", rawURL, err)
+			}
+		})
+	}
+
+	// Defense-in-depth: VerifyPBS rejects a previously stored non-loopback http:// URL as invalid_target.
+	_, err := svcLoop.CreatePolicy(ctx, "admin", PolicyInput{
+		ID: "pbs-def-chk", Name: "PBS Def Chk", Kind: KindPBSMonitor, Enabled: true, IntervalS: 3600,
+		PBSDatastore: "ds1", PBSBaseURL: "https://pbs.example.invalid:8007", PBSAuthID: "syn@pbs!tok", PBSAuthSecret: "sec-1234",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svcLoop.savePBSCreds(ctx, "pbs-def-chk", storedPBSCredentials{
+		BaseURL: "http://10.0.0.5:8007", SchemeHost: "http://10.0.0.5:8007", AuthID: "syn@pbs!tok", AuthSecret: "sec-1234",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vr, err := svcLoop.VerifyPBS(ctx, "admin", "pbs-def-chk")
+	if err != nil || vr.Healthy || vr.ErrorClass != "invalid_target" {
+		t.Fatalf("expected invalid_target for stored non-loopback http URL, got %+v (%v)", vr, err)
+	}
+}
