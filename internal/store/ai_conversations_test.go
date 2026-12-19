@@ -23,8 +23,8 @@ func TestMigration0009FreshUpgradeCascadeAndChecksums(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 9 {
-			t.Fatalf("applied migrations = %d (LatestSchemaVersion=%d), want 9", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 9 {
+			t.Fatalf("applied migrations = %d (LatestSchemaVersion=%d), want >= 9", len(applied), LatestSchemaVersion)
 		}
 		if applied[8].Version != 9 || applied[8].Name != "p5_ai" {
 			t.Fatalf("unexpected v9 migration metadata: %+v", applied[8])
@@ -97,8 +97,8 @@ func TestMigration0009FreshUpgradeCascadeAndChecksums(t *testing.T) {
 		if err != nil {
 			t.Fatalf("load migrations: %v", err)
 		}
-		if len(migs) != 9 {
-			t.Fatalf("loaded %d migrations, want 9", len(migs))
+		if len(migs) != LatestSchemaVersion {
+			t.Fatalf("loaded %d migrations, want %d", len(migs), LatestSchemaVersion)
 		}
 
 		rawDB, err := sql.Open("sqlite", buildFileSQLiteDSN(dbPath, true))

@@ -283,8 +283,8 @@ func TestMigration0004AppliesOnExistingP2cDatabase(t *testing.T) {
 	}
 	defer st.Close()
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != LatestSchemaVersion || applied[3].Version != 4 || applied[4].Version != 5 || applied[5].Version != 6 || applied[6].Version != 7 || applied[7].Version != 8 || applied[8].Version != 9 {
-		t.Fatalf("expected 0004 applied on existing DB, got %+v (%v)", applied, err)
+	if err != nil || len(applied) != LatestSchemaVersion || applied[3].Version != 4 || applied[4].Version != 5 || applied[5].Version != 6 || applied[6].Version != 7 || applied[7].Version != 8 || applied[8].Version != 9 || applied[9].Version != 10 {
+		t.Fatalf("expected 0004..0010 applied on existing DB, got %+v (%v)", applied, err)
 	}
 	var projects int
 	if err := st.ReaderDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM projects`).Scan(&projects); err != nil || projects != 1 {
