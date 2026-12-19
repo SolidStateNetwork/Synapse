@@ -21,3 +21,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-022](./BLACKBOX-BB-022.md) — rotated unchanged during the P5 Slice 1b Core SQLite migration `0009` and `internal/aisvc` delivery.
 - [BB-023](./BLACKBOX-BB-023.md) — rotated unchanged during the P5 Slice 2a Go MCP server foundation delivery.
 - [BB-024](./BLACKBOX-BB-024.md) — rotated unchanged during the P5 Slice 3 bilingual embedded AI chat, providers, budgets, and MCP keys tab delivery.
+- [BB-025](./BLACKBOX-BB-025.md) — rotated unchanged during the P6 Slice 1a `ADR-031` and stateless `modules/backup` engine delivery.
