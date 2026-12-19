@@ -19,6 +19,7 @@ import {
   parseListenLine,
   parseSetupTokenPath,
   randomInternalToken,
+  startFakeAIServer,
   startFakeGatewayServer,
 } from "./server.mjs";
 
@@ -231,3 +232,49 @@ test("seedWorkspaceLogFixture writes clean-room demo/app.log with UTC RFC3339 ti
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("startFakeAIServer enforces Bearer auth, returns 404 on unknown routes, and serves triage/chat completions", async () => {
+  const ai = await startFakeAIServer();
+  try {
+    assert.match(ai.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.ok(ai.apiKey.length >= 32);
+
+    const wrongRoute = await fetch(`${ai.url}/v1/models`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${ai.apiKey}` },
+    });
+    assert.equal(wrongRoute.status, 404);
+
+    const unauth = await fetch(`${ai.url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+    });
+    assert.equal(unauth.status, 401);
+
+    const triageRes = await fetch(`${ai.url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "<untrusted_telemetry_data>{}</untrusted_telemetry_data>" }] }),
+    });
+    assert.equal(triageRes.status, 200);
+    const triageJson = await triageRes.json();
+    const triageParsed = JSON.parse(triageJson.choices[0].message.content);
+    assert.ok(triageParsed.summary.includes("closed-tcp"));
+    assert.equal(triageJson.usage.total_tokens, 72);
+
+    const chatRes = await fetch(`${ai.url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "Check Edge Lab" }] }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chatJson = await chatRes.json();
+    assert.equal(chatJson.choices[0].message.tool_calls[0].function.name, "synapse_get_project_state");
+    assert.ok(chatJson.choices[0].message.content.includes("syn-demo-ai-reply-fixture"));
+    assert.equal(chatJson.usage.total_tokens, 96);
+  } finally {
+    await ai.close();
+  }
+});
+

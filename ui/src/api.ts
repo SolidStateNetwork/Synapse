@@ -463,3 +463,24 @@ export function isModuleNotRunningError(err: unknown): boolean {
     (err.serverError.includes("module not running") || err.serverError.includes("module unavailable"))
   );
 }
+
+/** True when /api/v2/ai/chat rejects a request because the UTC daily token or USD budget is exhausted (HTTP 429). */
+export function isAIBudgetExceededError(err: unknown): boolean {
+  return (
+    err instanceof ApiV2Error &&
+    err.status === 429 &&
+    typeof err.serverError === "string" &&
+    err.serverError.includes("ai daily budget exceeded")
+  );
+}
+
+/** True when /api/v2/ai/chat rejects a request because the per-minute AI rate limit is exhausted (HTTP 429). */
+export function isAIRateLimitError(err: unknown): boolean {
+  return (
+    err instanceof ApiV2Error &&
+    err.status === 429 &&
+    typeof err.serverError === "string" &&
+    err.serverError.includes("ai rate limit exceeded")
+  );
+}
+

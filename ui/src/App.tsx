@@ -14,7 +14,9 @@ import {
   type WidgetItem,
   requestApiV2,
 } from "./api";
+import { type AIProviderStatus, listAIProviders } from "./aiApi";
 import type { AlertRule, AlertRulesResponse } from "./alertsApi";
+import { AIPanel } from "./components/AIViews";
 import { AlertsPanel } from "./components/AlertsViews";
 import { FirstStartSetupWizard, LoginView, TOTPManagementCard } from "./components/AuthViews";
 import {
@@ -40,6 +42,7 @@ type TabID =
   | "health"
   | "alerts"
   | "logs"
+  | "ai"
   | "enroll"
   | "audit"
   | "security";
@@ -70,12 +73,14 @@ export default function App(): React.ReactElement {
   const [logQueries, setLogQueries] = useState<LogSavedQuery[]>([]);
   const [logBookmarks, setLogBookmarks] = useState<LogBookmark[]>([]);
   const [logsModuleAvailable, setLogsModuleAvailable] = useState(false);
+  const [aiProviders, setAiProviders] = useState<AIProviderStatus[]>([]);
+  const [aiModuleAvailable, setAiModuleAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
   const loadShadowModuleData = useCallback(async () => {
-    // Opt-in shadow modules (widgets, status, health, alerts, logs) never block the rest of the dashboard.
-    const [widgetRes, statusRes, healthRes, alertsRes, logQueriesRes, logBookmarksRes] =
+    // Opt-in shadow modules (widgets, status, health, alerts, logs, ai) never block the rest of the dashboard.
+    const [widgetRes, statusRes, healthRes, alertsRes, logQueriesRes, logBookmarksRes, aiProvidersRes] =
       await Promise.allSettled([
         requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
         requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
@@ -85,6 +90,7 @@ export default function App(): React.ReactElement {
         requestApiV2<AlertRulesResponse>("/alerts/rules"),
         listLogSavedQueries(),
         listLogBookmarks(),
+        listAIProviders(),
       ]);
     if (widgetRes.status === "fulfilled") {
       setWidgets(widgetRes.value.items || []);
@@ -123,6 +129,12 @@ export default function App(): React.ReactElement {
       }
     } else {
       setRawError(logBookmarksRes.reason);
+    }
+    if (aiProvidersRes.status === "fulfilled") {
+      setAiProviders(aiProvidersRes.value.providers || []);
+      setAiModuleAvailable(Boolean(aiProvidersRes.value.module_available));
+    } else {
+      setRawError(aiProvidersRes.reason);
     }
   }, []);
 
@@ -338,6 +350,13 @@ export default function App(): React.ReactElement {
         >
           {t("tabs.logs")}
         </button>
+        <button
+          type="button"
+          className={activeTab === "ai" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("ai")}
+        >
+          {t("tabs.ai", { count: formatNumber(aiProviders.length) })}
+        </button>
         {isAdmin ? (
           <button
             type="button"
@@ -431,6 +450,17 @@ export default function App(): React.ReactElement {
           queries={logQueries}
           bookmarks={logBookmarks}
           moduleAvailable={logsModuleAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "ai" ? (
+        <AIPanel
+          providers={aiProviders}
+          projects={projects}
+          moduleAvailable={aiModuleAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

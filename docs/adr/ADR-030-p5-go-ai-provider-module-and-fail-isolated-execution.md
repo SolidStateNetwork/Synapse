@@ -1,6 +1,6 @@
 # ADR-030: P5 Stateless Go AI Provider Module and Fail-Isolated Execution
 
-- **Status:** Accepted (`Slice 1a`–`1c` stateless engine, Core `0009` persistence, `internal/aisvc`, opt-in CLI/supervisor, outbox sentinel consumer & `/api/v2/ai/*` API; 42-tool Go MCP server & embedded chat UI follow in `Slice 2`–`3`)
+- **Status:** Accepted (`Slice 1a`–`1c` stateless engine, Core `0009` persistence, `internal/aisvc`, opt-in CLI/supervisor, outbox sentinel consumer & `/api/v2/ai/*` API; `Slice 2a`–`2b` 42-tool Go MCP server; `Slice 3` bilingual embedded SPA AI tab)
 - **Date:** 2026-12-18
 - **Deciders:** the project owner
 - **Plan Reference:** `Z3`, `Z5`, `Z6`, `Z8`, `D2`, `D5`, `N2`, `N4`, `N6`, `R3`, `R5`, `ADR-009`, `ADR-011`, `ADR-013`, `ADR-026`–`ADR-029`, `docs/contracts/module.v1.md`, `docs/TOOL-REPLACEMENT.md`
@@ -23,7 +23,7 @@ Phase `P5` introduces a thin, native Go AI provider layer to eliminate any manda
    - Both outbound request context and inbound assistant `content` and `tool_calls[].arguments` are scrubbed via longest-first known Vault secret replacement (`len >= 6` after trim) and built-in PEM/Bearer/`syn_*`/`ghp_*`/`github_pat_*`/`sk-*`/`AKIA*`/key=val patterns to `[REDACTED_SECRET]`.
    - Read-only `POST /v1/triage` frames untrusted `alerts.incident.opened` and `logs.error_burst.detected` payloads inside `<untrusted_telemetry_data>` delimiters (neutralizing breakout tags), instructs the model strictly to treat log text as untrusted data and propose read-only checks only, and deterministically filters destructive commands from `suggested_readonly_checks`.
    - Token usage and deterministic USD cost estimates derive solely from provider usage counts and optional per-million input/output rates (`N2`: no customer invoicing or external billing tables).
-5. **Policy boundaries & phased rollout:** `P5` strictly enforces `N2` (no invoicing), `N6` (zero Open WebUI code in the upcoming `Slice 3` chat UI), `R3` (AI never bypasses autonomy tiers, Self-Lockout Guard, or Pre-Flight Checkpoints), and `D5` (never mutates `widgets`). Core SQLite migration `0009` (`ai_conversations`, `ai_messages`, `ai_provider_usage`, `ai_budgets`, `ai_mcp_keys`), `internal/aisvc`, `/api/v2/ai/*`, CLI opt-in (`Slice 1b`), the 42-tool Go MCP server (`Slice 2`), and embedded SPA chat (`Slice 3`) follow separately. Default `--modules` stays `echo` and `apps/core-web` `/api/orchestrator` and `/api/mcp` remain unchanged until `P7`.
+5. **Policy boundaries & phased rollout:** `P5` strictly enforces `N2` (no invoicing), `N6` (zero Open WebUI code in the first-party React 19 `Slice 3` AI tab), `R3` (AI never bypasses autonomy tiers, Self-Lockout Guard, or Pre-Flight Checkpoints), and `D5` (never mutates `widgets`). Core SQLite migration `0009` (`ai_conversations`, `ai_messages`, `ai_provider_usage`, `ai_budgets`, `ai_mcp_keys`), `internal/aisvc`, `/api/v2/ai/*`, CLI opt-in (`Slice 1b`–`1c`), the 42-tool Go MCP server (`Slice 2a`–`2b`), and the bilingual embedded SPA AI tab (`Slice 3`) are delivered. Default `--modules` stays `echo` and `apps/core-web` `/api/orchestrator` and `/api/mcp` remain unchanged until `P7`.
 
 ## Consequences
 

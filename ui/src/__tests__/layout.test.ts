@@ -17,6 +17,9 @@ const alertsViews = readFileSync(new URL("../components/AlertsViews.tsx", import
 const alertsForms = readFileSync(new URL("../components/AlertsForms.tsx", import.meta.url), "utf8");
 const logsViews = readFileSync(new URL("../components/LogsViews.tsx", import.meta.url), "utf8");
 const logsForms = readFileSync(new URL("../components/LogsForms.tsx", import.meta.url), "utf8");
+const aiViews = readFileSync(new URL("../components/AIViews.tsx", import.meta.url), "utf8");
+const aiForms = readFileSync(new URL("../components/AIForms.tsx", import.meta.url), "utf8");
+const aiChatSection = readFileSync(new URL("../components/AIChatSection.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -25,6 +28,7 @@ const tableSources: Record<string, string> = {
   "HealthHostsSection.tsx": healthHostsSection,
   "AlertsViews.tsx": alertsViews,
   "LogsViews.tsx": logsViews,
+  "AIViews.tsx": aiViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -240,6 +244,48 @@ test("LogsViews and LogsForms enforce stacked tables, focusable scroll regions, 
     /\bname="(?:contains|id|name|target|action|method|elements|submit|reset)"/,
     "LogsForms inputs must use prefixed log_* names to avoid clobbering HTMLFormElement DOM methods"
   );
+});
+
+test("AIViews, AIForms, and AIChatSection enforce stacked tables, focusable regions, /v-valid patterns, admin-only mcp-keys fetch guard, zero HTML injection, zero hex, and zero window.confirm", () => {
+  for (const [name, src] of [
+    ["AIViews.tsx", aiViews],
+    ["AIForms.tsx", aiForms],
+    ["AIChatSection.tsx", aiChatSection],
+  ] as const) {
+    assert.doesNotMatch(src, /\bconfirm\s*\(/, `${name}: window.confirm forbidden`);
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${name}: raw hex forbidden`);
+    assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${name}: raw HTML injection forbidden`);
+    assert.doesNotMatch(
+      src,
+      /\bname="(?:contains|id|name|target|action|method|elements|submit|reset)"/,
+      `${name}: inputs must use prefixed ai_* names`
+    );
+  }
+
+  const tables = aiViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 4, "expected providers, budgets, usage, and admin-only MCP keys tables in AIViews");
+  for (const table of tables) {
+    assert.match(table, /syn-table\s+syn-table-stack/);
+  }
+  const wraps = aiViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 4, "expected four focusable scroll wrappers in AIViews");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+  assert.match(aiViews, /isAdmin \? listAIMCPKeys\(\) : Promise\.resolve\(null\)/);
+  assert.match(aiViews, /<ConfirmModal\b/);
+  assert.match(aiChatSection, /role="log"/);
+  assert.match(aiChatSection, /syn-pre-wrap/);
+
+  const patterns = [...aiForms.matchAll(/pattern="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(patterns.length >= 2, "expected HTML pattern attributes on provider ID and budget scope inputs");
+  for (const pattern of patterns) {
+    const expression = new RegExp(`^(?:${pattern})$`, "v");
+    assert.equal(expression.test("local-openai"), true);
+    assert.equal(expression.test("BAD_ID"), false);
+  }
 });
 
 test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {

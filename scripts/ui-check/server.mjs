@@ -107,6 +107,88 @@ export async function startFakeGatewayServer() {
   };
 }
 
+/**
+ * Loopback-only fake OpenAI-compatible LLM server (127.0.0.1:0) answering POST /v1/chat/completions.
+ * Uses a per-run random Bearer API key that is never printed or persisted.
+ */
+export async function startFakeAIServer() {
+  const apiKey = randomInternalToken();
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    if (req.method !== "POST" || pathname !== "/v1/chat/completions") {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "not found" }));
+      return;
+    }
+    const authHeader = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+    const provided = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+    if (!tokensMatch(apiKey, provided)) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "unauthorized" } }));
+      return;
+    }
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (body.includes("untrusted_telemetry_data")) {
+        res.end(
+          JSON.stringify({
+            model: "synapse-local-gpt",
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: JSON.stringify({
+                    summary: "Loopback TCP probe down on closed-tcp fixture.",
+                    probable_causes: ["Loopback port 9 refused TCP handshake"],
+                    suggested_readonly_checks: ["systemctl status synapse.service"],
+                  }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 48, completion_tokens: 24, total_tokens: 72 },
+          })
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          model: "synapse-local-gpt",
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: {
+                content: "Edge Lab status checked. Diagnostic token Authorization: Bearer syn-demo-ai-reply-fixture was scrubbed.",
+                tool_calls: [
+                  {
+                    id: "call-fixture-1",
+                    type: "function",
+                    function: {
+                      name: "synapse_get_project_state",
+                      arguments: JSON.stringify({ project_id: "edge-lab" }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 64, completion_tokens: 32, total_tokens: 96 },
+        })
+      );
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    apiKey,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }

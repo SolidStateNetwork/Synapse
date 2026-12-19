@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { alertsRoleCheck, healthRoleCheck, logsRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, healthRoleCheck, logsRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -205,6 +205,17 @@ test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spa
     mode: "spawned",
     haveCreds: { admin: true, operator: true },
   });
-  // 49 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 196 checks
-  assert.equal(spawned.planned.length * 4, 196);
+  // 53 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 212 checks
+  assert.equal(spawned.planned.length * 4, 212);
 });
+
+test("ai views cover ai, ai-provider-edit, and ai-confirm, with aiRoleCheck exported", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["ai", "ai-provider-edit", "ai-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  const aiView = VIEWS.find((v) => v.id === "ai");
+  assert.deepEqual(aiView?.roles, ["admin", "operator"]);
+  assert.equal(typeof aiRoleCheck, "function");
+});
+

@@ -15,7 +15,7 @@ function displayPath(repoRoot, file) {
   return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
 }
 
-function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSeeded, logsSeeded }) {
+function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSeeded, logsSeeded, aiSeeded }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
   return {
@@ -24,6 +24,7 @@ function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSe
     hostsSeeded,
     alertsSeeded,
     logsSeeded,
+    aiSeeded,
     t: tr.t,
     re: tr.re,
     goto: (p) => page.goto(base + p),
@@ -97,6 +98,7 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     hostsSeeded: ctx.hostsSeeded,
     alertsSeeded: ctx.alertsSeeded,
     logsSeeded: ctx.logsSeeded,
+    aiSeeded: ctx.aiSeeded,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -268,6 +270,60 @@ export function logsRoleCheck(rows, seedFacts) {
     id: "logs-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectQueries} saved query(ies), ${expectBookmarks} bookmark(s), scrubbed query/burst + CRUD controls (${adminOk ? "ok" : "mismatch"}); operator sees identical rows + live query/burst and 0 CRUD controls (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees AI CRUD + MCP Keys section; operator sees chat/providers/budgets/usage read-only with 0 MCP keys or admin forms. */
+export function aiRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "ai" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.aiProviders || admin.length === 0 || operator.length === 0) return null;
+  const expectProviders = seedFacts.aiProviders;
+  const expectBudgets = seedFacts.aiBudgets ?? 0;
+  const expectKeys = seedFacts.aiMcpKeys ?? 0;
+  const sharedOk = (f) =>
+    f.providers === expectProviders &&
+    f.budgets === expectBudgets &&
+    f.usageRows >= 1 &&
+    f.messages >= 2 &&
+    f.chatSendButtons === 1 &&
+    f.newConvForms === 1 &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.convDeleteButtons === 1 &&
+      f.providerCreateForms === 1 &&
+      f.providerEditButtons === expectProviders &&
+      f.providerDeleteButtons === expectProviders &&
+      f.budgetForms === 1 &&
+      f.budgetDeleteButtons === expectBudgets &&
+      f.mcpKeysSection === 1 &&
+      f.mcpKeyRows === expectKeys &&
+      f.mcpKeyCreateForms === 1 &&
+      f.mcpKeyRevokeButtons === expectKeys &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.convDeleteButtons === 0 &&
+      f.providerCreateForms === 0 &&
+      f.providerEditButtons === 0 &&
+      f.providerDeleteButtons === 0 &&
+      f.budgetForms === 0 &&
+      f.budgetDeleteButtons === 0 &&
+      f.mcpKeysSection === 0 &&
+      f.mcpKeyRows === 0 &&
+      f.mcpKeyCreateForms === 0 &&
+      f.mcpKeyRevokeButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "ai-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectProviders} provider(s), ${expectBudgets} budget(s), ${expectKeys} MCP key(s) + CRUD controls (${adminOk ? "ok" : "mismatch"}); operator sees chat/providers/budgets/usage read-only with 0 MCP keys and 0 admin controls (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

@@ -10,9 +10,28 @@ import {
   badgeClassForHostOnline,
   badgeClassForState,
   badgeClassForStatus,
+  isAIBudgetExceededError,
+  isAIRateLimitError,
   isModuleNotRunningError,
   requestApiV2,
 } from "../api.ts";
+import {
+  createAIConversation,
+  createAIMCPKey,
+  deleteAIBudget,
+  deleteAIConversation,
+  deleteAIProvider,
+  listAIBudgets,
+  listAIConversations,
+  listAIMCPKeys,
+  listAIMessages,
+  listAIProviders,
+  listAIUsage,
+  putAIBudget,
+  putAIProvider,
+  revokeAIMCPKey,
+  sendAIChat,
+} from "../aiApi.ts";
 import {
   createLogBookmark,
   createLogSavedQuery,
@@ -432,3 +451,116 @@ test("logsApi wrappers call /api/v2/logs/* with CSRF, omit redact_secrets, prese
     (err: unknown) => err instanceof ApiV2Error && err.status === 503
   );
 });
+
+test("aiApi wrappers cover all /api/v2/ai/* endpoints, strip redact_secrets, preserve soft errors, and match 429 predicates", async () => {
+  const jsonRes = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const rec =
+    (body: unknown, status = 200) =>
+    async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return jsonRes(body, status);
+    };
+
+  await listAIConversations({ projectId: "edge lab", limit: 25, fetchImpl: rec({ ok: true, mode: "shadow", conversations: [], module_available: true }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/conversations?project_id=edge+lab&limit=25");
+
+  await listAIConversations({ fetchImpl: rec({ ok: true, mode: "shadow", conversations: [], module_available: true }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/conversations");
+
+  await createAIConversation({ title: "Ops Check", project_id: "edge-lab" }, { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", conversation: { id: "c1" } }, 201) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/conversations");
+  assert.equal(calls.at(-1)?.init?.method, "POST");
+
+  await listAIMessages("conv/1", { limit: 100, fetchImpl: rec({ ok: true, mode: "shadow", conversation: { id: "conv/1" }, messages: [] }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/conversations/conv%2F1/messages?limit=100");
+
+  await deleteAIConversation("conv/1", { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", deleted: "conv/1" }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/conversations/conv%2F1");
+  assert.equal(calls.at(-1)?.init?.method, "DELETE");
+
+  await listAIProviders({ fetchImpl: rec({ ok: true, mode: "shadow", providers: [], module_available: true }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/providers");
+
+  await putAIProvider("local-openai", { kind: "openai_compat", base_url: "http://127.0.0.1:11434/v1", model: "m", priority: 1, enabled: true }, { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", provider: { id: "local-openai" } }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/providers/local-openai");
+  assert.equal(calls.at(-1)?.init?.method, "PUT");
+
+  await deleteAIProvider("local-openai", { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", deleted: "local-openai" }) });
+  assert.equal(calls.at(-1)?.init?.method, "DELETE");
+
+  await listAIBudgets({ fetchImpl: rec({ ok: true, mode: "shadow", budgets: [] }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/budgets");
+
+  await putAIBudget("global", { scope: "global", max_tokens_daily: 1000, max_cost_usd_daily: 5, max_requests_per_min: 30, enabled: true }, { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", budget: { scope: "global" } }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/budgets/global");
+  assert.equal(calls.at(-1)?.init?.method, "PUT");
+
+  await deleteAIBudget("global", { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", deleted: "global" }) });
+  assert.equal(calls.at(-1)?.init?.method, "DELETE");
+
+  await listAIUsage({ scope: "chat", limit: 50, fetchImpl: rec({ ok: true, mode: "shadow", usage: [] }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/usage?scope=chat&limit=50");
+
+  await listAIUsage({ fetchImpl: rec({ ok: true, mode: "shadow", usage: [] }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/usage");
+
+  await listAIMCPKeys({ fetchImpl: rec({ ok: true, mode: "shadow", keys: [] }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/mcp-keys");
+
+  await createAIMCPKey({ label: "ci-reader", scopes: ["read"] }, { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", key: { key: { id: "k1" }, plaintext_key: "syn_mcp_x" } }, 201) });
+  assert.equal(calls.at(-1)?.init?.method, "POST");
+
+  await revokeAIMCPKey("k/1", { csrfToken: "c", fetchImpl: rec({ ok: true, mode: "shadow", revoked: "k/1" }) });
+  assert.equal(calls.at(-1)?.url, "/api/v2/ai/mcp-keys/k%2F1");
+  assert.equal(calls.at(-1)?.init?.method, "DELETE");
+
+  // Verify redact_secrets is stripped and HTTP 200 ok:false soft domain result is preserved without throwing.
+  const untrustedChat = Object.assign(
+    { message: "hello", conversation_id: "ops-1", max_tokens: 128, temperature: 0.2 },
+    { redact_secrets: ["never-send"] }
+  );
+  const softChat = await sendAIChat(untrustedChat, {
+    csrfToken: "c",
+    fetchImpl: rec({
+      ok: false,
+      mode: "shadow",
+      result: {
+        ok: false,
+        conversation_id: "ops-1",
+        user_message_id: 1,
+        content: "",
+        tool_calls: [],
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        total_tokens: 0,
+        estimated_cost_usd: 0,
+        redacted_total: 0,
+        error_class: "upstream_error",
+        error: "ai completion failed",
+      },
+    }),
+  });
+  const sentBody = JSON.parse(String(calls.at(-1)?.init?.body));
+  assert.equal("redact_secrets" in sentBody, false);
+  assert.equal(softChat.ok, false);
+  assert.equal(softChat.result.error_class, "upstream_error");
+
+  // Invalid JSON 200 rethrows ApiV2Error cleanly.
+  await assert.rejects(
+    () => sendAIChat({ message: "hi" }, { fetchImpl: async () => new Response("bad-json", { status: 200 }) }),
+    (err: unknown) => err instanceof ApiV2Error
+  );
+
+  // Verify 429 & 503 predicates.
+  assert.equal(isAIBudgetExceededError(new ApiV2Error("ai daily budget exceeded", { status: 429, serverError: "ai daily budget exceeded" })), true);
+  assert.equal(isAIBudgetExceededError(new ApiV2Error("ai rate limit exceeded", { status: 429, serverError: "ai rate limit exceeded" })), false);
+  assert.equal(isAIRateLimitError(new ApiV2Error("ai rate limit exceeded", { status: 429, serverError: "ai rate limit exceeded" })), true);
+  assert.equal(isAIRateLimitError(new ApiV2Error("too many requests", { status: 429, serverError: "too many requests" })), false);
+  assert.equal(isModuleNotRunningError(new ApiV2Error("ai module unavailable", { status: 503, serverError: "ai module unavailable" })), true);
+});
+

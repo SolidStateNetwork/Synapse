@@ -24,8 +24,8 @@ export function loadCatalogs(repoRoot) {
         .map((full) => parseCatalog(fs.readFileSync(full, "utf8")))
     );
   return {
-    en: mergeFiles(["alertsEn.ts", "logsEn.ts", "en.ts"]),
-    de: mergeFiles(["alertsDe.ts", "logsDe.ts", "de.ts"]),
+    en: mergeFiles(["aiEn.ts", "alertsEn.ts", "logsEn.ts", "en.ts"]),
+    de: mergeFiles(["aiDe.ts", "alertsDe.ts", "logsDe.ts", "de.ts"]),
   };
 }
 
