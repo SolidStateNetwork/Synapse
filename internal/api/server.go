@@ -20,6 +20,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/jobs"
 	"github.com/SolidStateNetwork/Synapse/internal/logsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/mcp"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
@@ -66,6 +67,8 @@ type Dependencies struct {
 	Alerts       *alertsvc.Service
 	Logs         *logsvc.Service
 	AI           *aisvc.Service
+	Secrets      mcp.SecretStore
+	MCP          *mcp.Server
 	UI           http.Handler
 	Version      string
 	StartedAt    time.Time
@@ -79,6 +82,7 @@ type Dependencies struct {
 // Server serves the Synapse P2a/P2b Go Core HTTP API and embedded minimal cockpit UI.
 type Server struct {
 	deps      Dependencies
+	mcpServer *mcp.Server
 	uiHandler http.Handler
 	handler   http.Handler
 }
@@ -118,7 +122,32 @@ func NewServer(deps Dependencies) (*Server, error) {
 			return nil, fmt.Errorf("init embedded UI: %w", err)
 		}
 	}
-	s := &Server{deps: deps, uiHandler: uiH}
+	mcpSrv := deps.MCP
+	if mcpSrv == nil {
+		var gwProber mcp.GatewayProber
+		if deps.GatewayDebug != nil {
+			gwProber = apiGatewayMCPProber{prober: deps.GatewayDebug}
+		}
+		var err error
+		mcpSrv, err = mcp.New(mcp.Config{
+			Store:    deps.Store,
+			Audit:    deps.Audit,
+			Secrets:  deps.Secrets,
+			Nodes:    deps.NodeHub,
+			Health:   deps.Health,
+			Logs:     deps.Logs,
+			Projects: deps.Projects,
+			Modules:  deps.Modules,
+			Jobs:     deps.Jobs,
+			Gateway:  gwProber,
+			DataDir:  deps.DataDir,
+			Version:  deps.Version,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("init mcp server: %w", err)
+		}
+	}
+	s := &Server{deps: deps, mcpServer: mcpSrv, uiHandler: uiH}
 	s.handler = s.withSecurityMiddleware(s.buildRouter())
 	return s, nil
 }
@@ -185,6 +214,8 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleDebugRoute(w, r)
 		case "/api/v2/service-ops":
 			s.handleServiceOpsRoute(w, r)
+		case "/api/v2/mcp":
+			s.handleMCPRoute(w, r)
 		default:
 			if strings.HasPrefix(r.URL.Path, "/api/v2/ai/") {
 				s.handleAISubpath(w, r)
