@@ -346,3 +346,52 @@ test("P4 Slice 2c logs catalog: bilingual logs.* keys, shadow Dozzle/Loki copy, 
   assert.equal(localizeApiError(logsDown, tDe), de["error.module_not_running"]);
   assert.equal(localizeApiError(logsDown, tEn), en["error.module_not_running"]);
 });
+
+test("P5 Slice 3 AI catalog: bilingual ai.* keys, shadow copy, and 503/429 localization", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  for (const key of [
+    "tabs.ai",
+    "ai.title",
+    "ai.shadow_banner",
+    "ai.module_unavailable",
+    "ai.operator_hint",
+    "ai.chat_title",
+    "ai.providers_title",
+    "ai.budgets_title",
+    "ai.usage_title",
+    "ai.mcp_title",
+    "ai.err_budget_exceeded",
+    "ai.err_rate_limited",
+  ]) {
+    assert.ok(key in en, `missing en['${key}']`);
+    assert.ok(key in de, `missing de['${key}']`);
+  }
+  assert.match(en["ai.shadow_banner"], /shadow/i);
+  assert.match(de["ai.shadow_banner"], /Shadow/i);
+  assert.match(en["ai.shadow_banner"], /\/api\/orchestrator/);
+  assert.match(de["ai.shadow_banner"], /\/api\/orchestrator/);
+
+  const aiDown = new ApiV2Error("ai module unavailable", {
+    status: 503,
+    serverError: "ai module unavailable",
+  });
+  assert.equal(localizeApiError(aiDown, tDe), de["error.module_not_running"]);
+  assert.equal(localizeApiError(aiDown, tEn), en["error.module_not_running"]);
+
+  const budgetHit = new ApiV2Error("ai daily budget exceeded", {
+    status: 429,
+    serverError: "ai daily budget exceeded",
+  });
+  assert.equal(localizeApiError(budgetHit, tDe), de["ai.err_budget_exceeded"]);
+  assert.equal(localizeApiError(budgetHit, tEn), en["ai.err_budget_exceeded"]);
+
+  const rateHit = new ApiV2Error("ai rate limit exceeded", {
+    status: 429,
+    serverError: "ai rate limit exceeded",
+  });
+  assert.equal(localizeApiError(rateHit, tDe), de["ai.err_rate_limited"]);
+  assert.equal(localizeApiError(rateHit, tEn), en["ai.err_rate_limited"]);
+});
+

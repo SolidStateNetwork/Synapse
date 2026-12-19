@@ -1,7 +1,9 @@
+import { aiEn } from "./aiEn.ts";
 import { alertsEn } from "./alertsEn.ts";
 import { logsEn } from "./logsEn.ts";
 
 export const en = {
+  ...aiEn,
   ...alertsEn,
   ...logsEn,
   "lang.group_label": "Choose language",

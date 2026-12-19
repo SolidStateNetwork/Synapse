@@ -1,4 +1,4 @@
-import { ApiV2Error } from "../api.ts";
+import { ApiV2Error, isAIBudgetExceededError, isAIRateLimitError } from "../api.ts";
 import { de } from "./de.ts";
 import { en, type TranslationCatalog, type TranslationKey } from "./en.ts";
 
@@ -119,6 +119,12 @@ export function localizeApiError(
     }
     if (err.status === 403) {
       return tFn("error.http_403");
+    }
+    if (isAIBudgetExceededError(err)) {
+      return tFn("ai.err_budget_exceeded");
+    }
+    if (isAIRateLimitError(err)) {
+      return tFn("ai.err_rate_limited");
     }
     if (err.status === 429) {
       return tFn("error.http_429");

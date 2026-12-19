@@ -14,6 +14,7 @@ export const TAB_LABELS = {
   health: "tabs.health",
   alerts: "tabs.alerts",
   logs: "tabs.logs",
+  ai: "tabs.ai",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -261,6 +262,58 @@ async function prepareLogsEdit(h) {
     throw new Error("Editing contains filter must not steal focus back to the saved-query display name");
   }
   await containsInput.fill("");
+}
+
+async function aiEditor(h) {
+  const form = h.page.getByRole("form", { name: h.re("ai.provider_form_edit_title") });
+  await form.waitFor();
+  const id = await form.getAttribute("aria-labelledby");
+  await h.page.waitForFunction((headingId) => {
+    const heading = document.getElementById(headingId);
+    const region = heading?.closest('[role="region"]');
+    const first = region?.querySelector("input");
+    if (!heading || !region || !first) return false;
+    const top = region.getBoundingClientRect().top;
+    return top >= -1 && top < innerHeight && first.getBoundingClientRect().bottom <= innerHeight && document.activeElement === first;
+  }, id);
+  const metrics = await form.evaluate((element) => ({
+    top: element.closest('[role="region"]').getBoundingClientRect().top,
+    fieldBottom: element.querySelector("input").getBoundingClientRect().bottom,
+    viewportHeight: innerHeight,
+    focused: document.activeElement === element.querySelector("input"),
+  }));
+  assertFormOpening(metrics);
+  return form;
+}
+
+async function assertAIEditReturn(h) {
+  const section = h.page.locator("section[aria-labelledby=ai-providers-heading]");
+  const opener = section.getByRole("button", { name: h.re("ai.action_edit") }).first();
+  await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+  if (!(await opener.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Closing the AI provider editor must return focus to its opener");
+  }
+}
+
+async function prepareAIEdit(h) {
+  await h.tab("ai");
+  const section = h.page.locator("section[aria-labelledby=ai-providers-heading]");
+  const opener = section.getByRole("button", { name: h.re("ai.action_edit") }).first();
+  await h.page.emulateMedia({ reducedMotion: "reduce" });
+  await opener.click();
+  await aiEditor(h);
+  await h.page.keyboard.press("Escape");
+  await assertAIEditReturn(h);
+  await h.page.emulateMedia({ reducedMotion: "no-preference" });
+  await opener.click();
+  const form = await aiEditor(h);
+  const urlInput = form.getByRole("textbox", { name: h.re("ai.provider_form_base_url") });
+  const original = await urlInput.inputValue();
+  await urlInput.fill("https://api.example.com/v1");
+  if (!(await urlInput.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Editing base URL must not steal focus back to the model field");
+  }
+  await urlInput.fill(original);
 }
 
 const operationsMarker = (h) => () => h.page.getByText("Backup window overrun", { exact: true }).first().waitFor();
@@ -869,6 +922,124 @@ export const VIEWS = [
       await h.tab("logs");
       const section = h.page.locator("section[aria-labelledby=logs-queries-heading]");
       await openDialog(h, section.getByRole("button", { name: h.re("logs.action_delete") }).first());
+    },
+    cleanup: closeDialog,
+  },
+  {
+    id: "ai",
+    phase: "session",
+    roles: BOTH,
+    tab: "ai",
+    description: "Embedded AI chat, providers, budgets, usage log, and admin-only MCP API keys",
+    labels: [
+      "ai.title",
+      "ai.chat_title",
+      "ai.providers_title",
+      "ai.budgets_title",
+      "ai.usage_title",
+      "ai.mcp_title",
+      "ai.chat_send",
+      "ai.chat_new_title_heading",
+      "ai.chat_conv_delete",
+      "ai.action_edit",
+      "ai.action_delete",
+      "ai.action_revoke",
+      "ai.provider_form_create_title",
+      "ai.budget_form_title",
+      "ai.mcp_form_title",
+      "ai.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("ai");
+      await heading(h, "ai.title");
+      await heading(h, "ai.chat_title");
+      await heading(h, "ai.providers_title");
+      await heading(h, "ai.budgets_title");
+      await heading(h, "ai.usage_title");
+      if (h.seeded && h.aiSeeded !== false) {
+        const chatSection = h.page.locator("section[aria-labelledby=ai-chat-heading]");
+        const providersSection = h.page.locator("section[aria-labelledby=ai-providers-heading]");
+        const budgetsSection = h.page.locator("section[aria-labelledby=ai-budgets-heading]");
+        const usageSection = h.page.locator("section[aria-labelledby=ai-usage-heading]");
+        await providersSection.locator("tbody tr td[data-label]").first().waitFor();
+        await budgetsSection.locator("tbody tr td[data-label]").first().waitFor();
+        await usageSection.locator("tbody tr td[data-label]").first().waitFor();
+        await chatSection.getByText("[REDACTED_SECRET]").first().waitFor();
+        await chatSection.getByText(/synapse_get_project_state/).first().waitFor();
+        const leaked = await h.page.evaluate(
+          () =>
+            document.body.textContent.includes("syn-demo-ai-prompt-fixture") ||
+            document.body.textContent.includes("syn-demo-ai-reply-fixture") ||
+            /\bsyn_mcp_[0-9a-f]{16,}/i.test(document.body.textContent)
+        );
+        if (leaked) {
+          throw new Error("Unredacted synthetic AI secret or MCP key leaked into DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const chatSection = h.page.locator("section[aria-labelledby=ai-chat-heading]");
+      const providersSection = h.page.locator("section[aria-labelledby=ai-providers-heading]");
+      const budgetsSection = h.page.locator("section[aria-labelledby=ai-budgets-heading]");
+      const usageSection = h.page.locator("section[aria-labelledby=ai-usage-heading]");
+      const mcpSection = h.page.locator("section[aria-labelledby=ai-mcp-keys-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      const rawSecretLeaks = await h.page.evaluate(() =>
+        Number(
+          document.body.textContent.includes("syn-demo-ai-prompt-fixture") ||
+            document.body.textContent.includes("syn-demo-ai-reply-fixture") ||
+            /\bsyn_mcp_[0-9a-f]{16,}/i.test(document.body.textContent)
+        )
+      );
+      return {
+        providers: await countRows(providersSection),
+        budgets: await countRows(budgetsSection),
+        usageRows: await countRows(usageSection),
+        messages: await chatSection.locator("ul.syn-chat-list > li").count(),
+        rawSecretLeaks,
+        chatSendButtons: await chatSection.getByRole("button", { name: h.re("ai.chat_send") }).count(),
+        newConvForms: await chatSection.getByRole("form", { name: h.re("ai.chat_new_title_heading") }).count(),
+        convDeleteButtons: await chatSection.getByRole("button", { name: h.re("ai.chat_conv_delete") }).count(),
+        providerCreateForms: await providersSection.getByRole("form", { name: h.re("ai.provider_form_create_title") }).count(),
+        providerEditButtons: await providersSection.getByRole("button", { name: h.re("ai.action_edit") }).count(),
+        providerDeleteButtons: await providersSection.getByRole("button", { name: h.re("ai.action_delete") }).count(),
+        budgetForms: await budgetsSection.getByRole("form", { name: h.re("ai.budget_form_title") }).count(),
+        budgetDeleteButtons: await budgetsSection.getByRole("button", { name: h.re("ai.action_delete") }).count(),
+        mcpKeysSection: await mcpSection.count(),
+        mcpKeyRows: (await mcpSection.count()) > 0 ? await countRows(mcpSection) : 0,
+        mcpKeyCreateForms: await mcpSection.getByRole("form", { name: h.re("ai.mcp_form_title") }).count(),
+        mcpKeyRevokeButtons: await mcpSection.getByRole("button", { name: h.re("ai.action_revoke") }).count(),
+        operatorHint: await h.page.getByText(h.re("ai.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "ai-provider-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "ai",
+    seeded: true,
+    description: "AI provider edit form opened from the first row with reduced-motion focus restoration",
+    labels: ["ai.action_edit", "ai.provider_form_edit_title", "ai.provider_form_cancel", "ai.provider_form_base_url"],
+    prepare: prepareAIEdit,
+    cleanup: async (h) => {
+      await h.page.getByRole("button", { name: h.re("ai.provider_form_cancel") }).first().click();
+      await assertAIEditReturn(h);
+    },
+  },
+  {
+    id: "ai-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "ai",
+    seeded: true,
+    description: "AI provider delete confirmation dialog (closed with Escape, nothing deleted)",
+    labels: ["ai.action_delete"],
+    prepare: async (h) => {
+      await h.tab("ai");
+      const section = h.page.locator("section[aria-labelledby=ai-providers-heading]");
+      await openDialog(h, section.getByRole("button", { name: h.re("ai.action_delete") }).first());
     },
     cleanup: closeDialog,
   },

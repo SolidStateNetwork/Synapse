@@ -1,6 +1,6 @@
 # Module: `ai`
 
-- **Status:** `IMPLEMENTED (P5 Slice 1a–1c + 2a + 2b: stateless engine, Core 0009, internal/aisvc, opt-in CLI/supervisor, /api/v2/ai/*, and full 42-tool Go MCP server; embedded SPA chat follows in Slice 3)`
+- **Status:** `IMPLEMENTED (P5 Slice 1a–1c + 2a–2b + 3: stateless engine, Core 0009, internal/aisvc, opt-in CLI/supervisor, /api/v2/ai/*, full 42-tool Go MCP server, and bilingual embedded SPA AI tab)`
 - **Phase:** `P5` ([`ADR-030`](../../docs/adr/ADR-030-p5-go-ai-provider-module-and-fail-isolated-execution.md), TS-to-Go Stage 4; `.mjs` shim retirement follows in `P7` cut-over)
 - **Replaces:** Class `(a)` — built-in Go AI provider layer (instead of mandatory `LiteLLM`), embedded chat UI, Go port of the 42-tool MCP server, and port of the legacy sentinel agent ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
 
@@ -30,9 +30,14 @@
 - **Slice 2a:** Pure-Go MCP JSON-RPC 2.0 protocol engine (`internal/mcp`), `POST /api/v2/mcp`, air-gapped `synapse mcp stdio`, all 6 symlink-jailed lexicon resources, and the 8 read-only tools (`readOnlyHint: true`).
 - **Slice 2b:** Full **42-tool parity** with `registered{,Extended}Tools.ts` (34 mutating tools with strict `execute`/`admin` scopes, zero `widgets` mutation `D5`), 3-tier Autonomy Interceptor (`TIER_1_UNLEASHED`, `TIER_2_WORKSPACE_JAIL` default path containment, `TIER_3_SUPERVISED` non-bypassable `apr-...` approval queue bound to `(tool, args_hash)` + `core_manage_approvals`), automatic Pre-Flight Checkpoints (`chk-...` + `core_manage_checkpoint`), native Go Core execution for `alerts`/`mcp_keys`/`projects`/`brain_doc`/`cartridges`/`secrets` (zero plaintext secret leaks), fail-closed `MutationBridge` (`bridge_unavailable`) for deferred `P6`/`P7` domains, and optional HMAC-SHA256 request signing + bounded nonce replay protection (`SYNAPSE_MCP_HMAC_SECRET`, `X-Synapse-MCP-{Timestamp,Nonce,Signature}`) on `POST /api/v2/mcp`.
 
-## Planned in Subsequent `P5` Slices
+## Implemented in `P5 Slice 3` (`ui/` & `scripts/ui-check/`)
 
-- **`Slice 3`:** Embedded SPA chat UI (`ADR-009`, strictly `MIT`/`Apache-2.0` sources with `THIRD_PARTY_NOTICES`, zero Open WebUI code `N6`), plus `.mjs` shim retirement in `P7` cut-over and the legacy sentinel Replacement Gate.
+- **100% First-Party Bilingual Embedded AI Tab (`ADR-009`, `N6`, `0` new npm dependencies):** Added `ui/src/aiApi.ts` (`0` `any`, full `/api/v2/ai/*` wrappers stripping `redact_secrets`), `ui/src/aiHelpers.ts` (validators, write-only `api_key` preservation & `clear_api_key`, budget checks, MCP scope helpers, locale-aware formatters, plain-text `summarizeToolCallChip`), `ui/src/i18n/ai{De,En}.ts` (`188` matching keys, informal `"du"`, `882` total UI keys), and `ui/src/components/{AIChatSection,AIViews,AIForms}.tsx` wired into `ui/src/App.tsx` and deterministically rebuilt into `internal/ui/static/`.
+- **Security, RBAC & Verification:** Enforces plain-text assistant rendering (zero HTML injection), wrapped tool-call chips (`.syn-chat-chip` for `390` px viewports), `Z5` offline/no-provider notices, write-only provider `api_key` inputs, budget CRUD, read-only usage/cost log, strict `admin`-only MCP API key loading (`operator` never fetches `/api/v2/ai/mcp-keys`, avoiding `403`), one-time `plaintext_key` banner cleared on dismiss/unmount, and `ConfirmModal` delete/revoke gating. Verified via `ui/` tests (`154/154`, `99.13%` UI-only / `91.05%` combined line coverage) and `scripts/ui-check/` (`212/212 clean`, `0` WCAG 2.1 AA `axe` violations, `0` warnings, `ai-role-rbac` green, loopback fake OpenAI-compatible server covering chat + triage).
+
+## Remaining in `P5`
+
+- `.mjs` shim retirement after `P7` cut-over approval and the owner-activated legacy sentinel Replacement Gate.
 
 ## Non-Goals & Safety Boundaries
 

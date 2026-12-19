@@ -20,3 +20,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-021](./BLACKBOX-BB-021.md) — rotated unchanged during the P4c TS-to-Go Stage 3 `/api/v2/debug` and `/api/v2/service-ops` closeout.
 - [BB-022](./BLACKBOX-BB-022.md) — rotated unchanged during the P5 Slice 1b Core SQLite migration `0009` and `internal/aisvc` delivery.
 - [BB-023](./BLACKBOX-BB-023.md) — rotated unchanged during the P5 Slice 2a Go MCP server foundation delivery.
+- [BB-024](./BLACKBOX-BB-024.md) — rotated unchanged during the P5 Slice 3 bilingual embedded AI chat, providers, budgets, and MCP keys tab delivery.

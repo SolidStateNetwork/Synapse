@@ -235,10 +235,17 @@ export function seedWorkspaceLogFixture(dataDir, nowMs = Date.now()) {
   return { relativeTarget: "demo/app.log", anchorTs };
 }
 
-/** Seeds every view with data; returns facts used by role checks (widgets, health, alerts, and logs counts). */
+/** Seeds every view with data; returns facts used by role checks (widgets, health, alerts, logs, and ai counts). */
 export async function seedInstance(
   api,
-  { targetUrl, dataDir = null, modules = ["echo", "widgets", "status", "health", "alerts", "logs"], expectedHosts = 0 }
+  {
+    targetUrl,
+    dataDir = null,
+    modules = ["echo", "widgets", "status", "health", "alerts", "logs", "ai"],
+    expectedHosts = 0,
+    aiBaseUrl = "",
+    aiApiKey = "",
+  }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
   const widgets = WIDGET_FIXTURES(targetUrl);
@@ -248,10 +255,15 @@ export async function seedInstance(
   const alertsEnabled = !modules || modules.includes("alerts");
   const healthEnabled = !modules || modules.includes("health");
   const logsEnabled = !modules || modules.includes("logs");
+  const aiEnabled = !modules || modules.includes("ai");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
   let logBookmarks = 0;
+  let aiProviders = 0;
+  let aiBudgets = 0;
+  let aiConversations = 0;
+  let aiMcpKeys = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -307,6 +319,45 @@ export async function seedInstance(
     logBookmarks = bookmarks.length;
   }
 
+  if (aiEnabled && aiBaseUrl) {
+    try {
+      await api.call("PUT", "/api/v2/ai/providers/local-openai", {
+        kind: "openai_compat",
+        base_url: `${aiBaseUrl}/v1`,
+        model: "synapse-local-gpt",
+        api_key: aiApiKey,
+        priority: 1,
+        enabled: true,
+        input_cost_per_million_usd: 1.5,
+        output_cost_per_million_usd: 3.0,
+      });
+      await api.call("PUT", "/api/v2/ai/budgets/global", {
+        scope: "global",
+        max_tokens_daily: 500000,
+        max_cost_usd_daily: 25,
+        max_requests_per_min: 120,
+        enabled: true,
+      });
+      await api.call("POST", "/api/v2/ai/chat", {
+        conversation_id: "ops-fleet-check",
+        project_id: "edge-lab",
+        title: "Edge Lab Readiness",
+        message: "Check Edge Lab health with Authorization: Bearer syn-demo-ai-prompt-fixture",
+      });
+      // Discard created plaintext_key immediately so it is never stored or logged.
+      await api.call("POST", "/api/v2/ai/mcp-keys", {
+        label: "ops-ci-reader",
+        scopes: ["read", "execute"],
+      });
+      aiProviders = 1;
+      aiBudgets = 1;
+      aiConversations = 1;
+      aiMcpKeys = 1;
+    } catch (err) {
+      throw new SeedError(redact(err.message, [aiApiKey, aiBaseUrl]));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -335,5 +386,9 @@ export async function seedInstance(
     alertSilences,
     logQueries,
     logBookmarks,
+    aiProviders,
+    aiBudgets,
+    aiConversations,
+    aiMcpKeys,
   };
 }

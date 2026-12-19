@@ -1,7 +1,7 @@
 // Unit tests for role-based matrix assertions (widgets, health, alerts, and logs RBAC).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alertsRoleCheck, healthRoleCheck, logsRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, healthRoleCheck, logsRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -86,4 +86,77 @@ test("logsRoleCheck verifies admin CRUD + live query/burst vs operator read/quer
   assert.equal(logsRoleCheck([], { logQueries: 2, logBookmarks: 1 }), null);
   assert.equal(healthRoleCheck([], { healthMonitors: 4 }), null);
   assert.equal(alertsRoleCheck([], { alertRules: 2 }), null);
+  assert.equal(aiRoleCheck([], { aiProviders: 1 }), null);
 });
+
+test("aiRoleCheck verifies admin CRUD + MCP keys vs operator read-only with zero MCP keys or secret leaks", () => {
+  const adminFacts = {
+    providers: 1,
+    budgets: 1,
+    usageRows: 1,
+    messages: 2,
+    rawSecretLeaks: 0,
+    chatSendButtons: 1,
+    newConvForms: 1,
+    convDeleteButtons: 1,
+    providerCreateForms: 1,
+    providerEditButtons: 1,
+    providerDeleteButtons: 1,
+    budgetForms: 1,
+    budgetDeleteButtons: 1,
+    mcpKeysSection: 1,
+    mcpKeyRows: 1,
+    mcpKeyCreateForms: 1,
+    mcpKeyRevokeButtons: 1,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    providers: 1,
+    budgets: 1,
+    usageRows: 1,
+    messages: 2,
+    rawSecretLeaks: 0,
+    chatSendButtons: 1,
+    newConvForms: 1,
+    convDeleteButtons: 0,
+    providerCreateForms: 0,
+    providerEditButtons: 0,
+    providerDeleteButtons: 0,
+    budgetForms: 0,
+    budgetDeleteButtons: 0,
+    mcpKeysSection: 0,
+    mcpKeyRows: 0,
+    mcpKeyCreateForms: 0,
+    mcpKeyRevokeButtons: 0,
+    operatorHint: 1,
+  };
+  const okRes = aiRoleCheck(
+    [
+      { id: "ai", role: "admin", facts: adminFacts },
+      { id: "ai", role: "operator", facts: operatorFacts },
+    ],
+    { aiProviders: 1, aiBudgets: 1, aiMcpKeys: 1 }
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "ai-role-rbac");
+  assert.equal(okRes.ok, true);
+
+  const leakedMcp = aiRoleCheck(
+    [
+      { id: "ai", role: "admin", facts: adminFacts },
+      { id: "ai", role: "operator", facts: { ...operatorFacts, mcpKeysSection: 1 } },
+    ],
+    { aiProviders: 1, aiBudgets: 1, aiMcpKeys: 1 }
+  );
+  assert.equal(leakedMcp?.ok, false);
+
+  const leakedSecret = aiRoleCheck(
+    [
+      { id: "ai", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+      { id: "ai", role: "operator", facts: operatorFacts },
+    ],
+    { aiProviders: 1, aiBudgets: 1, aiMcpKeys: 1 }
+  );
+  assert.equal(leakedSecret?.ok, false);
+});
+
