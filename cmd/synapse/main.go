@@ -71,6 +71,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "verify" {
 		return runVerifySubcommand(ctx, args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "mcp" {
+		return runMCPSubcommand(ctx, args[1:], os.Stdin, stdout, stderr)
+	}
 
 	fs := flag.NewFlagSet("synapse", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -224,6 +227,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Alerts:    domain.alerts,
 		Logs:      domain.logs,
 		AI:        domain.ai,
+		Secrets:   v,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
 		DataDir:   dataDir,

@@ -7,8 +7,8 @@ This document lists the repository layout, the sequential local verification gat
 ## Project Structure
 
 - `apps/`: Production `v2.5.1` services `apps/core-web` (Next.js 15 Control Center, Orchestrator, `/api/mcp`) and `apps/core-gateway` (mTLS 1.3 hub `:8443`, PKI, enrollment `:8081`, control `127.0.0.1:8082`).
-- `cmd/`: Single-binary Go Core entrypoint (`cmd/synapse`, loopback `127.0.0.1:8090`, `synapse install`, `synapse verify`, and `synapse module <name>` subcommands).
-- `internal/`: Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `frontdoor`, `projects`, `install`, `minisign`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, `widgetsvc`, `statussvc`, `healthsvc`, `alertsvc`, `logsvc`, `aisvc`, `probeguard`, and `gateway/{hub,pki,proxy}`).
+- `cmd/`: Single-binary Go Core entrypoint (`cmd/synapse`, loopback `127.0.0.1:8090`, `synapse install`, `synapse verify`, `synapse mcp stdio`, and `synapse module <name>` subcommands).
+- `internal/`: Go Core packages (`store`, `vault`, `audit`, `auth`, `api`, `frontdoor`, `projects`, `install`, `minisign`, `modulecontract`, `modules`, `events`, `jobs`, `ui`, `widgetsvc`, `statussvc`, `healthsvc`, `alertsvc`, `logsvc`, `aisvc`, `mcp`, `probeguard`, and `gateway/{hub,pki,proxy}`).
 - `packaging/`: Zero-dependency `.deb` and `.rpm` `nfpm` manifest (`nfpm.yaml`), hardened `synapse.service` unit, and package lifecycle scripts (`ADR-025`).
 - `modules/`: Isolated `module.v1` modules (`modules/echo` reference implementation, opt-in `P3a`/`P3b`/`P4`/`P5` shadow modules `modules/widgets`, `modules/status`, `modules/health`, `modules/alerts`, `modules/logs`, and `modules/ai` per `ADR-026`–`ADR-030`, plus planned `P6` through `P8` module directories).
 - `ui/`: Bilingual (`de` and `en`) Vite 6 + React 19 + TypeScript SPA compiled deterministically into `internal/ui/static/` for Go `embed.FS` (`ADR-023`).
@@ -42,7 +42,7 @@ python3 .agents/scripts/render-agent-files.py --check
 python3 .agents/scripts/verify-skills-lock.py
 python3 -m unittest discover -s .agents/scripts -p 'test_*.py' -v
 
-# 3. Go statement coverage (>= 90.0% across all 41 packages, with -race on Linux/CI)
+# 3. Go statement coverage (>= 90.0% across all 42 packages, with -race on Linux/CI)
 bash playbooks/scripts/verify-go-coverage.sh
 
 # 4. Embedded Go-Core UI drift check, TypeScript typecheck, unit/ratchet/README tests & production build
@@ -81,7 +81,7 @@ Every change ships on a single `<type>/<slug>` branch via pull request against `
   <img src="./readme/diagrams/ci-release-light.svg" alt="Pull requests pass required verification checks before merge commits and owner release tags trigger attested builds" />
 </picture>
 
-1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 41 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
+1. `Go (core-gateway + axon) & Next.js (core-web + mcp-server) Verification` (`ci.yml` required check): Checks clean-room rules, generated agent files, pinned skills, license parity, file-size limits, and ShellCheck. It also runs 4-platform static Go builds, `>= 90.0%` Go coverage across 42 packages, `UI-Drift-Check`, ESLint, `tsc --noEmit`, unit/README tests, Next.js build, and CycloneDX SBOM generation.
 2. `Build & Publish Multi-Arch Binaries + GHCR Docker Images` (`release.yml` required check): Cross-compiles release binaries in dry-run mode (`PUBLISH=false`) on pull requests. It exports multi-arch OCI container archives and verifies Buildx provenance and SBOM attestations via `playbooks/scripts/verify-oci-attestations.py`.
 3. Follow-up `ci.yml` jobs (must also pass before merge):
    - `E2E`: Runs the Playwright E2E and WCAG 2.1 AA `axe` suite against a production standalone `core-web` server.

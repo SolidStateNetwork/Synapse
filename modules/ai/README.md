@@ -25,9 +25,13 @@
   - `GET/POST /api/v2/ai/conversations`, `GET /api/v2/ai/conversations/<id>/messages`, `DELETE /api/v2/ai/conversations/<id>` (`admin`), and `POST /api/v2/ai/chat`
   - `GET/POST /api/v2/ai/mcp-keys` and `DELETE /api/v2/ai/mcp-keys/<id>` (`admin` only; `plaintext_key` shown once on `201`, zero plaintext keys or SHA-256 hashes on `GET` or audit)
 
+## Implemented in `P5 Slice 2a` (`internal/mcp`, `/api/v2/mcp`, `synapse mcp stdio`)
+
+- Pure-Go MCP JSON-RPC 2.0 protocol engine (`internal/mcp`: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, sliding-window per-key rate limiting, two-layer secret scrubbing, and hash-chained audit logging), `POST /api/v2/mcp` (fail-closed `syn_mcp_` key or session + CSRF auth), air-gapped `synapse mcp stdio`, all 6 symlink-jailed lexicon resources (`Architecture.md`, `Memory.md`, `Milestones.md`, `AGENTS.md`, `State.json`, `Audit.jsonl`), and the 8 read-only tools (`readOnlyHint: true`).
+
 ## Planned in Subsequent `P5` Slices
 
-- **`Slice 2`:** Go MCP server porting all **42 tools** (read-only first, then mutating via sibling module APIs under autonomy tiers, Pre-Flight Checkpoints, and audit chaining).
+- **`Slice 2b`:** Remaining 34 mutating tools (autonomy tiers, Tier-3 approvals, Pre-Flight Checkpoints) and consolidation/retirement of `apps/core-web/mcp-stdio.mjs` / `packages/mcp-server/index.mjs`.
 - **`Slice 3`:** Embedded SPA chat UI (`ADR-009`, strictly `MIT`/`Apache-2.0` sources with `THIRD_PARTY_NOTICES`, zero Open WebUI code `N6`).
 
 ## Non-Goals & Safety Boundaries
