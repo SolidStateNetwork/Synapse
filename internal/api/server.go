@@ -15,6 +15,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
+	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
@@ -71,6 +72,7 @@ type Dependencies struct {
 	Alerts       *alertsvc.Service
 	Logs         *logsvc.Service
 	AI           *aisvc.Service
+	Backups      *backupsvc.Service
 	Secrets      mcp.SecretStore
 	MCP          *mcp.Server
 	UI           http.Handler
@@ -228,6 +230,10 @@ func (s *Server) buildRouter() http.Handler {
 		case "/api/v2/mcp":
 			s.handleMCPRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/backups/") {
+				s.handleBackupsSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/ai/") {
 				s.handleAISubpath(w, r)
 				return

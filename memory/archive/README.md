@@ -23,3 +23,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-024](./BLACKBOX-BB-024.md) — rotated unchanged during the P5 Slice 3 bilingual embedded AI chat, providers, budgets, and MCP keys tab delivery.
 - [BB-025](./BLACKBOX-BB-025.md) — rotated unchanged during the P6 Slice 1a `ADR-031` and stateless `modules/backup` engine delivery.
 - [BB-026](./BLACKBOX-BB-026.md) — rotated unchanged during the P6 Slice 1b Core SQLite migration `0010` and `internal/backupsvc` delivery.
+- [BB-027](./BLACKBOX-BB-027.md) — rotated unchanged during the P6 Slice 1c opt-in `backup` CLI/supervisor, `/api/v2/backups/*` shadow API, and built-binary smoke test delivery.

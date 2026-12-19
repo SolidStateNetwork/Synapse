@@ -106,6 +106,7 @@ type Config struct {
 	TickInterval         time.Duration
 	MaxRawArchiveBytes   int64
 	AllowInsecurePBSHTTP bool
+	AllowLoopbackPBSHTTP bool
 }
 
 // Service coordinates backup policies, Vault PBS credentials, HKDF archive sealing,
@@ -122,6 +123,7 @@ type Service struct {
 	tickInterval         time.Duration
 	maxRawArchiveBytes   int64
 	allowInsecurePBSHTTP bool
+	allowLoopbackPBSHTTP bool
 
 	policyMu    sync.Mutex
 	evalMu      sync.Mutex
@@ -197,6 +199,7 @@ func New(cfg Config) (*Service, error) {
 		tickInterval:         tick,
 		maxRawArchiveBytes:   maxRaw,
 		allowInsecurePBSHTTP: cfg.AllowInsecurePBSHTTP,
+		allowLoopbackPBSHTTP: cfg.AllowLoopbackPBSHTTP,
 	}, nil
 }
 

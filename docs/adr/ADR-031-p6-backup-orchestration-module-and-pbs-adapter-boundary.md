@@ -1,6 +1,6 @@
 # ADR-031: P6 Stateless Backup Orchestration Module and PBS Class (c) Adapter Boundary
 
-- **Status:** Accepted (`Slice 1a`–`1b`: stateless engine, Core SQLite `0010`, and `internal/backupsvc`; opt-in CLI/supervisor, `/api/v2/backups/*`, and embedded UI in subsequent `P6` slices)
+- **Status:** Accepted (`Slice 1a`–`1c`: stateless engine, Core SQLite `0010`, `internal/backupsvc`, opt-in CLI/supervisor & `/api/v2/backups/*` shadow API; embedded UI in `Slice 1d`)
 - **Date:** 2026-12-19
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z8`, `D4`, `D11`, `N1`, `N4`, `R12`, `ADR-011`, `ADR-013`, `ADR-018`, `ADR-026`–`ADR-030`, `docs/contracts/module.v1.md`, `docs/TOOL-REPLACEMENT.md`
