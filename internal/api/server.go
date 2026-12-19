@@ -38,16 +38,20 @@ const (
 	// MetricsTokenEnvVar gates GET /api/v2/metrics (closed-by-default 404 when unset).
 	MetricsTokenEnvVar = "SYNAPSE_METRICS_TOKEN"
 	// DebugEnvVar gates /api/v2/debug (closed-by-default 404 unless SYNAPSE_DEBUG=1 and admin session).
-	DebugEnvVar  = "SYNAPSE_DEBUG"
-	maxJSONBytes = 1 << 20 // 1 MiB
+	DebugEnvVar = "SYNAPSE_DEBUG"
+	// MCPHMACSecretEnvVar optionally enables HMAC-SHA256 request signing & replay protection on /api/v2/mcp.
+	MCPHMACSecretEnvVar = "SYNAPSE_MCP_HMAC_SECRET"
+	maxJSONBytes        = 1 << 20 // 1 MiB
 )
 
 // ServerConfig holds runtime configuration options for the Go Core HTTP server.
 type ServerConfig struct {
-	DataDir      string
-	MetricsToken string
-	DebugEnabled bool
-	GatewayDebug GatewayDebugProber
+	DataDir         string
+	MetricsToken    string
+	DebugEnabled    bool
+	GatewayDebug    GatewayDebugProber
+	MCPHMACSecret   string
+	MCPHMACRequired bool
 }
 
 // Dependencies groups all initialized subsystems wired into the v2 HTTP server.
@@ -83,6 +87,7 @@ type Dependencies struct {
 type Server struct {
 	deps      Dependencies
 	mcpServer *mcp.Server
+	mcpHMAC   *mcp.HMACVerifier
 	uiHandler http.Handler
 	handler   http.Handler
 }
@@ -114,6 +119,10 @@ func NewServer(deps Dependencies) (*Server, error) {
 		deps.Config.GatewayDebug = deps.GatewayDebug
 	}
 	deps.GatewayDebug = deps.Config.GatewayDebug
+	mcpHMAC, err := mcp.NewHMACVerifier(deps.Config.MCPHMACSecret, deps.Config.MCPHMACRequired, nil)
+	if err != nil {
+		return nil, fmt.Errorf("init mcp hmac verifier: %w", err)
+	}
 	uiH := deps.UI
 	if uiH == nil {
 		var err error
@@ -140,6 +149,8 @@ func NewServer(deps Dependencies) (*Server, error) {
 			Modules:  deps.Modules,
 			Jobs:     deps.Jobs,
 			Gateway:  gwProber,
+			Alerts:   deps.Alerts,
+			MCPKeys:  deps.AI,
 			DataDir:  deps.DataDir,
 			Version:  deps.Version,
 		})
@@ -147,7 +158,7 @@ func NewServer(deps Dependencies) (*Server, error) {
 			return nil, fmt.Errorf("init mcp server: %w", err)
 		}
 	}
-	s := &Server{deps: deps, mcpServer: mcpSrv, uiHandler: uiH}
+	s := &Server{deps: deps, mcpServer: mcpSrv, mcpHMAC: mcpHMAC, uiHandler: uiH}
 	s.handler = s.withSecurityMiddleware(s.buildRouter())
 	return s, nil
 }

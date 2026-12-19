@@ -260,3 +260,115 @@ func TestMCPHTTPAuthMatrixAndRateLimit(t *testing.T) {
 		t.Fatalf("expected HTTP 429 after exceeding per-key rate limit")
 	}
 }
+
+func TestMCPHTTPHMACSigningAndReplayProtection(t *testing.T) {
+	h := newAPITestHarness(t)
+	v, err := vault.NewFromDataDir(h.store.DataDir(), h.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ob, err := events.New(h.store, events.Config{Now: func() time.Time { return h.now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	aiSvc, err := aisvc.New(aisvc.Config{
+		Store:   h.store,
+		Audit:   h.audit,
+		Outbox:  ob,
+		Secrets: v,
+		Clock:   func() time.Time { return h.now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readKey, err := aiSvc.CreateMCPKey(context.Background(), "admin", "HMACKey", []string{"read"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Empty secret when explicitly required MUST fail closed in NewServer.
+	if _, cfgErr := NewServer(Dependencies{
+		Store:   h.store,
+		Audit:   h.audit,
+		Auth:    h.auth,
+		NodeHub: h.nodeHub,
+		Config:  ServerConfig{MCPHMACSecret: "   ", MCPHMACRequired: true},
+	}); cfgErr == nil {
+		t.Fatal("expected NewServer to fail when MCPHMACRequired is true with whitespace secret")
+	}
+
+	const hmacSecret = "synapse-http-hmac-test-secret-999"
+	srv, err := NewServer(Dependencies{
+		Store:   h.store,
+		Audit:   h.audit,
+		Auth:    h.auth,
+		NodeHub: h.nodeHub,
+		AI:      aiSvc,
+		Secrets: v,
+		Config:  ServerConfig{MCPHMACSecret: hmacSecret},
+	})
+	if err != nil {
+		t.Fatalf("NewServer with HMAC failed: %v", err)
+	}
+	handler := srv.Handler()
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)
+	nowSec := time.Now().UTC().Unix()
+	ts := json.Number(strings.TrimSpace(time.Unix(nowSec, 0).UTC().Format("2006")))
+	_ = ts
+	tsStr := time.Now().UTC().Unix()
+	tsHeader := json.Number(string(bytes.TrimSpace([]byte(
+		func() string {
+			b, _ := json.Marshal(tsStr)
+			return string(b)
+		}(),
+	)))).String()
+
+	// 1. Missing HMAC headers -> 401 with Cache-Control: no-store.
+	reqMissing := httptest.NewRequest(http.MethodPost, "/api/v2/mcp", bytes.NewReader(body))
+	reqMissing.Header.Set("X-Synapse-MCP-Key", readKey.PlaintextKey)
+	rrMissing := httptest.NewRecorder()
+	handler.ServeHTTP(rrMissing, reqMissing)
+	if rrMissing.Code != http.StatusUnauthorized || rrMissing.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("missing HMAC headers: got %d cc=%q", rrMissing.Code, rrMissing.Header().Get("Cache-Control"))
+	}
+
+	// 2. Valid HMAC signature -> 200 OK.
+	nonce := "http-nonce-1"
+	sig := mcp.SignRequest(hmacSecret, tsHeader, nonce, body)
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/v2/mcp", bytes.NewReader(body))
+	reqOK.Header.Set("X-Synapse-MCP-Key", readKey.PlaintextKey)
+	reqOK.Header.Set(mcp.HeaderMCPTimestamp, tsHeader)
+	reqOK.Header.Set(mcp.HeaderMCPNonce, nonce)
+	reqOK.Header.Set(mcp.HeaderMCPSignature, sig)
+	rrOK := httptest.NewRecorder()
+	handler.ServeHTTP(rrOK, reqOK)
+	if rrOK.Code != http.StatusOK {
+		t.Fatalf("valid HMAC request failed: %d %s", rrOK.Code, rrOK.Body.String())
+	}
+
+	// 3. Replayed nonce -> 401.
+	reqReplay := httptest.NewRequest(http.MethodPost, "/api/v2/mcp", bytes.NewReader(body))
+	reqReplay.Header.Set("X-Synapse-MCP-Key", readKey.PlaintextKey)
+	reqReplay.Header.Set(mcp.HeaderMCPTimestamp, tsHeader)
+	reqReplay.Header.Set(mcp.HeaderMCPNonce, nonce)
+	reqReplay.Header.Set(mcp.HeaderMCPSignature, sig)
+	rrReplay := httptest.NewRecorder()
+	handler.ServeHTTP(rrReplay, reqReplay)
+	if rrReplay.Code != http.StatusUnauthorized {
+		t.Fatalf("replayed nonce: got %d, want 401", rrReplay.Code)
+	}
+
+	// 4. Tampered body -> 401.
+	nonce2 := "http-nonce-2"
+	sig2 := mcp.SignRequest(hmacSecret, tsHeader, nonce2, body)
+	reqTamper := httptest.NewRequest(http.MethodPost, "/api/v2/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":9,"method":"ping"}`))
+	reqTamper.Header.Set("X-Synapse-MCP-Key", readKey.PlaintextKey)
+	reqTamper.Header.Set(mcp.HeaderMCPTimestamp, tsHeader)
+	reqTamper.Header.Set(mcp.HeaderMCPNonce, nonce2)
+	reqTamper.Header.Set(mcp.HeaderMCPSignature, sig2)
+	rrTamper := httptest.NewRecorder()
+	handler.ServeHTTP(rrTamper, reqTamper)
+	if rrTamper.Code != http.StatusUnauthorized {
+		t.Fatalf("tampered body: got %d, want 401", rrTamper.Code)
+	}
+}

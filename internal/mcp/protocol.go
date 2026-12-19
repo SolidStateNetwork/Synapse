@@ -73,6 +73,7 @@ type Caller struct {
 	Scopes          []string
 	ProjectID       string
 	RateLimitPerMin int
+	AutonomyTier    string
 }
 
 // Request models an inbound JSON-RPC 2.0 request envelope.

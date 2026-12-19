@@ -1,7 +1,7 @@
 # Module: `ai`
 
-- **Status:** `IMPLEMENTED (P5 Slice 1a stateless engine + Slice 1b Core 0009 & internal/aisvc + Slice 1c opt-in CLI/supervisor, outbox consumer & /api/v2/ai/* API; 42-tool Go MCP & embedded SPA chat follow in Slice 2–3)`
-- **Phase:** `P5` ([`ADR-030`](../../docs/adr/ADR-030-p5-go-ai-provider-module-and-fail-isolated-execution.md), TS-to-Go Stage 4; resolves duplicated MCP `.mjs` files and gates legacy sentinel replacement)
+- **Status:** `IMPLEMENTED (P5 Slice 1a–1c + 2a + 2b: stateless engine, Core 0009, internal/aisvc, opt-in CLI/supervisor, /api/v2/ai/*, and full 42-tool Go MCP server; embedded SPA chat follows in Slice 3)`
+- **Phase:** `P5` ([`ADR-030`](../../docs/adr/ADR-030-p5-go-ai-provider-module-and-fail-isolated-execution.md), TS-to-Go Stage 4; `.mjs` shim retirement follows in `P7` cut-over)
 - **Replaces:** Class `(a)` — built-in Go AI provider layer (instead of mandatory `LiteLLM`), embedded chat UI, Go port of the 42-tool MCP server, and port of the legacy sentinel agent ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
 
 ## Implemented in `P5 Slice 1a` (`package ai`)
@@ -25,14 +25,14 @@
   - `GET/POST /api/v2/ai/conversations`, `GET /api/v2/ai/conversations/<id>/messages`, `DELETE /api/v2/ai/conversations/<id>` (`admin`), and `POST /api/v2/ai/chat`
   - `GET/POST /api/v2/ai/mcp-keys` and `DELETE /api/v2/ai/mcp-keys/<id>` (`admin` only; `plaintext_key` shown once on `201`, zero plaintext keys or SHA-256 hashes on `GET` or audit)
 
-## Implemented in `P5 Slice 2a` (`internal/mcp`, `/api/v2/mcp`, `synapse mcp stdio`)
+## Implemented in `P5 Slice 2a–2b` (`internal/mcp`, `/api/v2/mcp`, `synapse mcp stdio`)
 
-- Pure-Go MCP JSON-RPC 2.0 protocol engine (`internal/mcp`: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, sliding-window per-key rate limiting, two-layer secret scrubbing, and hash-chained audit logging), `POST /api/v2/mcp` (fail-closed `syn_mcp_` key or session + CSRF auth), air-gapped `synapse mcp stdio`, all 6 symlink-jailed lexicon resources (`Architecture.md`, `Memory.md`, `Milestones.md`, `AGENTS.md`, `State.json`, `Audit.jsonl`), and the 8 read-only tools (`readOnlyHint: true`).
+- **Slice 2a:** Pure-Go MCP JSON-RPC 2.0 protocol engine (`internal/mcp`), `POST /api/v2/mcp`, air-gapped `synapse mcp stdio`, all 6 symlink-jailed lexicon resources, and the 8 read-only tools (`readOnlyHint: true`).
+- **Slice 2b:** Full **42-tool parity** with `registered{,Extended}Tools.ts` (34 mutating tools with strict `execute`/`admin` scopes, zero `widgets` mutation `D5`), 3-tier Autonomy Interceptor (`TIER_1_UNLEASHED`, `TIER_2_WORKSPACE_JAIL` default path containment, `TIER_3_SUPERVISED` non-bypassable `apr-...` approval queue bound to `(tool, args_hash)` + `core_manage_approvals`), automatic Pre-Flight Checkpoints (`chk-...` + `core_manage_checkpoint`), native Go Core execution for `alerts`/`mcp_keys`/`projects`/`brain_doc`/`cartridges`/`secrets` (zero plaintext secret leaks), fail-closed `MutationBridge` (`bridge_unavailable`) for deferred `P6`/`P7` domains, and optional HMAC-SHA256 request signing + bounded nonce replay protection (`SYNAPSE_MCP_HMAC_SECRET`, `X-Synapse-MCP-{Timestamp,Nonce,Signature}`) on `POST /api/v2/mcp`.
 
 ## Planned in Subsequent `P5` Slices
 
-- **`Slice 2b`:** Remaining 34 mutating tools (autonomy tiers, Tier-3 approvals, Pre-Flight Checkpoints) and consolidation/retirement of `apps/core-web/mcp-stdio.mjs` / `packages/mcp-server/index.mjs`.
-- **`Slice 3`:** Embedded SPA chat UI (`ADR-009`, strictly `MIT`/`Apache-2.0` sources with `THIRD_PARTY_NOTICES`, zero Open WebUI code `N6`).
+- **`Slice 3`:** Embedded SPA chat UI (`ADR-009`, strictly `MIT`/`Apache-2.0` sources with `THIRD_PARTY_NOTICES`, zero Open WebUI code `N6`), plus `.mjs` shim retirement in `P7` cut-over and the legacy sentinel Replacement Gate.
 
 ## Non-Goals & Safety Boundaries
 

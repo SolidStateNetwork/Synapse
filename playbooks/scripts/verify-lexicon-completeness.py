@@ -94,7 +94,7 @@ REQUIRED_FILES = [
     "internal/alertsvc/channels.go", "internal/alertsvc/engine.go", "internal/alertsvc/briefing.go",
     "internal/logsvc/wire.go", "internal/logsvc/service.go", "internal/logsvc/validate.go",
     "internal/aisvc/wire.go", "internal/aisvc/service.go", "internal/aisvc/providers.go", "internal/aisvc/budgets.go", "internal/aisvc/complete.go", "internal/aisvc/triage.go", "internal/aisvc/mcp_keys.go",
-    "internal/mcp/protocol.go", "internal/mcp/ratelimit_scrub.go", "internal/mcp/server.go", "internal/mcp/resources.go", "internal/mcp/tools_readonly.go", "internal/mcp/tools_diagnostics.go", "internal/mcp/tools_search.go", "internal/mcp/stdio.go",
+    "internal/mcp/protocol.go", "internal/mcp/ratelimit_scrub.go", "internal/mcp/server.go", "internal/mcp/resources.go", "internal/mcp/tools_readonly.go", "internal/mcp/tools_diagnostics.go", "internal/mcp/tools_search.go", "internal/mcp/stdio.go", "internal/mcp/autonomy.go", "internal/mcp/checkpoints.go", "internal/mcp/hmac.go", "internal/mcp/tools_mutating_core.go", "internal/mcp/tools_mutating_vault.go", "internal/mcp/tools_mutating_ops.go",
     "internal/audit/audit.go",
     "internal/auth/service.go",
     "internal/events/outbox.go",
