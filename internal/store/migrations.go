@@ -22,8 +22,8 @@ var embeddedMigrationsFS embed.FS
 // LatestSchemaVersion tracks the highest embedded forward-only migration version:
 // 0001_p2a_core, 0002_p2b_modules_events_jobs, 0003_p2c_projects,
 // 0004_p3a_widgets_status, 0005_p3b_health, 0006_p3b_host_metrics,
-// 0007_p4_alerts, 0008_p4_logs, 0009_p5_ai.
-const LatestSchemaVersion = 9
+// 0007_p4_alerts, 0008_p4_logs, 0009_p5_ai, 0010_p6_backup.
+const LatestSchemaVersion = 10
 
 var (
 	// ErrMigrationChecksumMismatch indicates an already-applied migration SQL was altered.
