@@ -42,15 +42,15 @@ func (s *Service) ConsumeEnvelope(ctx context.Context, env modulecontract.EventE
 		return base, nil
 	}
 
+	if !s.ModuleAvailable(ctx) {
+		return TriageResult{}, ErrModuleUnavailable
+	}
 	if err := s.CheckBudget(ctx, ScopeTriage); err != nil {
 		return TriageResult{}, err
 	}
 	targets, providerKeys, callBudget, err := s.loadOrderedActiveTargets(ctx)
 	if err != nil {
 		return TriageResult{}, err
-	}
-	if !s.ModuleAvailable(ctx) {
-		return TriageResult{}, ErrModuleUnavailable
 	}
 	redactSecrets, err := s.resolveRedactSecrets(ctx, providerKeys)
 	if err != nil {

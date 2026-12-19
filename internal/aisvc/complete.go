@@ -43,15 +43,15 @@ func (s *Service) CompleteChat(ctx context.Context, actor string, in ChatInput) 
 		return ChatResult{}, err
 	}
 
+	if !s.ModuleAvailable(ctx) {
+		return ChatResult{}, ErrModuleUnavailable
+	}
 	if err := s.CheckBudget(ctx, scope); err != nil {
 		return ChatResult{}, err
 	}
 	targets, providerKeys, callBudget, err := s.loadOrderedActiveTargets(ctx)
 	if err != nil {
 		return ChatResult{}, err
-	}
-	if !s.ModuleAvailable(ctx) {
-		return ChatResult{}, ErrModuleUnavailable
 	}
 	redactSecrets, err := s.resolveRedactSecrets(ctx, append(slices.Clone(providerKeys), in.RedactSecrets...))
 	if err != nil {

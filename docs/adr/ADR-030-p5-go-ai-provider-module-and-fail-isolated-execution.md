@@ -1,6 +1,6 @@
 # ADR-030: P5 Stateless Go AI Provider Module and Fail-Isolated Execution
 
-- **Status:** Accepted (`Slice 1a` stateless provider & triage engine; Core `0009` persistence, `internal/aisvc`, 42-tool Go MCP server & embedded chat UI follow in `Slice 1b`–`3`)
+- **Status:** Accepted (`Slice 1a`–`1c` stateless engine, Core `0009` persistence, `internal/aisvc`, opt-in CLI/supervisor, outbox sentinel consumer & `/api/v2/ai/*` API; 42-tool Go MCP server & embedded chat UI follow in `Slice 2`–`3`)
 - **Date:** 2026-12-18
 - **Deciders:** the project owner
 - **Plan Reference:** `Z3`, `Z5`, `Z6`, `Z8`, `D2`, `D5`, `N2`, `N4`, `N6`, `R3`, `R5`, `ADR-009`, `ADR-011`, `ADR-013`, `ADR-026`–`ADR-029`, `docs/contracts/module.v1.md`, `docs/TOOL-REPLACEMENT.md`

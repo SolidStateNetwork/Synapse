@@ -1,6 +1,6 @@
 # Module: `ai`
 
-- **Status:** `IMPLEMENTED (P5 Slice 1a stateless engine + Slice 1b Core 0009 & internal/aisvc; Slice 1c API/CLI, 42-tool Go MCP & embedded SPA chat follow in Slice 1c–3)`
+- **Status:** `IMPLEMENTED (P5 Slice 1a stateless engine + Slice 1b Core 0009 & internal/aisvc + Slice 1c opt-in CLI/supervisor, outbox consumer & /api/v2/ai/* API; 42-tool Go MCP & embedded SPA chat follow in Slice 2–3)`
 - **Phase:** `P5` ([`ADR-030`](../../docs/adr/ADR-030-p5-go-ai-provider-module-and-fail-isolated-execution.md), TS-to-Go Stage 4; resolves duplicated MCP `.mjs` files and gates legacy sentinel replacement)
 - **Replaces:** Class `(a)` — built-in Go AI provider layer (instead of mandatory `LiteLLM`), embedded chat UI, Go port of the 42-tool MCP server, and port of the legacy sentinel agent ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
 
@@ -16,9 +16,17 @@
 - **Core SQLite Tables (`internal/store/migrations/0009_p5_ai.sql`, `LatestSchemaVersion = 9`):** `ai_conversations` (atomic `500`-row cap), `ai_messages` (`ON DELETE CASCADE`, scrubbed content & tool calls), secret-free `ai_provider_usage` (tokens, USD cost estimate, fixed `error_class` enum), `ai_budgets` (`0` = unlimited dimension), and `ai_mcp_keys` (64-char lowercase `SHA-256` hex digests only, `json:"-"`).
 - **Core Service (`internal/aisvc/`):** Vault-encrypted provider registry (`scope = "ai"`, `purpose = "module:ai:providers"`, max `5` enabled providers, secret-free `ProviderStatus`), `"global"` + scoped daily budget & per-minute rate-limit enforcement, scrubbed conversation/message persistence with `ai.tool.invoked` outbox events, read-only sentinel outbox triage (`alerts.incident.opened` / `logs.error_burst.detected` -> `ai.triage.completed` with `ai.*` loop guard and deterministic `ai:triage:<event_id>` idempotency key), and constant-time hashed MCP key lifecycle (`syn_mcp_<hex>`).
 
+## Implemented in `P5 Slice 1c` (`cmd/synapse` & `/api/v2/ai/*`)
+
+- **Opt-In CLI, Supervisor & Sentinel Outbox Consumer (`cmd/synapse/main.go`, `cmd/synapse/modules_wiring.go`):** Dispatches `synapse module ai` to `ai.RunProcess(...)`, registers `modules/ai` (`AllowedRights: []`) only when `ai` is listed in `--modules` / `SYNAPSE_ENABLED_MODULES` (default `--modules` stays `echo`), passes an untyped `nil` `ModuleCaller` when disabled (`Z5` fail-isolation so `CompleteChat` and `ConsumeEnvelope` return `ErrModuleUnavailable` / `503` even with zero providers configured), and registers durable outbox consumer `"module:ai"` invoking `aisvc.Service.ConsumeEnvelope` for read-only sentinel triage (`ai.*` self-events ignored in O(1)).
+- **Authenticated Shadow API (`internal/api/handlers_ai.go`, `internal/api/handlers_ai_admin.go`):** Exposes `"mode": "shadow"` endpoints under `/api/v2/ai/*` with `Cache-Control: no-store`, session + RBAC + CSRF enforcement, `DisallowUnknownFields` (rejecting external `redact_secrets`), empty `[]` serialization, and clean error mapping (`400`/`404`/`409`/`429`/`503`):
+  - `GET/PUT/DELETE /api/v2/ai/providers` (`<id>` admin writes, write-only `api_key`, secret-free `ProviderStatus`)
+  - `GET/PUT/DELETE /api/v2/ai/budgets` (`<scope>` admin writes) and `GET /api/v2/ai/usage` (`?scope=...&limit=1..500`)
+  - `GET/POST /api/v2/ai/conversations`, `GET /api/v2/ai/conversations/<id>/messages`, `DELETE /api/v2/ai/conversations/<id>` (`admin`), and `POST /api/v2/ai/chat`
+  - `GET/POST /api/v2/ai/mcp-keys` and `DELETE /api/v2/ai/mcp-keys/<id>` (`admin` only; `plaintext_key` shown once on `201`, zero plaintext keys or SHA-256 hashes on `GET` or audit)
+
 ## Planned in Subsequent `P5` Slices
 
-- **`Slice 1c`:** Authenticated `/api/v2/ai/*` HTTP routes, opt-in `synapse module ai` CLI/supervisor wiring (default `--modules` stays `echo`), and built-binary smoke test.
 - **`Slice 2`:** Go MCP server porting all **42 tools** (read-only first, then mutating via sibling module APIs under autonomy tiers, Pre-Flight Checkpoints, and audit chaining).
 - **`Slice 3`:** Embedded SPA chat UI (`ADR-009`, strictly `MIT`/`Apache-2.0` sources with `THIRD_PARTY_NOTICES`, zero Open WebUI code `N6`).
 
