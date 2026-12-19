@@ -97,6 +97,17 @@ func (s *Server) handleMCPRoute(w http.ResponseWriter, r *http.Request) {
 		writeMCPRPCError(w, http.StatusBadRequest, mcp.CodeInvalidRequest, "request body exceeds 1 MiB limit")
 		return
 	}
+	if s.mcpHMAC != nil {
+		if sigErr := s.mcpHMAC.Verify(
+			r.Header.Get(mcp.HeaderMCPTimestamp),
+			r.Header.Get(mcp.HeaderMCPNonce),
+			r.Header.Get(mcp.HeaderMCPSignature),
+			raw,
+		); sigErr != nil {
+			writeMCPRPCError(w, http.StatusUnauthorized, mcp.CodeForbidden, "invalid, expired, or replayed MCP HMAC signature")
+			return
+		}
+	}
 
 	resp := s.mcpServer.HandleBytes(r.Context(), caller, raw)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

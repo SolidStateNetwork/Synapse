@@ -91,7 +91,7 @@ func runMCPSubcommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	_, _ = projSvc.ImportLegacyStateFiles(ctx, dataDir)
 
 	hsvc, _ := healthsvc.New(healthsvc.Config{Store: st, Audit: aud, Outbox: outbox})
-	_, _ = alertsvc.New(alertsvc.Config{Store: st, Audit: aud, Outbox: outbox, Secrets: v})
+	alertSvc, _ := alertsvc.New(alertsvc.Config{Store: st, Audit: aud, Outbox: outbox, Secrets: v})
 	lsvc, _ := logsvc.New(logsvc.Config{Store: st, Audit: aud, Outbox: outbox, Secrets: v})
 	aiSvc, err := aisvc.New(aisvc.Config{Store: st, Audit: aud, Outbox: outbox, Secrets: v})
 	if err != nil {
@@ -142,6 +142,8 @@ func runMCPSubcommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		Health:   hsvc,
 		Logs:     lsvc,
 		Projects: projSvc,
+		Alerts:   alertSvc,
+		MCPKeys:  aiSvc,
 		DataDir:  dataDir,
 		Version:  version,
 	})

@@ -91,6 +91,10 @@ type Config struct {
 	Modules         ModuleLister
 	Jobs            JobStatsReader
 	Gateway         GatewayProber
+	Alerts          AlertManager
+	MCPKeys         MCPKeyManager
+	Bridge          MutationBridge
+	AutonomyTier    string
 	DataDir         string
 	Version         string
 	Clock           func() time.Time
@@ -109,14 +113,20 @@ type Server struct {
 	modules         ModuleLister
 	jobs            JobStatsReader
 	gateway         GatewayProber
+	alerts          AlertManager
+	mcpKeys         MCPKeyManager
+	bridge          MutationBridge
 	dataDir         string
 	version         string
 	clock           func() time.Time
 	limiter         *RateLimiter
 	rateLimitPerMin int
+	approvals       *ApprovalStore
+	checkpoints     *CheckpointStore
 
-	mu    sync.RWMutex
-	tools map[string]RegisteredTool
+	mu           sync.RWMutex
+	autonomyTier string
+	tools        map[string]RegisteredTool
 }
 
 func isNilInterface(v any) bool {
@@ -132,11 +142,15 @@ func isNilInterface(v any) bool {
 	}
 }
 
-// New constructs a Go MCP server pre-registered with the 6 resources and 8 read-only tools.
+// New constructs a Go MCP server pre-registered with the 6 resources and all 42 Synapse tools.
 func New(cfg Config) (*Server, error) {
 	version := strings.TrimSpace(cfg.Version)
 	if version == "" {
 		version = DefaultVersion
+	}
+	tier, err := NormalizeTier(cfg.AutonomyTier)
+	if err != nil {
+		return nil, err
 	}
 	clock := cfg.Clock
 	if clock == nil {
@@ -153,6 +167,9 @@ func New(cfg Config) (*Server, error) {
 		clock:           clock,
 		limiter:         NewRateLimiter(clock),
 		rateLimitPerMin: rl,
+		approvals:       NewApprovalStore(clock),
+		checkpoints:     NewCheckpointStore(clock),
+		autonomyTier:    tier,
 		tools:           map[string]RegisteredTool{},
 	}
 	if !isNilInterface(cfg.Audit) {
@@ -182,8 +199,38 @@ func New(cfg Config) (*Server, error) {
 	if !isNilInterface(cfg.Gateway) {
 		s.gateway = cfg.Gateway
 	}
+	if !isNilInterface(cfg.Alerts) {
+		s.alerts = cfg.Alerts
+	}
+	if !isNilInterface(cfg.MCPKeys) {
+		s.mcpKeys = cfg.MCPKeys
+	}
+	if !isNilInterface(cfg.Bridge) {
+		s.bridge = cfg.Bridge
+	}
 	s.registerReadOnlyTools()
+	s.registerCoreMutatingTools()
+	s.registerOpsMutatingTools()
 	return s, nil
+}
+
+// AutonomyTier returns the server's active default Synapse autonomy tier.
+func (s *Server) AutonomyTier() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.autonomyTier
+}
+
+// SetAutonomyTier updates the server's active default Synapse autonomy tier.
+func (s *Server) SetAutonomyTier(tier string) error {
+	norm, err := NormalizeTier(tier)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.autonomyTier = norm
+	return nil
 }
 
 // RegisterTool adds or replaces a tool definition with explicit scope enforcement.
@@ -304,12 +351,24 @@ func (s *Server) handleToolsCall(ctx context.Context, caller Caller, id any, raw
 		return errorResponse(id, CodeForbidden, fmt.Sprintf("MCP caller lacks required '%s' scope for tool '%s'", tool.RequiredScope, toolName))
 	}
 
-	out, isErr, execErr := tool.Handler(ctx, caller, params.Arguments)
+	projID := resolveCallerProjectID(caller, params.Arguments)
+	execCtx, chkID, pendingOut, interceptErr := s.prepareToolExecution(ctx, caller, actor, projID, tool, params.Arguments)
+	if interceptErr != nil {
+		return errorResponse(id, interceptErr.Code, interceptErr.Message)
+	}
+	var (
+		out     any
+		isErr   bool
+		execErr error
+	)
+	if pendingOut != nil {
+		out = pendingOut
+	} else {
+		out, isErr, execErr = tool.Handler(execCtx, caller, params.Arguments)
+	}
 	if errors.Is(execErr, ErrForbiddenScope) {
-		_ = s.appendAudit(ctx, actor, "mcp.tool.denied", toolName, "denied", "MCP tool action forbidden", map[string]any{
-			"tool": toolName,
-		})
-		return errorResponse(id, CodeForbidden, "requested tool action is forbidden in read-only scope")
+		_ = s.appendAudit(ctx, actor, "mcp.tool.denied", toolName, "denied", "MCP tool action forbidden", map[string]any{"tool": toolName})
+		return errorResponse(id, CodeForbidden, "requested tool action is forbidden for caller scope")
 	}
 	if errors.Is(execErr, ErrInvalidParams) {
 		return errorResponse(id, CodeInvalidParams, "invalid tool arguments")
@@ -318,6 +377,7 @@ func (s *Server) handleToolsCall(ctx context.Context, caller Caller, id any, raw
 		out = map[string]any{"ok": false, "error": "tool execution failed"}
 		isErr = true
 	}
+	attachCheckpointID(out, chkID)
 
 	knownSecrets, secretErr := s.resolveKnownSecrets(ctx)
 	if secretErr != nil {
@@ -337,11 +397,11 @@ func (s *Server) handleToolsCall(ctx context.Context, caller Caller, id any, raw
 	if isErr {
 		status = "error"
 	}
-	projID := resolveCallerProjectID(caller, params.Arguments)
 	if audErr := s.appendAudit(ctx, actor, "mcp.tool.call", toolName, status, fmt.Sprintf("MCP tool %s executed", toolName), map[string]any{
-		"tool":       toolName,
-		"project_id": projID,
-		"read_only":  tool.Def.Annotations.ReadOnlyHint,
+		"tool":          toolName,
+		"project_id":    projID,
+		"read_only":     tool.Def.Annotations.ReadOnlyHint,
+		"checkpoint_id": chkID,
 	}); audErr != nil {
 		return errorResponse(id, CodeInternalError, "audit log write failed")
 	}

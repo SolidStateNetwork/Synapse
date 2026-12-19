@@ -265,8 +265,8 @@ func TestServerLifecycleAndErrors(t *testing.T) {
 		t.Fatalf("tools/list error: %+v", listResp.Error)
 	}
 	toolsPayload := listResp.Result.(map[string]any)["tools"].([]ToolDefinition)
-	if len(toolsPayload) != 10 { // 8 read-only + 2 test tools
-		t.Fatalf("expected 10 tools, got %d", len(toolsPayload))
+	if len(toolsPayload) != 44 { // 42 built-in + 2 test tools
+		t.Fatalf("expected 44 tools, got %d", len(toolsPayload))
 	}
 	for i := 1; i < len(toolsPayload); i++ {
 		if toolsPayload[i-1].Name >= toolsPayload[i].Name {
@@ -288,7 +288,7 @@ func TestServerLifecycleAndErrors(t *testing.T) {
 		{"bool id rejected", readCaller, `{"jsonrpc":"2.0","id":true,"method":"ping"}`, CodeInvalidRequest},
 		{"oversized rejected", readCaller, `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` + strings.Repeat("a", MaxRequestBytes+10) + `"}}`, CodeInvalidRequest},
 		{"unknown method", readCaller, `{"jsonrpc":"2.0","id":1,"method":"prompts/get"}`, CodeMethodNotFound},
-		{"unregistered mutating tool", readCaller, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"node_pty_exec","arguments":{}}}`, CodeMethodNotFound},
+		{"unregistered tool", readCaller, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"unknown_unregistered_tool","arguments":{}}}`, CodeMethodNotFound},
 		{"unknown field in params", readCaller, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"synapse_list_peers","extra":1}}`, CodeInvalidParams},
 		{"empty tool name", readCaller, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":""}}`, CodeInvalidParams},
 		{"no read scope on tools/list", Caller{Actor: "x"}, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, CodeForbidden},
