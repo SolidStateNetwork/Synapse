@@ -49,7 +49,7 @@ func TestServiceOpsAuthRBACMethodGuardAndProjectIDValidation(t *testing.T) {
 				}
 				body := decodeMap(t, rec)
 				errMsg, _ := body["error"].(string)
-				for _, expected := range []string{"P6", "P7", "/api/v2/logs/", "/api/v2/health/hosts"} {
+				for _, expected := range []string{"P7", "/api/v2/firewall", "/api/v2/checkpoints", "/api/v2/logs/", "/api/v2/health/hosts"} {
 					if !strings.Contains(errMsg, expected) {
 						t.Fatalf("405 message %q missing %q", errMsg, expected)
 					}

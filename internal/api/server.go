@@ -1,12 +1,9 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +20,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/logsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/mcp"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
+	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
@@ -73,6 +71,7 @@ type Dependencies struct {
 	Logs         *logsvc.Service
 	AI           *aisvc.Service
 	Backups      *backupsvc.Service
+	OpsGuard     *opsguard.Service
 	Secrets      mcp.SecretStore
 	MCP          *mcp.Server
 	UI           http.Handler
@@ -229,7 +228,15 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleServiceOpsRoute(w, r)
 		case "/api/v2/mcp":
 			s.handleMCPRoute(w, r)
+		case "/api/v2/checkpoints":
+			s.handleCheckpointsRoute(w, r)
+		case "/api/v2/firewall":
+			s.handleFirewallRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/checkpoints/") {
+				s.handleCheckpointsSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/backups/") {
 				s.handleBackupsSubpath(w, r)
 				return
@@ -422,57 +429,4 @@ func (s *Server) authenticateRequest(r *http.Request) (*auth.AuthenticatedSessio
 		return nil, auth.ErrSessionInvalid
 	}
 	return s.deps.Auth.AuthenticateSession(r.Context(), c.Value)
-}
-
-func isMutatingMethod(method string) bool {
-	switch method {
-	case http.MethodGet, http.MethodHead:
-		return false
-	default:
-		return true
-	}
-}
-
-func sameOriginOrAbsent(r *http.Request) bool {
-	origin := strings.TrimSpace(r.Header.Get("Origin"))
-	if origin == "" {
-		return true
-	}
-	parsed, err := url.Parse(origin)
-	if err != nil || parsed.Host == "" {
-		return false
-	}
-	return strings.EqualFold(parsed.Host, r.Host)
-}
-
-func clientIPFromRequest(r *http.Request) string {
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
-}
-
-func decodeJSONBody(r *http.Request, dst any) error {
-	if r.Body == nil {
-		return errors.New("request body is required")
-	}
-	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(dst); err != nil {
-		return fmt.Errorf("invalid JSON body: %w", err)
-	}
-	return nil
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
-}
-
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]any{
-		"ok":    false,
-		"error": message,
-	})
 }

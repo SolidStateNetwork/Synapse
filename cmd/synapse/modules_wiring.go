@@ -18,6 +18,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/logsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/modules"
+	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
@@ -128,14 +129,15 @@ func initSupervisorAndModules(
 
 // domainServices bundles the Core-side services that persist widgets/status data and drive the modules.
 type domainServices struct {
-	health  *healthsvc.Service
-	widgets *widgetsvc.Service
-	status  *statussvc.Service
-	alerts  *alertsvc.Service
-	logs    *logsvc.Service
-	ai      *aisvc.Service
-	backups *backupsvc.Service
-	stop    func()
+	health   *healthsvc.Service
+	widgets  *widgetsvc.Service
+	status   *statussvc.Service
+	alerts   *alertsvc.Service
+	logs     *logsvc.Service
+	ai       *aisvc.Service
+	backups  *backupsvc.Service
+	opsGuard *opsguard.Service
+	stop     func()
 }
 
 type domainServicesConfig struct {
@@ -293,6 +295,16 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init backups service: %w", err)
 	}
+	ogSvc, err := opsguard.New(opsguard.Config{
+		Store:   cfg.store,
+		Audit:   cfg.audit,
+		Outbox:  cfg.outbox,
+		Secrets: cfg.vault,
+		DataDir: cfg.dataDir,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init opsguard service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -334,13 +346,14 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		}
 	}
 	return &domainServices{
-		health:  hsvc,
-		widgets: wsvc,
-		status:  ssvc,
-		alerts:  asvc,
-		logs:    lsvc,
-		ai:      aisvcInst,
-		backups: bsvc,
-		stop:    stopStarted,
+		health:   hsvc,
+		widgets:  wsvc,
+		status:   ssvc,
+		alerts:   asvc,
+		logs:     lsvc,
+		ai:       aisvcInst,
+		backups:  bsvc,
+		opsGuard: ogSvc,
+		stop:     stopStarted,
 	}, nil
 }
