@@ -20,6 +20,8 @@ const logsForms = readFileSync(new URL("../components/LogsForms.tsx", import.met
 const aiViews = readFileSync(new URL("../components/AIViews.tsx", import.meta.url), "utf8");
 const aiForms = readFileSync(new URL("../components/AIForms.tsx", import.meta.url), "utf8");
 const aiChatSection = readFileSync(new URL("../components/AIChatSection.tsx", import.meta.url), "utf8");
+const backupsViews = readFileSync(new URL("../components/BackupsViews.tsx", import.meta.url), "utf8");
+const backupsForms = readFileSync(new URL("../components/BackupsForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -29,6 +31,7 @@ const tableSources: Record<string, string> = {
   "AlertsViews.tsx": alertsViews,
   "LogsViews.tsx": logsViews,
   "AIViews.tsx": aiViews,
+  "BackupsViews.tsx": backupsViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -286,6 +289,39 @@ test("AIViews, AIForms, and AIChatSection enforce stacked tables, focusable regi
     assert.equal(expression.test("local-openai"), true);
     assert.equal(expression.test("BAD_ID"), false);
   }
+});
+
+test("BackupsViews and BackupsForms enforce stacked tables, focusable regions, /v-valid patterns, prefixed names, ConfirmModal, zero hex, and zero window.confirm", () => {
+  for (const [name, src] of [
+    ["BackupsViews.tsx", backupsViews],
+    ["BackupsForms.tsx", backupsForms],
+  ] as const) {
+    assert.doesNotMatch(src, /\bconfirm\s*\(/, `${name}: window.confirm forbidden`);
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${name}: raw hex forbidden`);
+    assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${name}: raw HTML injection forbidden`);
+    assert.doesNotMatch(
+      src,
+      /\bname="(?:contains|id|name|target|action|method|elements|submit|reset)"/,
+      `${name}: inputs must use prefixed backup_* names`
+    );
+  }
+
+  const tables = backupsViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 4, "expected policies, runs, PBS verify results, and restore drills tables in BackupsViews");
+  for (const table of tables) {
+    assert.match(table, /syn-table\s+syn-table-stack/);
+  }
+  const wraps = backupsViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 4, "expected four focusable scroll wrappers in BackupsViews");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+  assert.match(backupsViews, /syn-mono syn-ref syn-project-id/);
+  assert.match(backupsViews, /<ConfirmModal\b/);
+  assert.match(backupsForms, /pattern=\{BACKUP_POLICY_ID_PATTERN\}/);
+  assert.match(backupsForms, /pattern=\{BACKUP_PBS_SLUG_PATTERN\}/);
 });
 
 test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {

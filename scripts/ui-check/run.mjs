@@ -17,7 +17,16 @@ import {
 } from "./bootstrap.mjs";
 import { chromiumLaunchOptions, probePlaywright } from "./browser.mjs";
 import { loadCatalogs } from "./catalog.mjs";
-import { alertsRoleCheck, aiRoleCheck, ensureDir, healthRoleCheck, logsRoleCheck, runGroup, widgetRoleCheck } from "./matrix.mjs";
+import {
+  alertsRoleCheck,
+  aiRoleCheck,
+  backupsRoleCheck,
+  ensureDir,
+  healthRoleCheck,
+  logsRoleCheck,
+  runGroup,
+  widgetRoleCheck,
+} from "./matrix.mjs";
 import { buildResult, consoleLine, exitCodeFor, renderSummary, utcStamp } from "./report.mjs";
 import {
   StartupError,
@@ -27,6 +36,7 @@ import {
   checkUiDrift,
   startFakeAIServer,
   startFakeGatewayServer,
+  startFakePBSServer,
   startServer,
 } from "./server.mjs";
 import { VIEWS, planViews } from "./views.mjs";
@@ -179,6 +189,8 @@ async function main() {
       cleanups.push(gateway.close);
       const fakeAi = opts.modules.includes("ai") ? await startFakeAIServer() : null;
       if (fakeAi) cleanups.push(fakeAi.close);
+      const fakePbs = opts.modules.includes("backup") ? await startFakePBSServer() : null;
+      if (fakePbs) cleanups.push(fakePbs.close);
       const server = await startServer({
         binary,
         dataDir,
@@ -194,6 +206,7 @@ async function main() {
       ctxPending.target = target;
       ctxPending.gateway = gateway;
       ctxPending.fakeAi = fakeAi;
+      ctxPending.fakePbs = fakePbs;
       ctxPending.dataDir = dataDir;
     }
 
@@ -204,6 +217,11 @@ async function main() {
     const alertsSeeded = mode === "spawned" && opts.modules.includes("alerts");
     const logsSeeded = mode === "spawned" && opts.modules.includes("logs");
     const aiSeeded = mode === "spawned" && opts.modules.includes("ai");
+    const backupsSeeded = mode === "spawned" && opts.modules.includes("backup");
+    const checkBackupSecretLeak = (text) => {
+      const pbs = ctxPending.fakePbs;
+      return Boolean(pbs && (text.includes(pbs.authSecret) || text.includes(pbs.authId) || /PBSAPIToken=/i.test(text)));
+    };
     const ctx = {
       browser,
       AxeBuilder: pw.AxeBuilder,
@@ -216,6 +234,8 @@ async function main() {
       alertsSeeded,
       logsSeeded,
       aiSeeded,
+      backupsSeeded,
+      checkBackupSecretLeak,
       log,
       versions: meta.versions,
     };
@@ -246,9 +266,12 @@ async function main() {
           expectedHosts: ctxPending.gateway ? ctxPending.gateway.nodeCount : 0,
           aiBaseUrl: ctxPending.fakeAi?.url ?? "",
           aiApiKey: ctxPending.fakeAi?.apiKey ?? "",
+          pbsBaseUrl: ctxPending.fakePbs?.url ?? "",
+          pbsAuthId: ctxPending.fakePbs?.authId ?? "",
+          pbsAuthSecret: ctxPending.fakePbs?.authSecret ?? "",
         });
         log(
-          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), 2 status pages, projects`
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), 2 status pages, projects`
         );
       } else {
         ctx.seeded = false;
@@ -278,6 +301,7 @@ async function main() {
       alertsRoleCheck(rows, seedFacts),
       logsRoleCheck(rows, seedFacts),
       aiRoleCheck(rows, seedFacts),
+      backupsRoleCheck(rows, seedFacts),
     ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);

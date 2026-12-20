@@ -235,16 +235,19 @@ export function seedWorkspaceLogFixture(dataDir, nowMs = Date.now()) {
   return { relativeTarget: "demo/app.log", anchorTs };
 }
 
-/** Seeds every view with data; returns facts used by role checks (widgets, health, alerts, logs, and ai counts). */
+/** Seeds every view with data; returns facts used by role checks (widgets, health, alerts, logs, ai, and backups counts). */
 export async function seedInstance(
   api,
   {
     targetUrl,
     dataDir = null,
-    modules = ["echo", "widgets", "status", "health", "alerts", "logs", "ai"],
+    modules = ["echo", "widgets", "status", "health", "alerts", "logs", "ai", "backup"],
     expectedHosts = 0,
     aiBaseUrl = "",
     aiApiKey = "",
+    pbsBaseUrl = "",
+    pbsAuthId = "",
+    pbsAuthSecret = "",
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -256,6 +259,7 @@ export async function seedInstance(
   const healthEnabled = !modules || modules.includes("health");
   const logsEnabled = !modules || modules.includes("logs");
   const aiEnabled = !modules || modules.includes("ai");
+  const backupEnabled = !modules || modules.includes("backup");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
@@ -264,6 +268,10 @@ export async function seedInstance(
   let aiBudgets = 0;
   let aiConversations = 0;
   let aiMcpKeys = 0;
+  let backupPolicies = 0;
+  let backupRuns = 0;
+  let backupVerifyResults = 0;
+  let backupDrills = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -358,6 +366,51 @@ export async function seedInstance(
     }
   }
 
+  if (backupEnabled) {
+    try {
+      await api.call("POST", "/api/v2/backups/policies", {
+        id: "core-daily-state",
+        name: "Core Daily State",
+        kind: "core_archive",
+        enabled: true,
+        interval_s: 86400,
+        drill_interval_s: 604800,
+        retain_count: 7,
+        include_lexicon: true,
+      });
+      backupPolicies += 1;
+      const runRes = await api.call("POST", "/api/v2/backups/policies/core-daily-state/run");
+      const runId = runRes?.run?.id;
+      if (!runId) throw new SeedError("backup run response lacks run.id");
+      backupRuns += 1;
+      await api.call("POST", `/api/v2/backups/runs/${encodeURIComponent(runId)}/drill`);
+      backupDrills += 1;
+      if (pbsBaseUrl) {
+        await api.call("POST", "/api/v2/backups/policies", {
+          id: "pbs-fleet-verify",
+          name: "Fleet PBS Verify",
+          kind: "pbs_monitor",
+          enabled: true,
+          interval_s: 86400,
+          drill_interval_s: 0,
+          retain_count: 30,
+          pbs_datastore: "fleet-pbs",
+          pbs_node: "localhost",
+          pbs_stale_hours: 26,
+          pbs_timeout_ms: 5000,
+          pbs_base_url: pbsBaseUrl,
+          pbs_auth_id: pbsAuthId,
+          pbs_auth_secret: pbsAuthSecret,
+        });
+        backupPolicies += 1;
+        await api.call("POST", "/api/v2/backups/policies/pbs-fleet-verify/verify-pbs");
+        backupVerifyResults += 1;
+      }
+    } catch (err) {
+      throw new SeedError(redact(err.message, [pbsAuthSecret, pbsAuthId, pbsBaseUrl]));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -390,5 +443,9 @@ export async function seedInstance(
     aiBudgets,
     aiConversations,
     aiMcpKeys,
+    backupPolicies,
+    backupRuns,
+    backupVerifyResults,
+    backupDrills,
   };
 }

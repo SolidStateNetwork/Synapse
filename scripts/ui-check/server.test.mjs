@@ -21,6 +21,7 @@ import {
   randomInternalToken,
   startFakeAIServer,
   startFakeGatewayServer,
+  startFakePBSServer,
 } from "./server.mjs";
 
 test("parseListenLine extracts the loopback base URL from the synapse stderr banner", () => {
@@ -278,3 +279,51 @@ test("startFakeAIServer enforces Bearer auth, returns 404 on unknown routes, and
   }
 });
 
+test("startFakePBSServer enforces PBSAPIToken auth, returns 404 on unknown routes/queries, and serves snapshots and verify tasks", async () => {
+  const pbs = await startFakePBSServer();
+  try {
+    assert.match(pbs.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.equal(pbs.authId, "synapse@pbs!uicheck");
+    assert.ok(pbs.authSecret.length >= 32);
+    assert.equal(pbs.datastore, "fleet-pbs");
+    assert.equal(pbs.node, "localhost");
+
+    const authHeader = `PBSAPIToken=${pbs.authId}:${pbs.authSecret}`;
+
+    const wrongRoute = await fetch(`${pbs.url}/api2/json/version`, {
+      headers: { Authorization: authHeader },
+    });
+    assert.equal(wrongRoute.status, 404);
+
+    const wrongQuery = await fetch(`${pbs.url}/api2/json/nodes/${pbs.node}/tasks?typefilter=backup`, {
+      headers: { Authorization: authHeader },
+    });
+    assert.equal(wrongQuery.status, 404);
+
+    const missingAuth = await fetch(`${pbs.url}/api2/json/admin/datastore/${pbs.datastore}/snapshots`);
+    assert.equal(missingAuth.status, 401);
+
+    const badAuth = await fetch(`${pbs.url}/api2/json/admin/datastore/${pbs.datastore}/snapshots`, {
+      headers: { Authorization: `PBSAPIToken=${pbs.authId}:wrong-secret` },
+    });
+    assert.equal(badAuth.status, 401);
+
+    const snapRes = await fetch(`${pbs.url}/api2/json/admin/datastore/${pbs.datastore}/snapshots`, {
+      headers: { Authorization: authHeader },
+    });
+    assert.equal(snapRes.status, 200);
+    const snapJson = await snapRes.json();
+    assert.equal(snapJson.data.length, 2);
+    assert.equal(snapJson.data[0].verification.state, "ok");
+
+    const taskRes = await fetch(`${pbs.url}/api2/json/nodes/${pbs.node}/tasks?typefilter=verify`, {
+      headers: { Authorization: authHeader },
+    });
+    assert.equal(taskRes.status, 200);
+    const taskJson = await taskRes.json();
+    assert.equal(taskJson.data.length, 1);
+    assert.equal(taskJson.data[0].status, "OK");
+  } finally {
+    await pbs.close();
+  }
+});
