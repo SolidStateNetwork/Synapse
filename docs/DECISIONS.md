@@ -37,6 +37,7 @@
 | [`ADR-029`](./adr/ADR-029-p4-readonly-logs-module-and-secret-scrubbing.md) | `Z0` / `N4` / `ADR-026`–`ADR-028` | P4 Stateless Read-Only Logs Engine and Two-Layer Secret Scrubbing (`Slice 2a`–`2c` shadow stack complete; `P4` Replacement Gate remains open) | Accepted (Slice 2a–2c) | 2026-12-18 |
 | [`ADR-030`](./adr/ADR-030-p5-go-ai-provider-module-and-fail-isolated-execution.md) | `Z5` / `Z6` / `N2` / `N4` / `N6` / `R3` / `D5` | P5 Stateless Go AI Provider Module and Fail-Isolated Execution (`Slice 1a`–`1c` engine, Core `0009`, `internal/aisvc`, opt-in CLI/supervisor & `/api/v2/ai/*`; `Slice 2a`–`2b` 42-tool Go MCP; `Slice 3` bilingual embedded AI tab) | Accepted (Slice 1a–3) | 2026-12-18 |
 | [`ADR-031`](./adr/ADR-031-p6-backup-orchestration-module-and-pbs-adapter-boundary.md) | `D11` / `N1` / `N4` / `ADR-018` / `ADR-026`–`ADR-030` | P6 Stateless Backup Orchestration Module and PBS Class `(c)` Adapter Boundary (`Slice 1a`–`1d` engine, Core `0010`, `internal/backupsvc`, opt-in CLI/supervisor, `/api/v2/backups/*` shadow API & bilingual embedded Backups shadow tab) | Accepted (Slice 1a–1d) | 2026-12-19 |
+| [`ADR-032`](./adr/ADR-032-p6-break-glass-panic-module-and-no-core-fallback.md) | `Z5` / `R3` / `R4` / `E16` / `N4` / `ADR-002` / `ADR-018` / `ADR-026`–`ADR-031` | P6 Stateless Break-Glass Panic Module and No-Core Fallback Boundary (`Slice 2a` stateless `package panicmod` engine, RFC 6238 TOTP & AI block, protected break-glass ports, `AES-256-GCM` offline bundle & drill verifier) | Accepted (Slice 2a) | 2026-12-20 |
 
 ## 3. How New ADRs Are Created
 

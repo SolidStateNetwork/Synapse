@@ -26,3 +26,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-027](./BLACKBOX-BB-027.md) — rotated unchanged during the P6 Slice 1c opt-in `backup` CLI/supervisor, `/api/v2/backups/*` shadow API, and built-binary smoke test delivery.
 - [BB-028](./BLACKBOX-BB-028.md) — rotated unchanged during the P6 Slice 1d bilingual embedded Backups shadow tab and `228/228` `ui-check` delivery.
 - [BB-029](./BLACKBOX-BB-029.md) — rotated unchanged during the P6c (Stage 5) `/api/v2/checkpoints`, `/api/v2/firewall`, SQLite `0011`, and `internal/opsguard` delivery.
+- [BB-030](./BLACKBOX-BB-030.md) — rotated unchanged during the P6 Slice 2a `ADR-032` and stateless `modules/panic` (`package panicmod`) delivery.
