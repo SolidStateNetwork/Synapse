@@ -1,22 +1,30 @@
 # Module: `panic`
 
-- **Status:** `PLANNED, no code in this directory`
-- **Phase:** `P6` (Implemented last among core ops modules; **must work without core UI or AI, longest parallel run** + mandatory no-core fallback drill)
-- **Replaces:** Class `(a)` — legacy panic script and the legacy panic command endpoint ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
+- **Status:** `IMPLEMENTED (P6 Slice 2a stateless module.v1 engine; Core persistence 0012, CLI/no-core fallback, API, UI & live drill pending)`
+- **Phase:** `P6` (`ADR-032`; implemented last among core ops modules — **must work without Core UI or `ai` module, longest parallel run `E16`** + mandatory live no-core fallback drill)
+- **Replaces:** Class `(a)` — legacy panic script and legacy panic command endpoint ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
 
 ## Purpose
 
-Provides TOTP-protected DEFCON / emergency lockdown controls capable of isolating exposed services, tightening host firewall postures, and recording tamper-evident incident actions. **Critical resilience requirement (`Z5`):** `panic` must function when the main web UI or `ai` module is down, and remote nodes retain a local break-glass command + emergency status path when the Core itself is unreachable.
+Provides the stateless, fail-isolated `module.v1` break-glass panic engine (`package panicmod`, `ModuleName = "panic"`, `ModuleVersion = "0.1.0"`, `rights: []`, `MaxRequestBytes = 1 MiB`) so Go's predeclared `panic(...)` built-in is never shadowed:
 
-## Contract
+- **RFC 6238 Human TOTP Verifier (`POST /v1/verify-totp`):** Pure stdlib `HMAC-SHA1`, Base32 `NoPadding` normalization, `30 s` step, `6` digits, `[-1, 0, +1]` skew window, `subtle.ConstantTimeCompare`, strict replay rejection (`matched_step > last_accepted_step`), `defer clear(secretBytes)`, and deterministic `R3` AI/MCP rejection (`ai_actor_forbidden`).
+- **DEFCON State Machine & Protected Port Planner (`POST /v1/evaluate-transition`):** Evaluates `DEFCON_5` through `DEFCON_1`, requiring valid human TOTP verification on every transition (including release back to `DEFCON_5`), preserving loopback (`ADR-002`), `ssh_port` (`22`), kernel `WireGuard` `wireguard_port` (`51820`, `ADR-018`), and outbound mTLS `core_tunnel_port` (`8443`), stripping protected ports from candidate/default lists, and failing closed (`protected_port_violation`) if explicitly targeted in `extra_shield_ports`.
+- **No-Core Break-Glass Bundle & Offline Drill Verifier (`POST /v1/seal-breakglass-bundle`, `POST /v1/verify-breakglass-drill`):** Also exports pure-Go `SealBreakGlassBundle`, `OpenBreakGlassBundle`, `VerifyBreakGlassDrill`, `AppendOfflineAction`, and `VerifyOfflineActionChain` for `Slice 2c`'s local no-core CLI. Seals `synapse-panic-breakglass-v1` payloads with `AES-256-GCM` (32-byte key, 12-byte CSPRNG nonce, bound metadata AAD), checks `expected_ciphertext_sha256` in constant time before decryption, validates expiry, and runs an in-memory drill verifying AI block, TOTP escalation with protected ports preserved, replay block, TOTP release to `DEFCON_5`, and a `SHA-256`-chained offline action log with zero secret/key/code echoes.
 
-Implements [`module.v1`](../../docs/contracts/module.v1.md) with independent `/healthz`, `/manifest`, version, and minimal dependency footprint.
+## Contract & Isolation
 
-## Data / Events
+Implements [`module.v1`](../../docs/contracts/module.v1.md) with `GET /healthz`, `GET /manifest`, `X-Synapse-Module-Token`, `Cache-Control: no-store` on every response, and strict `DisallowUnknownFields` JSON decoding with trailing-token rejection. Imports **exclusively Go standard library packages and `internal/modulecontract`** (`0` cross-module Go imports, `0` DB/Vault imports, `0` `os/exec` shell calls, `0` outbound HTTP/network clients).
 
-- **Tables:** `panic_states`, `panic_totp_verifications`, `panic_drills`, `panic_action_log`.
-- **Events:** Emits `panic.level.changed`, `panic.lockdown.triggered`, `panic.drill.completed`.
+## Planned Integration (`Slice 2b`–`2d`)
+
+- **Core (`Slice 2b`):** SQLite migration `0012` (`panic_states`, `panic_totp_verifications`, `panic_drills`, `panic_action_log`) and `internal/panicsvc`.
+- **CLI & API (`Slice 2c`):** Local no-core break-glass CLI command, opt-in `synapse module panic`, `/api/v2/panic/*`, and live no-core fallback drill (`R4`).
+- **UI (`Slice 2d`) & Replacement Gate:** Embedded bilingual Panic view and extended parallel shadow run (`E16`).
+- **Planned Events:** `panic.level.changed`, `panic.lockdown.triggered`, `panic.drill.completed`.
 
 ## Non-Goals
 
-- Never allows AI tools to trigger lockdown autonomously without human TOTP confirmation (`R3`), and never replaces kernel-level `WireGuard` break-glass network access (`ADR-018`).
+- Never allows AI/MCP actors to trigger lockdown autonomously without human TOTP confirmation (`R3`).
+- Never replaces or severs kernel `WireGuard` break-glass network access (`ADR-018`) or `sshd` self-protection (`ADR-002`).
+- Default `cmd/synapse --modules` remains `echo` until `Slice 2c` opt-in wiring.
