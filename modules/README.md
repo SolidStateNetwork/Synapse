@@ -22,3 +22,4 @@ Every functional module below follows the [`module.v1`](../docs/contracts/module
 | [`edge`](./edge/README.md) | `(c)` adapter + `(a)` | `P7` | `PLANNED, no code in this directory` | Control/visibility adapters for reverse-proxy routes, mesh VPN, DNS filter, DNS API, and certificate expiry |
 | [`security`](./security/README.md) | `(c)` adapter + `(a)` | `P7` | `PLANNED, no code in this directory` | IPS (`CrowdSec`) LAPI adapter, file-integrity & SSH observer, security audit score, threat blocklists |
 | [`archive`](./archive/README.md) | `(a)` | `P8`+ | `PLANNED, no code in this directory` | Long-term telemetry retention and compliance reporting |
+| [`workloads`](./workloads/README.md) | `(a)` + `(c)` adapter | `P11` | `PLANNED, no code in this directory` | Additive top-down hypervisor/LXC/Compose/systemd orchestrator (`ADR-033`, [`workloads.p11.md`](../docs/contracts/workloads.p11.md)); scheduled strictly after `P10` |
