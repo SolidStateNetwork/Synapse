@@ -229,6 +229,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Logs:      domain.logs,
 		AI:        domain.ai,
 		Backups:   domain.backups,
+		OpsGuard:  domain.opsGuard,
 		Secrets:   v,
 		Version:   version,
 		StartedAt: time.Now().UTC(),

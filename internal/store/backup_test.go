@@ -42,8 +42,8 @@ func TestMigration0010FreshUpgradeAndChecksums(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 10 {
-			t.Fatalf("applied=%d LatestSchemaVersion=%d, want 10", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 10 {
+			t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 10", len(applied), LatestSchemaVersion)
 		}
 		if applied[9].Version != 10 || applied[9].Name != "p6_backup" {
 			t.Fatalf("unexpected v10 migration metadata: %+v", applied[9])

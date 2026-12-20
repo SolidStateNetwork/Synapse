@@ -20,7 +20,7 @@ const (
 	maxServiceOpsSelfHealEvents   = 50
 	maxServiceOpsLogSnapshotLines = 100
 	maxCronLastOutputRunes        = 240
-	serviceOpsMutationDeferNote   = "method not allowed: mutating stack, deployment, domain/edge, and firewall operations remain deferred to P6/P7 (firewall, stacks, deploy, edge); live log queries and host telemetry run on /api/v2/logs/* and /api/v2/health/hosts*"
+	serviceOpsMutationDeferNote   = "method not allowed: mutating stack, deployment, and domain/edge operations remain deferred to P7 (stacks, deploy, edge); declarative firewall and pre-flight checkpoints run on /api/v2/firewall and /api/v2/checkpoints*, live log queries and host telemetry run on /api/v2/logs/* and /api/v2/health/hosts*"
 )
 
 // ServiceDomainView exposes sanitized read-only custom domain bindings from Domains.json.
