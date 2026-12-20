@@ -15,7 +15,19 @@ function displayPath(repoRoot, file) {
   return rel.startsWith("..") || path.isAbsolute(rel) ? file : rel.split(path.sep).join("/");
 }
 
-function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSeeded, logsSeeded, aiSeeded }) {
+function makeHelpers({
+  page,
+  base,
+  catalogs,
+  lang,
+  seeded,
+  hostsSeeded,
+  alertsSeeded,
+  logsSeeded,
+  aiSeeded,
+  backupsSeeded,
+  checkBackupSecretLeak,
+}) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
   return {
@@ -25,6 +37,13 @@ function makeHelpers({ page, base, catalogs, lang, seeded, hostsSeeded, alertsSe
     alertsSeeded,
     logsSeeded,
     aiSeeded,
+    backupsSeeded,
+    hasBackupSecretLeak: async () =>
+      Boolean(
+        checkBackupSecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
     t: tr.t,
     re: tr.re,
     goto: (p) => page.goto(base + p),
@@ -99,6 +118,8 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     alertsSeeded: ctx.alertsSeeded,
     logsSeeded: ctx.logsSeeded,
     aiSeeded: ctx.aiSeeded,
+    backupsSeeded: ctx.backupsSeeded,
+    checkBackupSecretLeak: ctx.checkBackupSecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -324,6 +345,53 @@ export function aiRoleCheck(rows, seedFacts) {
     id: "ai-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectProviders} provider(s), ${expectBudgets} budget(s), ${expectKeys} MCP key(s) + CRUD controls (${adminOk ? "ok" : "mismatch"}); operator sees chat/providers/budgets/usage read-only with 0 MCP keys and 0 admin controls (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees Backups CRUD/run/verify/drill/evaluate-due controls; operator sees identical rows read-only with 0 mutating controls or PBS secret leaks. */
+export function backupsRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "backups" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.backupPolicies || admin.length === 0 || operator.length === 0) return null;
+  const expectPolicies = seedFacts.backupPolicies;
+  const expectRuns = seedFacts.backupRuns ?? 0;
+  const expectVerify = seedFacts.backupVerifyResults ?? 0;
+  const expectDrills = seedFacts.backupDrills ?? 0;
+  const sharedOk = (f) =>
+    f.policies === expectPolicies &&
+    f.runs >= expectRuns &&
+    f.verifyResults >= expectVerify &&
+    f.drills >= expectDrills &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.evaluateDueButtons === 1 &&
+      f.policyCreateForms === 1 &&
+      f.policyEditButtons === expectPolicies &&
+      f.policyDeleteButtons === expectPolicies &&
+      f.runButtons >= 1 &&
+      f.verifyButtons >= (expectVerify > 0 ? 1 : 0) &&
+      f.drillButtons >= (expectRuns > 0 ? 1 : 0) &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.evaluateDueButtons === 0 &&
+      f.policyCreateForms === 0 &&
+      f.policyEditButtons === 0 &&
+      f.policyDeleteButtons === 0 &&
+      f.runButtons === 0 &&
+      f.verifyButtons === 0 &&
+      f.drillButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "backups-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectPolicies} policy(ies), ${expectRuns} run(s), ${expectVerify} PBS result(s), ${expectDrills} drill(s) + CRUD/run/verify/drill controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical rows read-only with 0 mutating controls and 0 leaked secrets (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

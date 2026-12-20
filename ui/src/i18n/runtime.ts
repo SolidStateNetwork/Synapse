@@ -129,6 +129,9 @@ export function localizeApiError(
     if (err.status === 429) {
       return tFn("error.http_429");
     }
+    if (err.status === 413 && (err.serverError || "").includes("backup archive exceeds size limit")) {
+      return tFn("backups.err_archive_too_large");
+    }
     if (
       err.status === 503 &&
       ((err.serverError || "").includes("module not running") ||

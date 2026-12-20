@@ -395,3 +395,41 @@ test("P5 Slice 3 AI catalog: bilingual ai.* keys, shadow copy, and 503/429 local
   assert.equal(localizeApiError(rateHit, tEn), en["ai.err_rate_limited"]);
 });
 
+test("P6 Slice 1d Backups catalog: bilingual backups.* keys, ADR-018/PBS shadow copy, and 503/413 localization", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  for (const key of [
+    "tabs.backups",
+    "backups.title",
+    "backups.shadow_banner",
+    "backups.module_unavailable",
+    "backups.operator_hint",
+    "backups.policies_title",
+    "backups.runs_title",
+    "backups.pbs_title",
+    "backups.drills_title",
+    "backups.err_archive_too_large",
+  ]) {
+    assert.ok(key in en, `missing en['${key}']`);
+    assert.ok(key in de, `missing de['${key}']`);
+  }
+  assert.match(en["backups.shadow_banner"], /ADR-018/);
+  assert.match(de["backups.shadow_banner"], /ADR-018/);
+  assert.match(en["backups.shadow_banner"], /Proxmox Backup Server/);
+  assert.match(de["backups.shadow_banner"], /Proxmox Backup Server/);
+
+  const backupDown = new ApiV2Error("backup module unavailable", {
+    status: 503,
+    serverError: "backup module unavailable",
+  });
+  assert.equal(localizeApiError(backupDown, tDe), de["error.module_not_running"]);
+  assert.equal(localizeApiError(backupDown, tEn), en["error.module_not_running"]);
+
+  const tooLarge = new ApiV2Error("backup archive exceeds size limit", {
+    status: 413,
+    serverError: "backup archive exceeds size limit",
+  });
+  assert.equal(localizeApiError(tooLarge, tDe), de["backups.err_archive_too_large"]);
+  assert.equal(localizeApiError(tooLarge, tEn), en["backups.err_archive_too_large"]);
+});

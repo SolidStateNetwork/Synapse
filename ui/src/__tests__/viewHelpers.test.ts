@@ -125,3 +125,5 @@ test("uptime dates stay on their UTC calendar day", () => {
   assert.equal(uptimeDate("2026-12-01", "en"), "Dec 1, 2026");
   assert.equal(uptimeDate("2026-12-01", "de"), "1. Dez. 2026");
 });
+
+import "./backupsHelpers.test.ts";

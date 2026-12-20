@@ -1,7 +1,7 @@
-// Unit tests for role-based matrix assertions (widgets, health, alerts, and logs RBAC).
+// Unit tests for role-based matrix assertions (widgets, health, alerts, logs, ai, and backups RBAC).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aiRoleCheck, alertsRoleCheck, healthRoleCheck, logsRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -160,3 +160,66 @@ test("aiRoleCheck verifies admin CRUD + MCP keys vs operator read-only with zero
   assert.equal(leakedSecret?.ok, false);
 });
 
+test("backupsRoleCheck verifies admin CRUD/run/verify/drill controls vs operator read-only and zero leaked PBS secrets", () => {
+  const adminFacts = {
+    policies: 2,
+    runs: 1,
+    verifyResults: 1,
+    drills: 1,
+    rawSecretLeaks: 0,
+    evaluateDueButtons: 1,
+    policyCreateForms: 1,
+    policyEditButtons: 2,
+    policyDeleteButtons: 2,
+    runButtons: 1,
+    verifyButtons: 1,
+    drillButtons: 1,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    policies: 2,
+    runs: 1,
+    verifyResults: 1,
+    drills: 1,
+    rawSecretLeaks: 0,
+    evaluateDueButtons: 0,
+    policyCreateForms: 0,
+    policyEditButtons: 0,
+    policyDeleteButtons: 0,
+    runButtons: 0,
+    verifyButtons: 0,
+    drillButtons: 0,
+    operatorHint: 1,
+  };
+  const seed = { backupPolicies: 2, backupRuns: 1, backupVerifyResults: 1, backupDrills: 1 };
+  const okRes = backupsRoleCheck(
+    [
+      { id: "backups", role: "admin", facts: adminFacts },
+      { id: "backups", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "backups-role-rbac");
+  assert.equal(okRes.ok, true);
+
+  const leakedRunButton = backupsRoleCheck(
+    [
+      { id: "backups", role: "admin", facts: adminFacts },
+      { id: "backups", role: "operator", facts: { ...operatorFacts, runButtons: 1 } },
+    ],
+    seed
+  );
+  assert.equal(leakedRunButton?.ok, false);
+
+  const leakedSecret = backupsRoleCheck(
+    [
+      { id: "backups", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+      { id: "backups", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.equal(leakedSecret?.ok, false);
+
+  assert.equal(backupsRoleCheck([], seed), null);
+});

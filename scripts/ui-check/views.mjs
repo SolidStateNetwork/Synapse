@@ -15,6 +15,7 @@ export const TAB_LABELS = {
   alerts: "tabs.alerts",
   logs: "tabs.logs",
   ai: "tabs.ai",
+  backups: "tabs.backups",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -314,6 +315,59 @@ async function prepareAIEdit(h) {
     throw new Error("Editing base URL must not steal focus back to the model field");
   }
   await urlInput.fill(original);
+}
+
+async function backupsEditor(h) {
+  const form = h.page.getByRole("form", { name: h.re("backups.policy_form_edit_title") });
+  await form.waitFor();
+  const id = await form.getAttribute("aria-labelledby");
+  await h.page.waitForFunction((headingId) => {
+    const heading = document.getElementById(headingId);
+    const region = heading?.closest('[role="region"]');
+    const first = region?.querySelector("input");
+    if (!heading || !region || !first) return false;
+    const top = region.getBoundingClientRect().top;
+    return top >= -1 && top < innerHeight && first.getBoundingClientRect().bottom <= innerHeight && document.activeElement === first;
+  }, id);
+  const metrics = await form.evaluate((element) => ({
+    top: element.closest('[role="region"]').getBoundingClientRect().top,
+    fieldBottom: element.querySelector("input").getBoundingClientRect().bottom,
+    viewportHeight: innerHeight,
+    focused: document.activeElement === element.querySelector("input"),
+  }));
+  assertFormOpening(metrics);
+  return form;
+}
+
+async function assertBackupsEditReturn(h) {
+  const section = h.page.locator("section[aria-labelledby=backups-policies-heading]");
+  const opener = section.getByRole("button", { name: h.re("backups.action_edit") }).last();
+  await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+  if (!(await opener.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Closing the backup policy editor must return focus to its opener");
+  }
+}
+
+async function prepareBackupsEdit(h) {
+  await h.tab("backups");
+  const section = h.page.locator("section[aria-labelledby=backups-policies-heading]");
+  // Target the last policy row (pbs-fleet-verify) so conditional PBS fields and clear_pbs_credentials render.
+  const opener = section.getByRole("button", { name: h.re("backups.action_edit") }).last();
+  await h.page.emulateMedia({ reducedMotion: "reduce" });
+  await opener.click();
+  await backupsEditor(h);
+  await h.page.keyboard.press("Escape");
+  await assertBackupsEditReturn(h);
+  await h.page.emulateMedia({ reducedMotion: "no-preference" });
+  await opener.click();
+  const form = await backupsEditor(h);
+  const datastoreInput = form.getByRole("textbox", { name: h.re("backups.policy_form_pbs_datastore") });
+  const original = await datastoreInput.inputValue();
+  await datastoreInput.fill(`${original}-x`);
+  if (!(await datastoreInput.evaluate((element) => document.activeElement === element))) {
+    throw new Error("Editing PBS datastore must not steal focus back to the display name field");
+  }
+  await datastoreInput.fill(original);
 }
 
 const operationsMarker = (h) => () => h.page.getByText("Backup window overrun", { exact: true }).first().waitFor();
@@ -822,6 +876,7 @@ export const VIEWS = [
       "logs.title",
       "logs.explorer_title",
       "logs.burst_title",
+      "logs.burst_window_label",
       "logs.queries_title",
       "logs.bookmarks_title",
       "logs.query_submit",
@@ -853,6 +908,8 @@ export const VIEWS = [
         await explorerSection.getByRole("button", { name: h.re("logs.query_submit") }).click();
         await explorerSection.locator("tbody tr td[data-label]").first().waitFor();
         await explorerSection.getByText("[REDACTED_SECRET]").first().waitFor();
+        // Use a 30-min window so seeded ERROR fixtures never age out of the default 300s window late in the 228-check matrix.
+        await explorerSection.getByLabel(h.re("logs.burst_window_label")).fill("1800");
         await explorerSection.getByRole("button", { name: h.re("logs.burst_submit") }).click();
         await explorerSection.getByText(h.re("logs.burst_detected_badge")).first().waitFor();
         const leaked = await h.page.evaluate(
@@ -1040,6 +1097,98 @@ export const VIEWS = [
       await h.tab("ai");
       const section = h.page.locator("section[aria-labelledby=ai-providers-heading]");
       await openDialog(h, section.getByRole("button", { name: h.re("ai.action_delete") }).first());
+    },
+    cleanup: closeDialog,
+  },
+  {
+    id: "backups",
+    phase: "session",
+    roles: BOTH,
+    tab: "backups",
+    description: "Backups shadow orchestration policies, sealed .synbak runs, PBS verification results, and restore drills",
+    labels: [
+      "backups.title",
+      "backups.policies_title",
+      "backups.runs_title",
+      "backups.pbs_title",
+      "backups.drills_title",
+      "backups.evaluate_due_button",
+      "backups.action_run",
+      "backups.action_verify_pbs",
+      "backups.action_drill",
+      "backups.action_edit",
+      "backups.action_delete",
+      "backups.policy_form_create_title",
+      "backups.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("backups");
+      await heading(h, "backups.title");
+      await heading(h, "backups.policies_title");
+      await heading(h, "backups.runs_title");
+      await heading(h, "backups.pbs_title");
+      await heading(h, "backups.drills_title");
+      if (h.seeded && h.backupsSeeded !== false) {
+        await h.page.locator("section[aria-labelledby=backups-policies-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=backups-runs-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=backups-pbs-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=backups-drills-heading] tbody tr td[data-label]").first().waitFor();
+        if (await h.hasBackupSecretLeak()) {
+          throw new Error("Raw PBS API token or auth ID leaked into Backups DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const policiesSection = h.page.locator("section[aria-labelledby=backups-policies-heading]");
+      const runsSection = h.page.locator("section[aria-labelledby=backups-runs-heading]");
+      const pbsSection = h.page.locator("section[aria-labelledby=backups-pbs-heading]");
+      const drillsSection = h.page.locator("section[aria-labelledby=backups-drills-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      const rawSecretLeaks = Number(await h.hasBackupSecretLeak());
+      return {
+        policies: await countRows(policiesSection),
+        runs: await countRows(runsSection),
+        verifyResults: await countRows(pbsSection),
+        drills: await countRows(drillsSection),
+        rawSecretLeaks,
+        evaluateDueButtons: await h.page.getByRole("button", { name: h.re("backups.evaluate_due_button") }).count(),
+        policyCreateForms: await policiesSection.getByRole("form", { name: h.re("backups.policy_form_create_title") }).count(),
+        policyEditButtons: await policiesSection.getByRole("button", { name: h.re("backups.action_edit") }).count(),
+        policyDeleteButtons: await policiesSection.getByRole("button", { name: h.re("backups.action_delete") }).count(),
+        runButtons: await policiesSection.getByRole("button", { name: h.re("backups.action_run") }).count(),
+        verifyButtons: await policiesSection.getByRole("button", { name: h.re("backups.action_verify_pbs") }).count(),
+        drillButtons: await runsSection.getByRole("button", { name: h.re("backups.action_drill") }).count(),
+        operatorHint: await h.page.getByText(h.re("backups.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "backups-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "backups",
+    seeded: true,
+    description: "PBS backup policy edit form opened from the last row with conditional Vault credential fields and reduced-motion focus restoration",
+    labels: ["backups.action_edit", "backups.policy_form_edit_title", "backups.policy_form_cancel", "backups.policy_form_pbs_datastore"],
+    prepare: prepareBackupsEdit,
+    cleanup: async (h) => {
+      await h.page.getByRole("button", { name: h.re("backups.policy_form_cancel") }).first().click();
+      await assertBackupsEditReturn(h);
+    },
+  },
+  {
+    id: "backups-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "backups",
+    seeded: true,
+    description: "Backup policy delete confirmation dialog (closed with Escape, nothing deleted)",
+    labels: ["backups.action_delete"],
+    prepare: async (h) => {
+      await h.tab("backups");
+      const section = h.page.locator("section[aria-labelledby=backups-policies-heading]");
+      await openDialog(h, section.getByRole("button", { name: h.re("backups.action_delete") }).first());
     },
     cleanup: closeDialog,
   },

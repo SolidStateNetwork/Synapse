@@ -189,6 +189,60 @@ export async function startFakeAIServer() {
   };
 }
 
+/**
+ * Loopback-only fake Proxmox Backup Server (127.0.0.1:0) validating Authorization: PBSAPIToken=<id>:<secret>.
+ * Answers snapshot list and verify task queries with deterministic synthetic fixtures; secret is never logged.
+ */
+export async function startFakePBSServer() {
+  const authId = "synapse@pbs!uicheck";
+  const authSecret = randomInternalToken();
+  const datastore = "fleet-pbs";
+  const node = "localhost";
+  const expectedAuth = `PBSAPIToken=${authId}:${authSecret}`;
+  const server = http.createServer((req, res) => {
+    const parsed = new URL(req.url || "/", "http://127.0.0.1");
+    const isSnapshots = req.method === "GET" && parsed.pathname === `/api2/json/admin/datastore/${datastore}/snapshots`;
+    const isVerifyTasks =
+      req.method === "GET" &&
+      parsed.pathname === `/api2/json/nodes/${node}/tasks` &&
+      parsed.searchParams.get("typefilter") === "verify";
+    if (!isSnapshots && !isVerifyTasks) {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "not found" }));
+      return;
+    }
+    const rawAuth = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+    if (!tokensMatch(expectedAuth, rawAuth)) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "unauthorized" }));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json" });
+    if (isSnapshots) {
+      const nowUnix = Math.floor(Date.now() / 1000);
+      res.end(
+        JSON.stringify({
+          data: [
+            { "backup-time": nowUnix - 1800, verification: { state: "ok" } },
+            { "backup-time": nowUnix - 3600, verification: { state: "ok" } },
+          ],
+        })
+      );
+      return;
+    }
+    res.end(JSON.stringify({ data: [{ status: "OK" }] }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    authId,
+    authSecret,
+    datastore,
+    node,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -282,6 +336,7 @@ export function startServer({
       SYNAPSE_ENABLED_MODULES: "",
       SYNAPSE_CORE_HTTP_ADDR: "",
       SYNAPSE_INTERNAL_TOKEN: internalToken || "",
+      SYNAPSE_BACKUP_ALLOW_LOOPBACK_HTTP: "1",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {

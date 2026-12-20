@@ -1,10 +1,12 @@
 import { aiEn } from "./aiEn.ts";
 import { alertsEn } from "./alertsEn.ts";
+import { backupsEn } from "./backupsEn.ts";
 import { logsEn } from "./logsEn.ts";
 
 export const en = {
   ...aiEn,
   ...alertsEn,
+  ...backupsEn,
   ...logsEn,
   "lang.group_label": "Choose language",
   "lang.switch_de": "DE — German",

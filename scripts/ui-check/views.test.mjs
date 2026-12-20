@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { aiRoleCheck, alertsRoleCheck, healthRoleCheck, logsRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -205,8 +205,8 @@ test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spa
     mode: "spawned",
     haveCreds: { admin: true, operator: true },
   });
-  // 53 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 212 checks
-  assert.equal(spawned.planned.length * 4, 212);
+  // 57 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 228 checks
+  assert.equal(spawned.planned.length * 4, 228);
 });
 
 test("ai views cover ai, ai-provider-edit, and ai-confirm, with aiRoleCheck exported", () => {
@@ -219,3 +219,16 @@ test("ai views cover ai, ai-provider-edit, and ai-confirm, with aiRoleCheck expo
   assert.equal(typeof aiRoleCheck, "function");
 });
 
+test("backups views cover backups, backups-edit, and backups-confirm, with backupsRoleCheck exported", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["backups", "backups-edit", "backups-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  const backupsView = VIEWS.find((v) => v.id === "backups");
+  assert.deepEqual(backupsView?.roles, ["admin", "operator"]);
+  assert.equal(VIEWS.find((v) => v.id === "backups-edit")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "backups-edit")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "backups-confirm")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "backups-confirm")?.roles, ["admin"]);
+  assert.equal(typeof backupsRoleCheck, "function");
+});
