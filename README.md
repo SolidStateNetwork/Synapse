@@ -89,7 +89,7 @@ Alongside the `v2.5.1` Compose runtime, the static Go Core binary (`cmd/synapse`
 | **Active Release**        | `2.5.1` (`v2.5.1`) synchronized across Go binaries, `apps/core-web`, `ui`, and `packages/mcp-server`                                                                                                        |
 | **Core and Agent Stack**  | Static Go (`CGO_ENABLED=0`), pure-Go SQLite WAL, Next.js 15 / React 19 / TypeScript 5.7, Vite 6 embedded SPA                                                                                                |
 | **Runtime and Packaging** | Default Docker Compose stack (`:3000`, `:8081`, `:8443`, `127.0.0.1:8082`) plus `cmd/synapse` (`127.0.0.1:8090`, source-built `.deb` and `.rpm`)                                                            |
-| **Roadmap Status**        | Slices `P2a` through `P2c` complete, opt-in shadow modules active via `--modules echo,widgets,status,health,alerts,logs,ai,backup`, and remaining phases tracked in [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
+| **Roadmap Status**        | Slices `P2a` through `P2c` complete, opt-in shadow modules active via `--modules echo,widgets,status,health,alerts,logs,ai,backup,panic`, and remaining phases tracked in [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
 
 ## Quick Start
 
@@ -111,7 +111,7 @@ sudo SYNAPSE_JOIN_TOKEN="$SYNAPSE_JOIN_TOKEN" sh install-axon.sh --core https://
 unset SYNAPSE_JOIN_TOKEN
 ```
 
-See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/synapse` flags, source-built `.deb` and `.rpm` packages, `synapse install`, and `synapse verify`.
+See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/synapse` flags, source-built `.deb` and `.rpm` packages, `synapse install`, `synapse verify`, and standalone `synapse panic`.
 
 ## For Developers
 

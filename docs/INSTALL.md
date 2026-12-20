@@ -66,6 +66,7 @@ Key CLI flags (`cmd/synapse/main.go` and `cmd/synapse/frontdoor_flags.go`, [ADR-
 - `--legacy-web-url` (env `SYNAPSE_LEGACY_WEB_URL`): enables opt-in Stage 1 Front-Door proxying ahead of `apps/core-web` (`SYNAPSE_FRONT_DOOR=1`) and `core-gateway` (`--gateway-enroll-url` `:8081`, `--gateway-control-url` `127.0.0.1:8082`).
 - `--tls-mode off|file|acme`: terminates TLS from certificate files (`--tls-cert`, `--tls-key`, reloaded on `SIGHUP`) or ACME (`--acme-domain` allowlist, `--acme-email`, `0700` `--acme-cache-dir`, `--acme-http-addr`).
 - `synapse verify`: verifies standalone `.minisig` signatures (`--file` and `--sig`) or signed `SHA256SUMS.txt` manifests (`--sums`, `--sums-sig`, and `--artifact`) completely offline using explicit `--pubkey` / `--pubkey-file` key rings (see [MINISIGN.md](./MINISIGN.md) and [ADR-021](./adr/ADR-021-release-binary-signing-with-minisign.md)).
+- `synapse panic <status|lockdown|release|drill>`: operates standalone without a running Core HTTP server, web UI, `ai` module, or network access using either isolated `--bundle` + `0600` `--key-file` (or `SYNAPSE_PANIC_BREAKGLASS_KEY_B64`) or local `--data-dir` Vault subkey derivation. TOTP codes are read strictly from `SYNAPSE_PANIC_TOTP_CODE` or `--totp-stdin`, never from CLI flags (`R21`), and every state change updates a `SHA-256` tamper-evident `0600` offline state file ([ADR-032](./adr/ADR-032-p6-break-glass-panic-module-and-no-core-fallback.md)).
 
 ## 5. Build Zero-Dependency `.deb` / `.rpm` Packages and Run `synapse install`
 
