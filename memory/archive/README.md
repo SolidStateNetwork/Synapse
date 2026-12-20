@@ -28,3 +28,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-029](./BLACKBOX-BB-029.md) — rotated unchanged during the P6c (Stage 5) `/api/v2/checkpoints`, `/api/v2/firewall`, SQLite `0011`, and `internal/opsguard` delivery.
 - [BB-030](./BLACKBOX-BB-030.md) — rotated unchanged during the P6 Slice 2a `ADR-032` and stateless `modules/panic` (`package panicmod`) delivery.
 - [BB-031](./BLACKBOX-BB-031.md) — rotated unchanged during the `P11` additive headless BFF and hypervisor workloads roadmap integration.
+- [BB-032](./BLACKBOX-BB-032.md) — rotated unchanged during the P6 Slice 2c opt-in panic module, no-core break-glass CLI, `/api/v2/panic/*` shadow API, and live fallback drill delivery.

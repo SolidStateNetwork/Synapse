@@ -33,6 +33,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/logs"
+	panicmod "github.com/SolidStateNetwork/Synapse/modules/panic"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
 	"github.com/SolidStateNetwork/Synapse/modules/widgets"
 )
@@ -74,6 +75,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	if len(args) > 0 && args[0] == "mcp" {
 		return runMCPSubcommand(ctx, args[1:], os.Stdin, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "panic" {
+		return runPanicSubcommand(ctx, args[1:], os.Stdin, stdout, stderr)
 	}
 
 	fs := flag.NewFlagSet("synapse", flag.ContinueOnError)
@@ -230,6 +234,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		AI:        domain.ai,
 		Backups:   domain.backups,
 		OpsGuard:  domain.opsGuard,
+		Panic:     domain.panicSvc,
 		Secrets:   v,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
@@ -326,6 +331,8 @@ func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.W
 		return ai.RunProcess(ctx, args[1:], version, stdout, stderr)
 	case backup.ModuleName:
 		return backup.RunProcess(ctx, args[1:], version, stdout, stderr)
+	case panicmod.ModuleName:
+		return panicmod.RunProcess(ctx, args[1:], version, stdout, stderr)
 	default:
 		return fmt.Errorf("unknown built-in module.v1 target %q", name)
 	}
