@@ -65,8 +65,8 @@ func TestMigration0011FreshUpgradeAndChecksums(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 11 {
-			t.Fatalf("applied=%d LatestSchemaVersion=%d, want 11", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 11 {
+			t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 11", len(applied), LatestSchemaVersion)
 		}
 		if applied[10].Version != 11 || applied[10].Name != "p6c_checkpoints_firewall" {
 			t.Fatalf("unexpected v11 migration metadata: %+v", applied[10])

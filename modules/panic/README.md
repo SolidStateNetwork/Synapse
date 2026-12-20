@@ -1,6 +1,6 @@
 # Module: `panic`
 
-- **Status:** `IMPLEMENTED (P6 Slice 2a stateless module.v1 engine; Core persistence 0012, CLI/no-core fallback, API, UI & live drill pending)`
+- **Status:** `IMPLEMENTED (P6 Slice 2a stateless module.v1 engine + Slice 2b Core SQLite 0012 & internal/panicsvc; CLI/no-core fallback, API, UI & live drill pending)`
 - **Phase:** `P6` (`ADR-032`; implemented last among core ops modules — **must work without Core UI or `ai` module, longest parallel run `E16`** + mandatory live no-core fallback drill)
 - **Replaces:** Class `(a)` — legacy panic script and legacy panic command endpoint ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
 
@@ -16,12 +16,12 @@ Provides the stateless, fail-isolated `module.v1` break-glass panic engine (`pac
 
 Implements [`module.v1`](../../docs/contracts/module.v1.md) with `GET /healthz`, `GET /manifest`, `X-Synapse-Module-Token`, `Cache-Control: no-store` on every response, and strict `DisallowUnknownFields` JSON decoding with trailing-token rejection. Imports **exclusively Go standard library packages and `internal/modulecontract`** (`0` cross-module Go imports, `0` DB/Vault imports, `0` `os/exec` shell calls, `0` outbound HTTP/network clients).
 
-## Planned Integration (`Slice 2b`–`2d`)
+## Core Integration (`Slice 2b`, Delivered) & Planned (`Slice 2c`–`2d`)
 
-- **Core (`Slice 2b`):** SQLite migration `0012` (`panic_states`, `panic_totp_verifications`, `panic_drills`, `panic_action_log`) and `internal/panicsvc`.
+- **Core (`Slice 2b`, delivered):** Forward-only SQLite migration `0012_p6_panic.sql` (`LatestSchemaVersion = 12`: secret-free `panic_states`, `panic_totp_verifications`, `panic_drills`, `panic_action_log`) and `internal/panicsvc` (zero `modules/*`/`internal/vault`/`internal/auth` production imports, Vault TOTP enroll/rotate/activate, `5/300s` sliding-window brute-force cap, optional nil-safe `FirewallCoordinator`, symlink-jailed `0600` `.breakglass.json`, offline drill persistence, and `SHA-256` hash-chain verification).
 - **CLI & API (`Slice 2c`):** Local no-core break-glass CLI command, opt-in `synapse module panic`, `/api/v2/panic/*`, and live no-core fallback drill (`R4`).
 - **UI (`Slice 2d`) & Replacement Gate:** Embedded bilingual Panic view and extended parallel shadow run (`E16`).
-- **Planned Events:** `panic.level.changed`, `panic.lockdown.triggered`, `panic.drill.completed`.
+- **Emitted Events:** `panic.level.changed`, `panic.lockdown.triggered`, `panic.drill.completed`.
 
 ## Non-Goals
 
