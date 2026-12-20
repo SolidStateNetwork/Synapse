@@ -1,6 +1,6 @@
 # ADR-032: P6 Stateless Break-Glass Panic Module and No-Core Fallback Boundary
 
-- **Status:** Accepted (`Slice 2a`)
+- **Status:** Accepted (`Slice 2a–2b`)
 - **Date:** 2026-12-20
 - **Deciders:** the project owner
 - **Plan Reference:** `Z5`, `R3`, `R4`, `E16`, `N4`, `ADR-002`, `ADR-018`, `ADR-026`–`ADR-031`, `docs/contracts/module.v1.md`
