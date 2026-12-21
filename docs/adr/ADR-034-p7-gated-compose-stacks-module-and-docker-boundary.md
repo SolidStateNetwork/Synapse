@@ -1,6 +1,6 @@
 # ADR-034: P7 Gated Docker Compose Stacks Module and Optional Docker Engine Boundary
 
-- **Status:** Accepted (`Slice 1a`)
+- **Status:** Accepted (`Slice 1a–1b`)
 - **Date:** 2026-12-21
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `N4`, `N7`, `ADR-002`, `ADR-004`, `ADR-010`, `ADR-013`, `ADR-018`, `ADR-026`–`ADR-033`, `docs/contracts/module.v1.md`

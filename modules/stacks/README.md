@@ -1,6 +1,6 @@
 # Module: `stacks`
 
-- **Status:** `IMPLEMENTED (P7 Slice 1a, stateless engine only — Core DB/API/CLI/UI follow in Slice 1b–1d)`
+- **Status:** `IMPLEMENTED (P7 Slice 1a–1b: stateless engine + Core 0013 persistence & internal/stackssvc — CLI/API/UI follow in Slice 1c–1d)`
 - **Phase:** `P7` (followed by Replacement Gate for Dockge)
 - **ADR:** [`ADR-034`](../../docs/adr/ADR-034-p7-gated-compose-stacks-module-and-docker-boundary.md)
 - **Replaces / Integrates:** Class `(a)` — replaces Dockge and the legacy TypeScript `gitopsDeployer.ts` control layer; integrates with optional external Docker Engine (`(c)` `[DO NOT BUILD]`, [`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
@@ -19,12 +19,12 @@ Implements [`module.v1`](../../docs/contracts/module.v1.md) with `Cache-Control:
 - `POST /v1/plan-revision` — computes desired-vs-current diff (`create` | `noop` | `update` | `remove` | `invalid`), sets `requires_checkpoint: true` on every mutating action, and assigns `TIER_3_SUPERVISED` for `remove`, bind mounts, host ports, or removed services (otherwise `TIER_2_WORKSPACE_JAIL`).
 - `POST /v1/evaluate-status` — returns `status: "disabled"`, `reason: "docker_engine_unavailable"`, `degraded: false` when Docker is absent (`ADR-010`, `N7`); otherwise classifies per-service and overall health (`deployed` | `starting` | `stopped` | `degraded`, `emit_event: "stacks.degraded"`).
 
-## Planned Integration (`Slice 1b`–`1d`)
+## Core Integration & Planned Slices (`Slice 1b`–`1d`)
 
-- **Tables (`Slice 1b`):** `stacks_definitions`, `stacks_revisions`, `stacks_deployments` (SQLite `0013_p7_stacks.sql` + `internal/stackssvc`).
-- **Events (`Slice 1b`):** `stacks.deployed`, `stacks.redeployed`, `stacks.removed`, `stacks.degraded`.
-- **CLI/API (`Slice 1c`):** opt-in `synapse module stacks`, `/api/v2/stacks/*` shadow API, webhook redeploy (default `--modules` stays `echo`).
-- **Embedded UI (`Slice 1d`):** bilingual (`de`/`en`, informal `"du"`) Stacks shadow tab in `ui/`.
+- **Core (`Slice 1b`, delivered):** Forward-only SQLite migration `0013_p7_stacks.sql` (`LatestSchemaVersion = 13`: secret-free, `rendered_env`-free, `start_command`-free `stacks_definitions`, `stacks_revisions`, `stacks_deployments`) and fail-isolated `internal/stackssvc` (`49`th first-party Go package; zero `modules/*`/`internal/vault`/`internal/auth`/`os/exec` production imports per `N4`), enforcing `INFO-01` (atomic `0600` `.env` staging inside `0700` `<DataDir>/stacks/<stack_id>/`, zero `rendered_env` persistence/logging), `INFO-02` (read-only symlink-jailed `GitStacks.json` import stripping `start_command` and raw webhook hashes), `ADR-002` approval gates, `ADR-004` Pre-Flight Checkpoints, transition-only `stacks.degraded` emission, and constant-time hashed `syn_whk_` webhook redeploys.
+- **Events (`Slice 1b`, delivered):** `stacks.deployed`, `stacks.redeployed`, `stacks.removed`, `stacks.degraded`.
+- **CLI/API (`Slice 1c`, planned):** opt-in `synapse module stacks`, `/api/v2/stacks/*` shadow API, webhook redeploy endpoint (default `--modules` stays `echo`).
+- **Embedded UI (`Slice 1d`, planned):** bilingual (`de`/`en`, informal `"du"`) Stacks shadow tab in `ui/`.
 
 ## Non-Goals
 
