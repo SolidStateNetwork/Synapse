@@ -26,8 +26,8 @@ func TestMigration0012FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 12 {
-			t.Fatalf("applied=%d LatestSchemaVersion=%d, want 12", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 12 {
+			t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 12", len(applied), LatestSchemaVersion)
 		}
 		if applied[11].Version != 12 || applied[11].Name != "p6_panic" {
 			t.Fatalf("unexpected v12 migration metadata: %+v", applied[11])
@@ -102,8 +102,8 @@ func TestMigration0012FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 		defer st.Close()
 
 		applied, err := st.AppliedMigrations(ctx)
-		if err != nil || len(applied) != 12 || applied[11].Version != 12 {
-			t.Fatalf("expected 12 applied migrations, got %+v (%v)", applied, err)
+		if err != nil || len(applied) != LatestSchemaVersion || applied[11].Version != 12 {
+			t.Fatalf("expected %d applied migrations including v12, got %+v (%v)", LatestSchemaVersion, applied, err)
 		}
 		var projCnt int
 		if err := st.ReaderDB().QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE id='p11'`).Scan(&projCnt); err != nil || projCnt != 1 {

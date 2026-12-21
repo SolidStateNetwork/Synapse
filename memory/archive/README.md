@@ -30,3 +30,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-031](./BLACKBOX-BB-031.md) — rotated unchanged during the `P11` additive headless BFF and hypervisor workloads roadmap integration.
 - [BB-032](./BLACKBOX-BB-032.md) — rotated unchanged during the P6 Slice 2c opt-in panic module, no-core break-glass CLI, `/api/v2/panic/*` shadow API, and live fallback drill delivery.
 - [BB-033](./BLACKBOX-BB-033.md) — rotated unchanged during the P7 Slice 1a `ADR-034` and stateless `module.v1` gated Docker Compose stacks engine delivery.
+- [BB-034](./BLACKBOX-BB-034.md) — rotated unchanged during the P7 Slice 1b forward-only SQLite migration `0013_p7_stacks.sql` and taboo-safe `internal/stackssvc` Core service delivery.
