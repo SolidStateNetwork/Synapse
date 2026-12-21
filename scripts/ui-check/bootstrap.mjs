@@ -17,6 +17,48 @@ export function redact(text, secrets) {
   return out;
 }
 
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/** Decodes RFC 4648 Base32 (with or without padding) into a mutable Buffer (caller must zero after use). */
+export function decodeBase32(raw) {
+  const clean = String(raw ?? "").toUpperCase().replace(/[ \t=]+/g, "");
+  if (!clean) throw new SeedError("empty base32 TOTP seed");
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const ch of clean) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx < 0) throw new SeedError("invalid base32 character in TOTP seed");
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >>> bits) & 0xff);
+    }
+  }
+  return Buffer.from(out);
+}
+
+/** Computes a 6-digit RFC 6238 HMAC-SHA1 TOTP code for an explicit 30-second integer step. */
+export function computeTOTPAtStep(secretBase32, step) {
+  if (!Number.isInteger(step) || step < 0) throw new SeedError("invalid TOTP step");
+  const key = decodeBase32(secretBase32);
+  try {
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(step), 0);
+    const mac = crypto.createHmac("sha1", key).update(counter).digest();
+    const offset = mac[mac.length - 1] & 0x0f;
+    const bin =
+      ((mac[offset] & 0x7f) << 24) |
+      ((mac[offset + 1] & 0xff) << 16) |
+      ((mac[offset + 2] & 0xff) << 8) |
+      (mac[offset + 3] & 0xff);
+    return String(bin % 1_000_000).padStart(6, "0");
+  } finally {
+    key.fill(0);
+  }
+}
+
 /** Minimal fetch client: keeps the __Host- session cookie and sends X-CSRF-Token + Origin on mutations. */
 export function createApiClient(base, fetchImpl = fetch) {
   let cookie = "";
@@ -248,6 +290,7 @@ export async function seedInstance(
     pbsBaseUrl = "",
     pbsAuthId = "",
     pbsAuthSecret = "",
+    onPanicSecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -260,6 +303,7 @@ export async function seedInstance(
   const logsEnabled = !modules || modules.includes("logs");
   const aiEnabled = !modules || modules.includes("ai");
   const backupEnabled = !modules || modules.includes("backup");
+  const panicEnabled = !modules || modules.includes("panic");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
@@ -272,6 +316,10 @@ export async function seedInstance(
   let backupRuns = 0;
   let backupVerifyResults = 0;
   let backupDrills = 0;
+  let panicStates = 0;
+  let panicActions = 0;
+  let panicDrills = 0;
+  let panicVerifications = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -411,6 +459,53 @@ export async function seedInstance(
     }
   }
 
+  if (panicEnabled) {
+    const redactions = [];
+    try {
+      // Wait briefly only if a 30s RFC 6238 step boundary is imminent so step-1 -> step never rolls over mid-seed.
+      if (Date.now() % 30_000 > 28_200) {
+        await new Promise((r) => setTimeout(r, 2_000));
+      }
+      const globalEnroll = await api.call("POST", "/api/v2/panic/totp/enroll", { node_id: "global" });
+      const globalSecret = globalEnroll?.enrollment?.secret_base32;
+      if (!globalSecret) throw new SeedError("global panic enroll response lacks secret_base32");
+      redactions.push(globalSecret, globalEnroll?.enrollment?.otpauth_uri ?? "");
+      const globalStep = Math.floor(Date.now() / 30_000);
+      const globalActCode = computeTOTPAtStep(globalSecret, globalStep - 1);
+      redactions.push(globalActCode);
+      await api.call("POST", "/api/v2/panic/totp/activate", { node_id: "global", code: globalActCode });
+      await api.call("POST", "/api/v2/panic/bundle/export", { node_id: "global", ttl_hours: 168 });
+      const drillRes = await api.call("POST", "/api/v2/panic/drills", { node_id: "global" });
+      if (drillRes?.drill?.verified !== true) throw new SeedError("seeded global break-glass drill failed verification");
+
+      if (Date.now() % 30_000 > 28_500) {
+        await new Promise((r) => setTimeout(r, 2_000));
+      }
+      const edgeEnroll = await api.call("POST", "/api/v2/panic/totp/enroll", { node_id: "edge-node-01" });
+      const edgeSecret = edgeEnroll?.enrollment?.secret_base32;
+      if (!edgeSecret) throw new SeedError("edge-node-01 panic enroll response lacks secret_base32");
+      redactions.push(edgeSecret, edgeEnroll?.enrollment?.otpauth_uri ?? "");
+      const edgeStep = Math.floor(Date.now() / 30_000);
+      const edgeActCode = computeTOTPAtStep(edgeSecret, edgeStep - 1);
+      const edgeTxCode = computeTOTPAtStep(edgeSecret, edgeStep);
+      redactions.push(edgeActCode, edgeTxCode);
+      await api.call("POST", "/api/v2/panic/totp/activate", { node_id: "edge-node-01", code: edgeActCode });
+      await api.call("POST", "/api/v2/panic/transition", {
+        node_id: "edge-node-01",
+        target_level: "DEFCON_2",
+        reason: "Seeded perimeter drill",
+        totp_code: edgeTxCode,
+      });
+      onPanicSecrets?.([globalSecret, edgeSecret]);
+      panicStates = 2;
+      panicActions = 5;
+      panicDrills = 1;
+      panicVerifications = 3;
+    } catch (err) {
+      throw new SeedError(redact(err.message, redactions));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -447,5 +542,9 @@ export async function seedInstance(
     backupRuns,
     backupVerifyResults,
     backupDrills,
+    panicStates,
+    panicActions,
+    panicDrills,
+    panicVerifications,
   };
 }

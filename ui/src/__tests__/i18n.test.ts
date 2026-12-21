@@ -433,3 +433,52 @@ test("P6 Slice 1d Backups catalog: bilingual backups.* keys, ADR-018/PBS shadow 
   assert.equal(localizeApiError(tooLarge, tDe), de["backups.err_archive_too_large"]);
   assert.equal(localizeApiError(tooLarge, tEn), en["backups.err_archive_too_large"]);
 });
+
+test("P6 Slice 2d Panic catalog: bilingual panic.* keys, shadow copy, and exact error localization (422 never 401)", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  for (const key of [
+    "tabs.panic",
+    "panic.title",
+    "panic.shadow_banner",
+    "panic.module_unavailable",
+    "panic.operator_hint",
+    "panic.states_title",
+    "panic.actions_title",
+    "panic.drills_title",
+    "panic.verifications_title",
+    "panic.confirm_transition_title",
+    "panic.confirm_transition_body",
+  ]) {
+    assert.ok(key in en, `missing en['${key}']`);
+    assert.ok(key in de, `missing de['${key}']`);
+  }
+  for (const token of [/ADR-018/, /ADR-032/, /R3/, /R4/, /synapse panic/]) {
+    assert.match(en["panic.shadow_banner"], token);
+    assert.match(de["panic.shadow_banner"], token);
+  }
+  // Confirm modal body must never interpolate TOTP code.
+  assert.equal(extractPlaceholders(en["panic.confirm_transition_body"]).includes("code"), false);
+
+  const cases: Array<[number, string, keyof typeof en]> = [
+    [422, "invalid break-glass TOTP code", "panic.err_totp_invalid_code"],
+    [409, "replayed break-glass TOTP code", "panic.err_totp_replayed"],
+    [409, "break-glass TOTP not configured", "panic.err_totp_not_configured"],
+    [409, "pending break-glass TOTP enrollment not found", "panic.err_totp_pending_not_found"],
+    [429, "break-glass TOTP rate limit exceeded", "panic.err_totp_rate_limited"],
+    [413, "break-glass bundle exceeds size limit", "panic.err_bundle_too_large"],
+    [400, "protected break-glass port cannot be shielded", "panic.err_protected_port"],
+    [400, "break-glass TOTP code required", "panic.err_totp_required"],
+    [503, "panic module unavailable", "error.module_not_running"],
+  ];
+  for (const [status, serverError, expectedKey] of cases) {
+    const err = new ApiV2Error(serverError, { status, serverError });
+    assert.equal(localizeApiError(err, tDe), de[expectedKey], `de ${status} ${serverError}`);
+    assert.equal(localizeApiError(err, tEn), en[expectedKey], `en ${status} ${serverError}`);
+    if (status === 422) {
+      assert.notEqual(localizeApiError(err, tEn), en["error.http_401"]);
+      assert.notEqual(localizeApiError(err, tDe), de["error.http_401"]);
+    }
+  }
+});

@@ -28,12 +28,14 @@ import {
 } from "./components/DashboardViews";
 import { HealthPanel } from "./components/HealthViews";
 import { LogsPanel } from "./components/LogsViews";
+import { PanicPanel } from "./components/PanicViews";
 import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
 import { StatusPanel } from "./components/StatusViews";
 import { WidgetsPanel } from "./components/WidgetsViews";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 import { type LogBookmark, type LogSavedQuery, listLogBookmarks, listLogSavedQueries } from "./logsApi";
+import { type PanicStateRecord, getPanicStatus } from "./panicApi";
 
 type TabID =
   | "modules"
@@ -46,6 +48,7 @@ type TabID =
   | "logs"
   | "ai"
   | "backups"
+  | "panic"
   | "enroll"
   | "audit"
   | "security";
@@ -80,12 +83,16 @@ export default function App(): React.ReactElement {
   const [aiModuleAvailable, setAiModuleAvailable] = useState(false);
   const [backupPolicies, setBackupPolicies] = useState<BackupPolicyView[]>([]);
   const [backupsModuleAvailable, setBackupsModuleAvailable] = useState(false);
+  const [panicStates, setPanicStates] = useState<PanicStateRecord[]>([]);
+  const [panicModuleAvailable, setPanicModuleAvailable] = useState(false);
+  const [panicChainValid, setPanicChainValid] = useState(true);
+  const [panicActionCount, setPanicActionCount] = useState(0);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
   const loadShadowModuleData = useCallback(async () => {
-    // Opt-in shadow modules (widgets, status, health, alerts, logs, ai, backup) never block the rest of the dashboard.
-    const [widgetRes, statusRes, healthRes, alertsRes, logQueriesRes, logBookmarksRes, aiProvidersRes, backupsRes] =
+    // Opt-in shadow modules never block the rest of the dashboard.
+    const [widgetRes, statusRes, healthRes, alertsRes, logQueriesRes, logBookmarksRes, aiProvidersRes, backupsRes, panicRes] =
       await Promise.allSettled([
         requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
         requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
@@ -97,6 +104,7 @@ export default function App(): React.ReactElement {
         listLogBookmarks(),
         listAIProviders(),
         listBackupPolicies(),
+        getPanicStatus(),
       ]);
     if (widgetRes.status === "fulfilled") {
       setWidgets(widgetRes.value.items || []);
@@ -147,6 +155,14 @@ export default function App(): React.ReactElement {
       setBackupsModuleAvailable(Boolean(backupsRes.value.module_available));
     } else {
       setRawError(backupsRes.reason);
+    }
+    if (panicRes.status === "fulfilled") {
+      setPanicStates(panicRes.value.states || []);
+      setPanicModuleAvailable(Boolean(panicRes.value.module_available));
+      setPanicChainValid(Boolean(panicRes.value.action_chain_valid));
+      setPanicActionCount(panicRes.value.action_count ?? 0);
+    } else {
+      setRawError(panicRes.reason);
     }
   }, []);
 
@@ -376,6 +392,13 @@ export default function App(): React.ReactElement {
         >
           {t("tabs.backups", { count: formatNumber(backupPolicies.length) })}
         </button>
+        <button
+          type="button"
+          className={activeTab === "panic" ? "syn-btn syn-btn-active" : "syn-btn"}
+          onClick={() => setActiveTab("panic")}
+        >
+          {t("tabs.panic", { count: formatNumber(panicStates.length) })}
+        </button>
         {isAdmin ? (
           <button
             type="button"
@@ -490,6 +513,18 @@ export default function App(): React.ReactElement {
         <BackupsPanel
           policies={backupPolicies}
           moduleAvailable={backupsModuleAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "panic" ? (
+        <PanicPanel
+          states={panicStates}
+          moduleAvailable={panicModuleAvailable}
+          actionChainValid={panicChainValid}
+          actionCount={panicActionCount}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

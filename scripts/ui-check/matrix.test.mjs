@@ -1,7 +1,8 @@
 // Unit tests for role-based matrix assertions (widgets, health, alerts, logs, ai, and backups RBAC).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { computeTOTPAtStep, decodeBase32 } from "./bootstrap.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -222,4 +223,75 @@ test("backupsRoleCheck verifies admin CRUD/run/verify/drill controls vs operator
   assert.equal(leakedSecret?.ok, false);
 
   assert.equal(backupsRoleCheck([], seed), null);
+});
+
+test("panicRoleCheck verifies admin TOTP/transition/bundle/drill controls vs operator read-only and zero leaked seeds", () => {
+  const adminFacts = {
+    states: 2,
+    actions: 5,
+    drills: 1,
+    verifications: 3,
+    rawSecretLeaks: 0,
+    totpEnrollForms: 1,
+    totpEnrollButtons: 1,
+    transitionForms: 1,
+    transitionButtons: 1,
+    bundleExportButtons: 1,
+    drillRunButtons: 1,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    states: 2,
+    actions: 5,
+    drills: 1,
+    verifications: 3,
+    rawSecretLeaks: 0,
+    totpEnrollForms: 0,
+    totpEnrollButtons: 0,
+    transitionForms: 0,
+    transitionButtons: 0,
+    bundleExportButtons: 0,
+    drillRunButtons: 0,
+    operatorHint: 1,
+  };
+  const seed = { panicStates: 2, panicActions: 5, panicDrills: 1, panicVerifications: 3 };
+  const okRes = panicRoleCheck(
+    [
+      { id: "panic", role: "admin", facts: adminFacts },
+      { id: "panic", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "panic-role-rbac");
+  assert.equal(okRes.ok, true);
+
+  const leakedTransition = panicRoleCheck(
+    [
+      { id: "panic", role: "admin", facts: adminFacts },
+      { id: "panic", role: "operator", facts: { ...operatorFacts, transitionButtons: 1 } },
+    ],
+    seed
+  );
+  assert.equal(leakedTransition?.ok, false);
+
+  const leakedSecret = panicRoleCheck(
+    [
+      { id: "panic", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+      { id: "panic", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.equal(leakedSecret?.ok, false);
+  assert.equal(panicRoleCheck([], seed), null);
+});
+
+test("decodeBase32 and computeTOTPAtStep match RFC 6238 SHA-1 test vectors", () => {
+  const seedB32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  assert.equal(decodeBase32(seedB32).toString("ascii"), "12345678901234567890");
+  assert.equal(computeTOTPAtStep(seedB32, 1), "287082");
+  assert.equal(computeTOTPAtStep(seedB32, 37037036), "081804");
+  assert.throws(() => decodeBase32(""));
+  assert.throws(() => decodeBase32("BAD!SEED"));
+  assert.throws(() => computeTOTPAtStep(seedB32, -1));
 });

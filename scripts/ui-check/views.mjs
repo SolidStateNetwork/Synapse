@@ -16,6 +16,7 @@ export const TAB_LABELS = {
   logs: "tabs.logs",
   ai: "tabs.ai",
   backups: "tabs.backups",
+  panic: "tabs.panic",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -1191,6 +1192,120 @@ export const VIEWS = [
       await openDialog(h, section.getByRole("button", { name: h.re("backups.action_delete") }).first());
     },
     cleanup: closeDialog,
+  },
+  {
+    id: "panic",
+    phase: "session",
+    roles: BOTH,
+    tab: "panic",
+    description: "Break-glass Panic DEFCON posture, hash-chained ledger, drills, TOTP audit, and admin-only controls",
+    labels: [
+      "panic.title",
+      "panic.states_title",
+      "panic.actions_title",
+      "panic.drills_title",
+      "panic.verifications_title",
+      "panic.totp_form_title",
+      "panic.totp_enroll_submit",
+      "panic.transition_form_title",
+      "panic.transition_submit",
+      "panic.bundle_export_submit",
+      "panic.drill_run_submit",
+      "panic.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("panic");
+      await heading(h, "panic.title");
+      await heading(h, "panic.states_title");
+      await heading(h, "panic.actions_title");
+      await heading(h, "panic.drills_title");
+      await heading(h, "panic.verifications_title");
+      if (h.seeded && h.panicSeeded !== false) {
+        await h.page.locator("section[aria-labelledby=panic-states-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=panic-actions-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=panic-drills-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=panic-verifications-heading] tbody tr td[data-label]").first().waitFor();
+        if (await h.hasPanicSecretLeak()) {
+          throw new Error("Seeded break-glass TOTP secret leaked into Panic DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const statesSection = h.page.locator("section[aria-labelledby=panic-states-heading]");
+      const actionsSection = h.page.locator("section[aria-labelledby=panic-actions-heading]");
+      const drillsSection = h.page.locator("section[aria-labelledby=panic-drills-heading]");
+      const verifsSection = h.page.locator("section[aria-labelledby=panic-verifications-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      const rawSecretLeaks = Number(await h.hasPanicSecretLeak());
+      return {
+        states: await countRows(statesSection),
+        actions: await countRows(actionsSection),
+        drills: await countRows(drillsSection),
+        verifications: await countRows(verifsSection),
+        rawSecretLeaks,
+        totpEnrollForms: await h.page.getByRole("form", { name: h.re("panic.totp_form_title") }).count(),
+        totpEnrollButtons: await h.page.getByRole("button", { name: h.re("panic.totp_enroll_submit") }).count(),
+        transitionForms: await h.page.getByRole("form", { name: h.re("panic.transition_form_title") }).count(),
+        transitionButtons: await h.page.getByRole("button", { name: h.re("panic.transition_submit") }).count(),
+        bundleExportButtons: await h.page.getByRole("button", { name: h.re("panic.bundle_export_submit") }).count(),
+        drillRunButtons: await h.page.getByRole("button", { name: h.re("panic.drill_run_submit") }).count(),
+        operatorHint: await h.page.getByText(h.re("panic.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "panic-totp-enroll",
+    phase: "session",
+    roles: ADMIN,
+    tab: "panic",
+    mutates: true,
+    description: "One-time break-glass TOTP enrollment on drill-enroll-node (dismissed cleanly without activating)",
+    labels: ["panic.totp_enroll_submit", "panic.totp_dismiss_button", "panic.totp_once_warning"],
+    prepare: async (h) => {
+      await h.tab("panic");
+      await h.page.locator("#panic-enroll-node").fill("drill-enroll-node");
+      await h.page.getByRole("button", { name: h.re("panic.totp_enroll_submit") }).click();
+      await h.page.locator("#panic-totp-activate-code").waitFor();
+      if (await h.hasPanicSecretLeak()) {
+        throw new Error("Seeded global/edge break-glass TOTP secret leaked during enroll view");
+      }
+    },
+    cleanup: async (h) => {
+      await h.page.getByRole("button", { name: h.re("panic.totp_dismiss_button") }).click();
+      await h.page.locator("#panic-totp-activate-code").waitFor({ state: "hidden" });
+    },
+  },
+  {
+    id: "panic-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "panic",
+    seeded: true,
+    description: "DEFCON transition confirmation modal (never displays TOTP code; clears code on Escape)",
+    labels: ["panic.transition_submit"],
+    prepare: async (h) => {
+      await h.tab("panic");
+      await h.page.locator("#panic-transition-node").fill("global");
+      await h.page.locator("#panic-transition-target").selectOption("DEFCON_3");
+      await h.page.locator("#panic-transition-reason").fill("Scheduled perimeter break-glass check");
+      await h.page.locator("#panic-transition-totp").fill("123456");
+      await openDialog(h, h.page.getByRole("button", { name: h.re("panic.transition_submit") }));
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (dialogText.includes("123456")) {
+        throw new Error("ConfirmModal must never display the entered TOTP code");
+      }
+      if (await h.hasPanicSecretLeak()) {
+        throw new Error("Seeded break-glass TOTP secret leaked into panic-confirm DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await closeDialog(h);
+      const val = await h.page.locator("#panic-transition-totp").inputValue();
+      if (val !== "") {
+        throw new Error("Closing panic ConfirmModal must clear the TOTP code input");
+      }
+    },
   },
   {
     id: "enroll",

@@ -126,16 +126,44 @@ export function localizeApiError(
     if (isAIRateLimitError(err)) {
       return tFn("ai.err_rate_limited");
     }
+    const serverMsg = err.serverError || "";
+    if (err.status === 429 && serverMsg.includes("break-glass TOTP rate limit exceeded")) {
+      return tFn("panic.err_totp_rate_limited");
+    }
     if (err.status === 429) {
       return tFn("error.http_429");
     }
-    if (err.status === 413 && (err.serverError || "").includes("backup archive exceeds size limit")) {
+    if (err.status === 422 && serverMsg.includes("invalid break-glass TOTP code")) {
+      return tFn("panic.err_totp_invalid_code");
+    }
+    if (err.status === 409) {
+      if (serverMsg.includes("replayed break-glass TOTP code")) {
+        return tFn("panic.err_totp_replayed");
+      }
+      if (serverMsg.includes("pending break-glass TOTP enrollment not found")) {
+        return tFn("panic.err_totp_pending_not_found");
+      }
+      if (serverMsg.includes("break-glass TOTP not configured")) {
+        return tFn("panic.err_totp_not_configured");
+      }
+    }
+    if (err.status === 400) {
+      if (serverMsg.includes("protected break-glass port cannot be shielded")) {
+        return tFn("panic.err_protected_port");
+      }
+      if (serverMsg.includes("break-glass TOTP code required")) {
+        return tFn("panic.err_totp_required");
+      }
+    }
+    if (err.status === 413 && serverMsg.includes("backup archive exceeds size limit")) {
       return tFn("backups.err_archive_too_large");
+    }
+    if (err.status === 413 && serverMsg.includes("break-glass bundle exceeds size limit")) {
+      return tFn("panic.err_bundle_too_large");
     }
     if (
       err.status === 503 &&
-      ((err.serverError || "").includes("module not running") ||
-        (err.serverError || "").includes("module unavailable"))
+      (serverMsg.includes("module not running") || serverMsg.includes("module unavailable"))
     ) {
       return tFn("error.module_not_running");
     }
