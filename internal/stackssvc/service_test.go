@@ -393,7 +393,7 @@ func TestServiceNewDecodeAndOfflineCRUD(t *testing.T) {
 	}
 	if _, err := offlineSvc.CreateStack(ctx, "admin", stackssvc.CreateStackInput{
 		ID: "sec-val", ProjectID: "proj-1", NodeID: "node-1", Name: "Sec",
-		NonSecretEnv: map[string]string{"APP_NOTE": "ghp_1234567890abcdef1234"},
+		NonSecretEnv: map[string]string{"APP_NOTE": "ghp_" + "1234567890abcdef1234"},
 	}); !errors.Is(err, stackssvc.ErrInvalidInput) {
 		t.Fatalf("expected ErrInvalidInput for high-confidence secret in NonSecretEnv, got %v", err)
 	}

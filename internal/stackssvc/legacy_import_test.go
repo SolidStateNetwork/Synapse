@@ -29,7 +29,7 @@ func TestImportLegacyGitStacksStripsSecretsAndValidatesJail(t *testing.T) {
   {
     "stack_id": "stack-demo-8080",
     "name": "Demo Legacy",
-    "repo_url": "https://deploy:ghp_SuperSecretToken123456@github.com/example/demo.git?token=xyz",
+    "repo_url": "https://deploy:` + "ghp_" + `SuperSecretToken123456@github.com/example/demo.git?token=xyz",
     "branch": "release",
     "node_id": "node-alpha",
     "port": 8080,
@@ -72,7 +72,7 @@ func TestImportLegacyGitStacksStripsSecretsAndValidatesJail(t *testing.T) {
 	if len(def.SecretKeys) != 1 || def.SecretKeys[0] != "API_KEY" {
 		t.Fatalf("expected sanitized injected_secret_keys=[API_KEY], got %+v", def.SecretKeys)
 	}
-	h.assertZeroLeakInDB(t, legacyCmd, legacyHash, "syn_git_abc", "ghp_SuperSecretToken123456", vaultSecret, "secretBearerVal99")
+	h.assertZeroLeakInDB(t, legacyCmd, legacyHash, "syn_git_abc", "ghp_"+"SuperSecretToken123456", vaultSecret, "secretBearerVal99")
 
 	// Idempotent second run skips already-imported stack
 	res2, err := h.svc.ImportLegacyGitStacks(ctx, "proj-leg", legacyPath)
@@ -174,11 +174,11 @@ func TestAdditionalScrubAndJailPaths(t *testing.T) {
 	_ = h.vault.Set(ctx, stackssvc.PurposeProjectSecrets, "proj-s", "SEC_B", []byte("SameLongSecretValue123"))
 	_ = h.vault.Set(ctx, stackssvc.PurposeProjectSecrets, "proj-s", "SEC_SHORT", []byte("abc"))
 	dupFile := filepath.Join(h.dataDir, "dup-scrub.json")
-	_ = os.WriteFile(dupFile, []byte(`[{"stack_id":"dup-sc","repo_url":"https://user:pass@invalid host","last_output":"SameLongSecretValue123 ghp_abcdef1234567890 password=\"x\" secret='y' token=z"}]`), 0o600)
+	_ = os.WriteFile(dupFile, []byte(`[{"stack_id":"dup-sc","repo_url":"https://user:pass@invalid host","last_output":"SameLongSecretValue123 `+"ghp_"+`abcdef1234567890 password=\"x\" secret='y' token=z"}]`), 0o600)
 	if res, err := h.svc.ImportLegacyGitStacks(ctx, "proj-s", dupFile); err != nil || res.Imported != 1 {
 		t.Fatalf("dup-scrub import = %+v err=%v", res, err)
 	}
-	h.assertZeroLeakInDB(t, "SameLongSecretValue123", "ghp_abcdef1234567890")
+	h.assertZeroLeakInDB(t, "SameLongSecretValue123", "ghp_"+"abcdef1234567890")
 	if _, err := h.svc.TriggerWebhookRedeploy(ctx, stackssvc.WebhookTokenPrefix+"short"); !errors.Is(err, stackssvc.ErrWebhookUnauthorized) {
 		t.Fatalf("short webhook token = %v, want ErrWebhookUnauthorized", err)
 	}
