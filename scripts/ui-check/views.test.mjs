@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -205,8 +205,8 @@ test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spa
     mode: "spawned",
     haveCreds: { admin: true, operator: true },
   });
-  // 57 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 228 checks
-  assert.equal(spawned.planned.length * 4, 228);
+  // 61 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 244 checks
+  assert.equal(spawned.planned.length * 4, 244);
 });
 
 test("ai views cover ai, ai-provider-edit, and ai-confirm, with aiRoleCheck exported", () => {
@@ -231,4 +231,17 @@ test("backups views cover backups, backups-edit, and backups-confirm, with backu
   assert.equal(VIEWS.find((v) => v.id === "backups-confirm")?.seeded, true);
   assert.deepEqual(VIEWS.find((v) => v.id === "backups-confirm")?.roles, ["admin"]);
   assert.equal(typeof backupsRoleCheck, "function");
+});
+
+test("panic views cover panic, panic-totp-enroll, and panic-confirm, with panicRoleCheck exported", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["panic", "panic-totp-enroll", "panic-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  assert.deepEqual(VIEWS.find((v) => v.id === "panic")?.roles, ["admin", "operator"]);
+  assert.equal(VIEWS.find((v) => v.id === "panic-totp-enroll")?.mutates, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "panic-totp-enroll")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "panic-confirm")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "panic-confirm")?.roles, ["admin"]);
+  assert.equal(typeof panicRoleCheck, "function");
 });

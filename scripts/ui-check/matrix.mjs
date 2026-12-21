@@ -26,7 +26,9 @@ function makeHelpers({
   logsSeeded,
   aiSeeded,
   backupsSeeded,
+  panicSeeded,
   checkBackupSecretLeak,
+  checkPanicSecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -38,9 +40,16 @@ function makeHelpers({
     logsSeeded,
     aiSeeded,
     backupsSeeded,
+    panicSeeded,
     hasBackupSecretLeak: async () =>
       Boolean(
         checkBackupSecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasPanicSecretLeak: async () =>
+      Boolean(
+        checkPanicSecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -119,7 +128,9 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     logsSeeded: ctx.logsSeeded,
     aiSeeded: ctx.aiSeeded,
     backupsSeeded: ctx.backupsSeeded,
+    panicSeeded: ctx.panicSeeded,
     checkBackupSecretLeak: ctx.checkBackupSecretLeak,
+    checkPanicSecretLeak: ctx.checkPanicSecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -392,6 +403,51 @@ export function backupsRoleCheck(rows, seedFacts) {
     id: "backups-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectPolicies} policy(ies), ${expectRuns} run(s), ${expectVerify} PBS result(s), ${expectDrills} drill(s) + CRUD/run/verify/drill controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical rows read-only with 0 mutating controls and 0 leaked secrets (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees Panic TOTP/transition/bundle/drill controls; operator sees identical tables read-only with 0 mutating controls or TOTP secret leaks. */
+export function panicRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "panic" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.panicStates || admin.length === 0 || operator.length === 0) return null;
+  const expectStates = seedFacts.panicStates;
+  const expectActions = seedFacts.panicActions ?? 0;
+  const expectDrills = seedFacts.panicDrills ?? 0;
+  const expectVerifications = seedFacts.panicVerifications ?? 0;
+  const sharedOk = (f) =>
+    f.states >= expectStates &&
+    f.actions >= expectActions &&
+    f.drills >= expectDrills &&
+    f.verifications >= expectVerifications &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.totpEnrollForms === 1 &&
+      f.totpEnrollButtons === 1 &&
+      f.transitionForms === 1 &&
+      f.transitionButtons === 1 &&
+      f.bundleExportButtons === 1 &&
+      f.drillRunButtons === 1 &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.totpEnrollForms === 0 &&
+      f.totpEnrollButtons === 0 &&
+      f.transitionForms === 0 &&
+      f.transitionButtons === 0 &&
+      f.bundleExportButtons === 0 &&
+      f.drillRunButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "panic-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectStates} state(s), ${expectActions} action(s), ${expectDrills} drill(s), ${expectVerifications} verification(s) + TOTP/transition/bundle/drill controls and 0 leaked seeds (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked seeds (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

@@ -245,7 +245,7 @@ export function AuditAndJobsAdminPanel({
                     <td className="syn-mono syn-nowrap" data-label={t("audit.col_timestamp")}>
                       {formatDateTime(e.timestamp)}
                     </td>
-                    <td className="syn-mono syn-ref" data-label={t("audit.col_actor")}>
+                    <td className="syn-mono syn-ref syn-project-id" data-label={t("audit.col_actor")}>
                       {e.actor}
                     </td>
                     <td className="syn-mono syn-ref syn-project-id" data-label={t("audit.col_action")}>

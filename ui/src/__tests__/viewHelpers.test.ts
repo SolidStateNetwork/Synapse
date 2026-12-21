@@ -127,3 +127,4 @@ test("uptime dates stay on their UTC calendar day", () => {
 });
 
 import "./backupsHelpers.test.ts";
+import "./panicHelpers.test.ts";

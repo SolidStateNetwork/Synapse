@@ -24,6 +24,7 @@ import {
   ensureDir,
   healthRoleCheck,
   logsRoleCheck,
+  panicRoleCheck,
   runGroup,
   widgetRoleCheck,
 } from "./matrix.mjs";
@@ -218,10 +219,13 @@ async function main() {
     const logsSeeded = mode === "spawned" && opts.modules.includes("logs");
     const aiSeeded = mode === "spawned" && opts.modules.includes("ai");
     const backupsSeeded = mode === "spawned" && opts.modules.includes("backup");
+    const panicSeeded = mode === "spawned" && opts.modules.includes("panic");
+    let seededPanicSecrets = [];
     const checkBackupSecretLeak = (text) => {
       const pbs = ctxPending.fakePbs;
       return Boolean(pbs && (text.includes(pbs.authSecret) || text.includes(pbs.authId) || /PBSAPIToken=/i.test(text)));
     };
+    const checkPanicSecretLeak = (text) => seededPanicSecrets.some((s) => Boolean(s && text.includes(s)));
     const ctx = {
       browser,
       AxeBuilder: pw.AxeBuilder,
@@ -235,7 +239,9 @@ async function main() {
       logsSeeded,
       aiSeeded,
       backupsSeeded,
+      panicSeeded,
       checkBackupSecretLeak,
+      checkPanicSecretLeak,
       log,
       versions: meta.versions,
     };
@@ -269,9 +275,10 @@ async function main() {
           pbsBaseUrl: ctxPending.fakePbs?.url ?? "",
           pbsAuthId: ctxPending.fakePbs?.authId ?? "",
           pbsAuthSecret: ctxPending.fakePbs?.authSecret ?? "",
+          onPanicSecrets: (secrets) => { seededPanicSecrets = secrets; },
         });
         log(
-          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), 2 status pages, projects`
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), 2 status pages, projects`
         );
       } else {
         ctx.seeded = false;
@@ -302,6 +309,7 @@ async function main() {
       logsRoleCheck(rows, seedFacts),
       aiRoleCheck(rows, seedFacts),
       backupsRoleCheck(rows, seedFacts),
+      panicRoleCheck(rows, seedFacts),
     ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);
