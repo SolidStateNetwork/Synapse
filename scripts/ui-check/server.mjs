@@ -243,6 +243,107 @@ export async function startFakePBSServer() {
   };
 }
 
+export async function startFakeStacksRuntimeServer() {
+  const deployed = new Map();
+  const readJson = (req) =>
+    new Promise((resolve, reject) => {
+      let raw = "";
+      req.on("data", (chunk) => {
+        raw += chunk;
+        if (raw.length > 1024 * 1024) reject(new Error("request body too large"));
+      });
+      req.on("end", () => {
+        try {
+          resolve(raw.trim() ? JSON.parse(raw) : {});
+        } catch (err) {
+          reject(err);
+        }
+      });
+      req.on("error", reject);
+    });
+  const parseServices = (composeText) => {
+    const services = [];
+    const lines = String(composeText || "").split(/\r?\n/);
+    let inServices = false;
+    let current = null;
+    for (const line of lines) {
+      if (/^services:\s*$/.test(line)) {
+        inServices = true;
+        continue;
+      }
+      if (!inServices) continue;
+      if (/^[A-Za-z0-9_-]+:/.test(line)) break;
+      const svcMatch = /^  ([A-Za-z0-9][A-Za-z0-9._-]*):\s*$/.exec(line);
+      if (svcMatch) {
+        current = { service: svcMatch[1], image: "app@sha256:fixture" };
+        services.push(current);
+        continue;
+      }
+      const imgMatch = /^    image:\s*(.+?)\s*$/.exec(line);
+      if (imgMatch && current) current.image = imgMatch[1].replace(/^["']|["']$/g, "");
+    }
+    return services.length > 0 ? services : [{ service: "app", image: "app@sha256:fixture" }];
+  };
+  const server = http.createServer(async (req, res) => {
+    const parsed = new URL(req.url || "/", "http://127.0.0.1");
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "GET" && parsed.pathname === "/docker-available") {
+      res.writeHead(200);
+      res.end(JSON.stringify({ docker_available: true }));
+      return;
+    }
+    if (req.method === "GET" && parsed.pathname === "/containers") {
+      const stackId = parsed.searchParams.get("stack_id") || "";
+      const list = deployed.get(stackId) ?? [];
+      res.writeHead(200);
+      res.end(JSON.stringify({ containers: list }));
+      return;
+    }
+    if (req.method === "POST" && parsed.pathname === "/apply") {
+      try {
+        // Never read body.env_file_path (INFO-01).
+        const body = await readJson(req);
+        const stackId = String(body.stack_id || "");
+        const containers = parseServices(body.compose_text).map((svc, idx) => ({
+          service: svc.service,
+          container_id: `ctr-${stackId}-${idx + 1}`,
+          image: svc.image,
+          state: "running",
+          health: "healthy",
+          exit_code: 0,
+          restart_count: 0,
+        }));
+        if (stackId) deployed.set(stackId, containers);
+        res.writeHead(200);
+        res.end(JSON.stringify({ ok: true }));
+      } catch {
+        res.writeHead(400);
+        res.end(JSON.stringify({ ok: false, error: "invalid request" }));
+      }
+      return;
+    }
+    if (req.method === "POST" && parsed.pathname === "/remove") {
+      try {
+        const body = await readJson(req);
+        deployed.delete(String(body.stack_id || ""));
+        res.writeHead(200);
+        res.end(JSON.stringify({ ok: true }));
+      } catch {
+        res.writeHead(400);
+        res.end(JSON.stringify({ ok: false, error: "invalid request" }));
+      }
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -327,6 +428,7 @@ export function startServer({
   modules,
   gatewayControlUrl = "",
   internalToken = "",
+  stacksFakeRuntimeUrl = "",
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
@@ -337,6 +439,8 @@ export function startServer({
       SYNAPSE_CORE_HTTP_ADDR: "",
       SYNAPSE_INTERNAL_TOKEN: internalToken || "",
       SYNAPSE_BACKUP_ALLOW_LOOPBACK_HTTP: "1",
+      SYNAPSE_STACKS_FAKE_RUNTIME_URL: stacksFakeRuntimeUrl || "",
+      SYNAPSE_STACKS_ENABLE_LOCAL_DOCKER: "",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {

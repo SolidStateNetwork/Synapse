@@ -24,6 +24,8 @@ const backupsViews = readFileSync(new URL("../components/BackupsViews.tsx", impo
 const backupsForms = readFileSync(new URL("../components/BackupsForms.tsx", import.meta.url), "utf8");
 const panicViews = readFileSync(new URL("../components/PanicViews.tsx", import.meta.url), "utf8");
 const panicForms = readFileSync(new URL("../components/PanicForms.tsx", import.meta.url), "utf8");
+const stacksViews = readFileSync(new URL("../components/StacksViews.tsx", import.meta.url), "utf8");
+const stacksForms = readFileSync(new URL("../components/StacksForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -35,6 +37,7 @@ const tableSources: Record<string, string> = {
   "AIViews.tsx": aiViews,
   "BackupsViews.tsx": backupsViews,
   "PanicViews.tsx": panicViews,
+  "StacksViews.tsx": stacksViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -355,6 +358,36 @@ test("PanicViews and PanicForms enforce stacked tables, focusable regions, /v-va
   assert.match(panicViews, /<ConfirmModal\b/);
   assert.match(panicForms, /pattern=\{PANIC_NODE_SLUG_PATTERN\}/);
   assert.match(panicForms, /pattern=\{PANIC_TOTP_CODE_PATTERN\}/);
+});
+
+test("StacksViews and StacksForms enforce stacked tables, focusable regions, /v-valid patterns, prefixed names, ConfirmModal, zero hex, and zero window.confirm", () => {
+  for (const [name, src] of [
+    ["StacksViews.tsx", stacksViews],
+    ["StacksForms.tsx", stacksForms],
+  ] as const) {
+    assert.doesNotMatch(src, /\bconfirm\s*\(/, `${name}: window.confirm forbidden`);
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${name}: raw hex forbidden`);
+    assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${name}: raw HTML injection forbidden`);
+    assert.doesNotMatch(
+      src,
+      /\bname="(?:contains|id|name|target|action|method|elements|submit|reset)"/,
+      `${name}: inputs must use prefixed stack_* names`
+    );
+  }
+  const tables = stacksViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 3, "expected definitions, revisions, and deployments tables in StacksViews");
+  for (const table of tables) assert.match(table, /syn-table\s+syn-table-stack/);
+  const wraps = stacksViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 3, "expected three focusable scroll wrappers in StacksViews");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+  assert.match(stacksViews, /syn-mono syn-ref syn-project-id/);
+  assert.match(stacksViews, /<ConfirmModal\b/);
+  assert.match(stacksForms, /pattern=\{STACK_SLUG_PATTERN\}/);
+  assert.match(stacksForms, /pattern=\{STACK_ENV_KEY_PATTERN\}/);
 });
 
 test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {

@@ -26,6 +26,7 @@ import {
   logsRoleCheck,
   panicRoleCheck,
   runGroup,
+  stacksRoleCheck,
   widgetRoleCheck,
 } from "./matrix.mjs";
 import { buildResult, consoleLine, exitCodeFor, renderSummary, utcStamp } from "./report.mjs";
@@ -38,6 +39,7 @@ import {
   startFakeAIServer,
   startFakeGatewayServer,
   startFakePBSServer,
+  startFakeStacksRuntimeServer,
   startServer,
 } from "./server.mjs";
 import { VIEWS, planViews } from "./views.mjs";
@@ -192,12 +194,15 @@ async function main() {
       if (fakeAi) cleanups.push(fakeAi.close);
       const fakePbs = opts.modules.includes("backup") ? await startFakePBSServer() : null;
       if (fakePbs) cleanups.push(fakePbs.close);
+      const fakeStacks = opts.modules.includes("stacks") ? await startFakeStacksRuntimeServer() : null;
+      if (fakeStacks) cleanups.push(fakeStacks.close);
       const server = await startServer({
         binary,
         dataDir,
         modules: opts.modules,
         gatewayControlUrl: gateway.url,
         internalToken: gateway.internalToken,
+        stacksFakeRuntimeUrl: fakeStacks?.url ?? "",
       });
       cleanups.push(server.stop);
       base = server.base;
@@ -208,6 +213,7 @@ async function main() {
       ctxPending.gateway = gateway;
       ctxPending.fakeAi = fakeAi;
       ctxPending.fakePbs = fakePbs;
+      ctxPending.fakeStacks = fakeStacks;
       ctxPending.dataDir = dataDir;
     }
 
@@ -220,12 +226,16 @@ async function main() {
     const aiSeeded = mode === "spawned" && opts.modules.includes("ai");
     const backupsSeeded = mode === "spawned" && opts.modules.includes("backup");
     const panicSeeded = mode === "spawned" && opts.modules.includes("panic");
+    const stacksSeeded = mode === "spawned" && opts.modules.includes("stacks");
     let seededPanicSecrets = [];
+    let seededStacksSecrets = [];
     const checkBackupSecretLeak = (text) => {
       const pbs = ctxPending.fakePbs;
       return Boolean(pbs && (text.includes(pbs.authSecret) || text.includes(pbs.authId) || /PBSAPIToken=/i.test(text)));
     };
     const checkPanicSecretLeak = (text) => seededPanicSecrets.some((s) => Boolean(s && text.includes(s)));
+    const checkStacksSecretLeak = (text) =>
+      seededStacksSecrets.some((s) => Boolean(s && text.includes(s))) || /\bsyn_whk_[0-9a-f]{16,}\b/i.test(text);
     const ctx = {
       browser,
       AxeBuilder: pw.AxeBuilder,
@@ -240,8 +250,10 @@ async function main() {
       aiSeeded,
       backupsSeeded,
       panicSeeded,
+      stacksSeeded,
       checkBackupSecretLeak,
       checkPanicSecretLeak,
+      checkStacksSecretLeak,
       log,
       versions: meta.versions,
     };
@@ -276,9 +288,10 @@ async function main() {
           pbsAuthId: ctxPending.fakePbs?.authId ?? "",
           pbsAuthSecret: ctxPending.fakePbs?.authSecret ?? "",
           onPanicSecrets: (secrets) => { seededPanicSecrets = secrets; },
+          onStacksSecrets: (secrets) => { seededStacksSecrets = secrets; },
         });
         log(
-          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), 2 status pages, projects`
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), 2 status pages, projects`
         );
       } else {
         ctx.seeded = false;
@@ -310,6 +323,7 @@ async function main() {
       aiRoleCheck(rows, seedFacts),
       backupsRoleCheck(rows, seedFacts),
       panicRoleCheck(rows, seedFacts),
+      stacksRoleCheck(rows, seedFacts),
     ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);

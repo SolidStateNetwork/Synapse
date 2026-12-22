@@ -14,9 +14,9 @@ import {
   type WidgetItem,
   requestApiV2,
 } from "./api";
-import { type AIProviderStatus, listAIProviders } from "./aiApi";
-import type { AlertRule, AlertRulesResponse } from "./alertsApi";
-import { type BackupPolicyView, listBackupPolicies } from "./backupsApi";
+import type { AIProviderStatus } from "./aiApi";
+import type { AlertRule } from "./alertsApi";
+import type { BackupPolicyView } from "./backupsApi";
 import { AIPanel } from "./components/AIViews";
 import { AlertsPanel } from "./components/AlertsViews";
 import { FirstStartSetupWizard, LoginView, TOTPManagementCard } from "./components/AuthViews";
@@ -30,12 +30,15 @@ import { HealthPanel } from "./components/HealthViews";
 import { LogsPanel } from "./components/LogsViews";
 import { PanicPanel } from "./components/PanicViews";
 import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
+import { StacksPanel } from "./components/StacksViews";
 import { StatusPanel } from "./components/StatusViews";
 import { WidgetsPanel } from "./components/WidgetsViews";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
-import { type LogBookmark, type LogSavedQuery, listLogBookmarks, listLogSavedQueries } from "./logsApi";
-import { type PanicStateRecord, getPanicStatus } from "./panicApi";
+import type { LogBookmark, LogSavedQuery } from "./logsApi";
+import type { PanicStateRecord } from "./panicApi";
+import { fetchShadowModuleSnapshot } from "./shadowSnapshot";
+import type { StackDefinitionRecord } from "./stacksApi";
 
 type TabID =
   | "modules"
@@ -49,6 +52,7 @@ type TabID =
   | "ai"
   | "backups"
   | "panic"
+  | "stacks"
   | "enroll"
   | "audit"
   | "security";
@@ -87,83 +91,37 @@ export default function App(): React.ReactElement {
   const [panicModuleAvailable, setPanicModuleAvailable] = useState(false);
   const [panicChainValid, setPanicChainValid] = useState(true);
   const [panicActionCount, setPanicActionCount] = useState(0);
+  const [stacks, setStacks] = useState<StackDefinitionRecord[]>([]);
+  const [stacksModuleAvailable, setStacksModuleAvailable] = useState(false);
+  const [stacksDockerAvailable, setStacksDockerAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
   const loadShadowModuleData = useCallback(async () => {
-    // Opt-in shadow modules never block the rest of the dashboard.
-    const [widgetRes, statusRes, healthRes, alertsRes, logQueriesRes, logBookmarksRes, aiProvidersRes, backupsRes, panicRes] =
-      await Promise.allSettled([
-        requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets"),
-        requestApiV2<{ ok: boolean; pages: StatusPage[]; module_available: boolean }>("/status/pages"),
-        requestApiV2<{ ok: boolean; monitors: HealthMonitor[]; module_available: boolean }>(
-          "/health/monitors"
-        ),
-        requestApiV2<AlertRulesResponse>("/alerts/rules"),
-        listLogSavedQueries(),
-        listLogBookmarks(),
-        listAIProviders(),
-        listBackupPolicies(),
-        getPanicStatus(),
-      ]);
-    if (widgetRes.status === "fulfilled") {
-      setWidgets(widgetRes.value.items || []);
-      setWidgetsModuleAvailable(Boolean(widgetRes.value.module_available));
-    } else {
-      setRawError(widgetRes.reason);
-    }
-    if (statusRes.status === "fulfilled") {
-      setStatusPages(statusRes.value.pages || []);
-      setStatusModuleAvailable(Boolean(statusRes.value.module_available));
-    } else {
-      setRawError(statusRes.reason);
-    }
-    if (healthRes.status === "fulfilled") {
-      setHealthMonitors(healthRes.value.monitors || []);
-      setHealthModuleAvailable(Boolean(healthRes.value.module_available));
-    } else {
-      setRawError(healthRes.reason);
-    }
-    if (alertsRes.status === "fulfilled") {
-      setAlertRules(alertsRes.value.rules || []);
-      setAlertsModuleAvailable(Boolean(alertsRes.value.module_available));
-    } else {
-      setRawError(alertsRes.reason);
-    }
-    if (logQueriesRes.status === "fulfilled") {
-      setLogQueries(logQueriesRes.value.queries || []);
-      setLogsModuleAvailable(Boolean(logQueriesRes.value.module_available));
-    } else {
-      setRawError(logQueriesRes.reason);
-    }
-    if (logBookmarksRes.status === "fulfilled") {
-      setLogBookmarks(logBookmarksRes.value.bookmarks || []);
-      if (logQueriesRes.status !== "fulfilled") {
-        setLogsModuleAvailable(Boolean(logBookmarksRes.value.module_available));
-      }
-    } else {
-      setRawError(logBookmarksRes.reason);
-    }
-    if (aiProvidersRes.status === "fulfilled") {
-      setAiProviders(aiProvidersRes.value.providers || []);
-      setAiModuleAvailable(Boolean(aiProvidersRes.value.module_available));
-    } else {
-      setRawError(aiProvidersRes.reason);
-    }
-    if (backupsRes.status === "fulfilled") {
-      setBackupPolicies(backupsRes.value.policies || []);
-      setBackupsModuleAvailable(Boolean(backupsRes.value.module_available));
-    } else {
-      setRawError(backupsRes.reason);
-    }
-    if (panicRes.status === "fulfilled") {
-      setPanicStates(panicRes.value.states || []);
-      setPanicModuleAvailable(Boolean(panicRes.value.module_available));
-      setPanicChainValid(Boolean(panicRes.value.action_chain_valid));
-      setPanicActionCount(panicRes.value.action_count ?? 0);
-    } else {
-      setRawError(panicRes.reason);
-    }
+    const snap = await fetchShadowModuleSnapshot();
+    if (snap.widgets !== undefined) setWidgets(snap.widgets);
+    if (snap.widgetsModuleAvailable !== undefined) setWidgetsModuleAvailable(snap.widgetsModuleAvailable);
+    if (snap.statusPages !== undefined) setStatusPages(snap.statusPages);
+    if (snap.statusModuleAvailable !== undefined) setStatusModuleAvailable(snap.statusModuleAvailable);
+    if (snap.healthMonitors !== undefined) setHealthMonitors(snap.healthMonitors);
+    if (snap.healthModuleAvailable !== undefined) setHealthModuleAvailable(snap.healthModuleAvailable);
+    if (snap.alertRules !== undefined) setAlertRules(snap.alertRules);
+    if (snap.alertsModuleAvailable !== undefined) setAlertsModuleAvailable(snap.alertsModuleAvailable);
+    if (snap.logQueries !== undefined) setLogQueries(snap.logQueries);
+    if (snap.logBookmarks !== undefined) setLogBookmarks(snap.logBookmarks);
+    if (snap.logsModuleAvailable !== undefined) setLogsModuleAvailable(snap.logsModuleAvailable);
+    if (snap.aiProviders !== undefined) setAiProviders(snap.aiProviders);
+    if (snap.aiModuleAvailable !== undefined) setAiModuleAvailable(snap.aiModuleAvailable);
+    if (snap.backupPolicies !== undefined) setBackupPolicies(snap.backupPolicies);
+    if (snap.backupsModuleAvailable !== undefined) setBackupsModuleAvailable(snap.backupsModuleAvailable);
+    if (snap.panicStates !== undefined) setPanicStates(snap.panicStates);
+    if (snap.panicModuleAvailable !== undefined) setPanicModuleAvailable(snap.panicModuleAvailable);
+    if (snap.panicChainValid !== undefined) setPanicChainValid(snap.panicChainValid);
+    if (snap.panicActionCount !== undefined) setPanicActionCount(snap.panicActionCount);
+    if (snap.stacks !== undefined) setStacks(snap.stacks);
+    if (snap.stacksModuleAvailable !== undefined) setStacksModuleAvailable(snap.stacksModuleAvailable);
+    if (snap.stacksDockerAvailable !== undefined) setStacksDockerAvailable(snap.stacksDockerAvailable);
+    if (snap.firstError !== null) setRawError(snap.firstError);
   }, []);
 
   const loadDashboardData = useCallback(async (currentUser: PublicUser) => {
@@ -322,108 +280,26 @@ export default function App(): React.ReactElement {
       </header>
 
       <nav className="syn-tabs" aria-label={t("app.nav_label")}>
-        <button
-          type="button"
-          className={activeTab === "modules" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("modules")}
-        >
-          {t("tabs.modules", { count: formatNumber(modules.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "projects" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("projects")}
-        >
-          {t("tabs.projects", { count: formatNumber(projects.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "nodes" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("nodes")}
-        >
-          {t("tabs.nodes", { count: formatNumber(nodes.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "widgets" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("widgets")}
-        >
-          {t("tabs.widgets", { count: formatNumber(widgets.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "status" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("status")}
-        >
-          {t("tabs.status", { count: formatNumber(statusPages.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "health" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("health")}
-        >
-          {t("tabs.health", { count: formatNumber(healthMonitors.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "alerts" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("alerts")}
-        >
-          {t("tabs.alerts", { count: formatNumber(alertRules.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "logs" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("logs")}
-        >
-          {t("tabs.logs")}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "ai" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("ai")}
-        >
-          {t("tabs.ai", { count: formatNumber(aiProviders.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "backups" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("backups")}
-        >
-          {t("tabs.backups", { count: formatNumber(backupPolicies.length) })}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "panic" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("panic")}
-        >
-          {t("tabs.panic", { count: formatNumber(panicStates.length) })}
-        </button>
-        {isAdmin ? (
-          <button
-            type="button"
-            className={activeTab === "enroll" ? "syn-btn syn-btn-active" : "syn-btn"}
-            onClick={() => setActiveTab("enroll")}
-          >
-            {t("tabs.connect_server")}
+        {([
+          ["modules", t("tabs.modules", { count: formatNumber(modules.length) })],
+          ["projects", t("tabs.projects", { count: formatNumber(projects.length) })],
+          ["nodes", t("tabs.nodes", { count: formatNumber(nodes.length) })],
+          ["widgets", t("tabs.widgets", { count: formatNumber(widgets.length) })],
+          ["status", t("tabs.status", { count: formatNumber(statusPages.length) })],
+          ["health", t("tabs.health", { count: formatNumber(healthMonitors.length) })],
+          ["alerts", t("tabs.alerts", { count: formatNumber(alertRules.length) })],
+          ["logs", t("tabs.logs")],
+          ["ai", t("tabs.ai", { count: formatNumber(aiProviders.length) })],
+          ["backups", t("tabs.backups", { count: formatNumber(backupPolicies.length) })],
+          ["panic", t("tabs.panic", { count: formatNumber(panicStates.length) })],
+          ["stacks", t("tabs.stacks", { count: formatNumber(stacks.length) })],
+          ...(isAdmin ? [["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] : []),
+          ["security", t("tabs.security_totp")],
+        ] as Array<[TabID, string]>).map(([id, label]) => (
+          <button key={id} type="button" className={activeTab === id ? "syn-btn syn-btn-active" : "syn-btn"} onClick={() => setActiveTab(id)}>
+            {label}
           </button>
-        ) : null}
-        {isAdmin ? (
-          <button
-            type="button"
-            className={activeTab === "audit" ? "syn-btn syn-btn-active" : "syn-btn"}
-            onClick={() => setActiveTab("audit")}
-          >
-            {t("tabs.audit_jobs")}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className={activeTab === "security" ? "syn-btn syn-btn-active" : "syn-btn"}
-          onClick={() => setActiveTab("security")}
-        >
-          {t("tabs.security_totp")}
-        </button>
+        ))}
       </nav>
 
       {errorMessage ? <div className="syn-alert syn-alert-err">{errorMessage}</div> : null}
@@ -525,6 +401,17 @@ export default function App(): React.ReactElement {
           moduleAvailable={panicModuleAvailable}
           actionChainValid={panicChainValid}
           actionCount={panicActionCount}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "stacks" ? (
+        <StacksPanel
+          stacks={stacks}
+          moduleAvailable={stacksModuleAvailable}
+          dockerAvailable={stacksDockerAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

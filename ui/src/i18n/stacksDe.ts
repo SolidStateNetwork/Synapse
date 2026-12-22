@@ -1,0 +1,210 @@
+import type { stacksEn } from "./stacksEn.ts";
+
+export const stacksDe: { readonly [K in keyof typeof stacksEn]: string } = {
+  "tabs.stacks": "Stacks ({count})",
+
+  "stacks.title": "Compose-Stacks (Shadow-Modus)",
+  "stacks.subtitle":
+    "Geprüfte Docker-Compose-Stack-Definitionen, Revisionen, Vault-Geheimnisse, Webhooks und Statusauswertungen (/api/v2/stacks/*).",
+  "stacks.count_badge": "{count} Stacks",
+  "stacks.docker_online_badge": "Docker verfügbar",
+  "stacks.docker_offline_badge": "Docker nicht verfügbar",
+  "stacks.refresh_button": "Stacks neu laden",
+  "stacks.refreshing": "Lade neu…",
+  "stacks.shadow_banner":
+    "Shadow-Modus (ADR-010 / ADR-018 / ADR-034): Dockge bleibt bis zum P7-Ablösetor aktiv. Die Docker-Engine bleibt eine optionale externe Laufzeit der Klasse (c); Compose-Dateien werden zustandslos durch modules/stacks geprüft und gerenderte .env-Dateien landen nie in SQLite, Logs oder im Audit-Trail.",
+  "stacks.module_unavailable":
+    "Das Stacks-Modul ist aktuell gestoppt (--modules ...,stacks). Gespeicherte SQLite-Definitionen, Revisionen und Deployment-Verläufe bleiben lesbar; Prüfung, Deployment und Live-Statusabfrage sind deaktiviert (Z5).",
+  "stacks.docker_unavailable":
+    "Die Docker-Engine ist auf dem gewählten Knoten aktuell nicht verfügbar. SQLite-Stack-Definitionen, Revisionen und Deployment-Verläufe bleiben lesbar; Live-Deploy, Redeploy, Rollback, Entfernen und Statusabfrage scheitern sicher (fail closed).",
+  "stacks.operator_hint":
+    "Nur-Lese-Zugriff für deine Operator-Rolle: Du kannst Stack-Definitionen, Revisions-Digests, bereinigte Env-Vorschauen und den Deployment-Verlauf einsehen. Anlegen, Bearbeiten, Geheimnisse speichern, Deployen, Webhook-Rotation, Legacy-Import, Entfernen und Löschen erfordern ein Admin-Konto.",
+
+  "stacks.filter_project_label": "Nach Projekt filtern",
+  "stacks.filter_node_label": "Nach Knoten filtern",
+  "stacks.filter_all_projects": "Alle Projekte",
+  "stacks.filter_all_nodes": "Alle Knoten",
+  "stacks.select_label": "Ausgewählter Stack",
+  "stacks.select_none": "Keine Stacks vorhanden",
+
+  "stacks.err_approval_required":
+    "Diese Stack-Aktion erfordert eine TIER_3_SUPERVISED-Freigabe (HTTP 409). Gib eine gültige Freigabe-ID ein und versuche es erneut.",
+  "stacks.err_conflict":
+    "Stack-Ressourcenkonflikt (HTTP 409). Prüfe doppelte Stack-IDs, Webhook-Kollisionen oder noch aktive Stacks vor dem Löschen.",
+  "stacks.err_capacity":
+    "Das Stack-Ressourcenlimit ist erreicht (HTTP 409). Entferne nicht benötigte Stacks, bevor du neue anlegst.",
+  "stacks.err_validation_failed":
+    "Die Compose-Spezifikation hat die Prüfung nicht bestanden (HTTP 422). Deine Sitzung bleibt aktiv; korrigiere das Compose-YAML und versuche es erneut.",
+  "stacks.err_missing_env_var":
+    "Eine in der Compose-Datei referenzierte Variable fehlt in den öffentlichen Env-Werten und im Vault (HTTP 422). Deine Sitzung bleibt aktiv; ergänze die Variable und versuche es erneut.",
+  "stacks.err_docker_unavailable":
+    "Die Docker-Engine ist auf dem Zielknoten nicht verfügbar (HTTP 503). Prüfe die externe Laufzeit und versuche es erneut.",
+  "stacks.err_checkpoint_unavailable":
+    "Pre-Flight-Checkpoints sind nicht verfügbar (HTTP 503). Ändernde Stack-Aktionen bleiben blockiert, bis Checkpoints wieder laufen.",
+  "stacks.err_secret_store_unavailable":
+    "Der Vault-Geheimnisspeicher für Stacks ist nicht verfügbar (HTTP 503). Geheimnis-Schreibvorgänge und Deployments mit Geheimnissen bleiben blockiert.",
+  "stacks.err_runtime_failed":
+    "Der Laufzeitvorgang für den Stack ist fehlgeschlagen (HTTP 502). Prüfe den Deployment-Verlauf und den Zustand der Laufzeit.",
+
+  "stacks.val_stack_id": "Die Stack-ID muss [a-z0-9][a-z0-9._-]{0,63} ohne doppelte Punkte oder Steuerzeichen entsprechen.",
+  "stacks.val_project_id": "Die Projekt-ID muss [a-z0-9][a-z0-9._-]{0,63} ohne doppelte Punkte oder Steuerzeichen entsprechen.",
+  "stacks.val_node_id": "Die Knoten-ID muss [a-z0-9][a-z0-9._-]{0,63} ohne doppelte Punkte oder Steuerzeichen entsprechen.",
+  "stacks.val_name": "Gib einen Stack-Namen mit 1 bis 120 Zeichen ohne Steuerzeichen ein.",
+  "stacks.val_filename": "Gib einen relativen Dateinamen ohne führenden Schrägstrich, '..' oder Steuerzeichen ein.",
+  "stacks.val_compose_path": "Gib einen relativen Compose-Pfad ohne führenden Schrägstrich, '..' oder Steuerzeichen ein.",
+  "stacks.val_repo_url": "Die Repository-URL darf höchstens 300 Zeichen lang sein und keine Steuerzeichen enthalten.",
+  "stacks.val_branch": "Der Branch-Name darf höchstens 120 Zeichen lang sein und keine Steuerzeichen enthalten.",
+  "stacks.val_policy_json": "Das Policy-JSON muss ein gültiges JSON-Objekt passend zu ValidationPolicy sein.",
+  "stacks.val_non_secret_env":
+    "Öffentliche Env-Werte erlauben bis zu 128 KEY=VALUE-Zeilen mit Großbuchstaben-Schlüsseln, ohne verbotene oder geheime Namen und ohne offensichtliche Geheimwerte.",
+  "stacks.val_env_key":
+    "Der Env-Schlüssel muss [A-Z_][A-Z0-9_]{0,127} entsprechen und darf keinen gesperrten Laufzeitschlüssel nutzen (PATH, LD_PRELOAD, SYNAPSE_STACK_ID usw.).",
+  "stacks.val_secret_value": "Gib einen Geheimwert ohne NUL-Bytes ein.",
+  "stacks.val_compose_required": "Gib eine Docker-Compose-Spezifikation (YAML oder JSON) ein.",
+  "stacks.val_revision_required": "Wähle eine Zielrevision für das Rollback aus.",
+  "stacks.val_approval_required": "Gib eine Freigabe-ID für TIER_3_SUPERVISED- oder Entfernen-Aktionen ein.",
+  "stacks.val_autonomy_tier": "Wähle eine gültige Autonomie-Stufe aus.",
+  "stacks.val_control_chars": "Steuerzeichen sind in diesem Feld nicht erlaubt.",
+
+  "stacks.defs_title": "Stack-Definitionen",
+  "stacks.defs_subtitle": "Geheimnisfreie SQLite-Stack-Definitionen sortiert nach Stack-ID.",
+  "stacks.defs_region_label": "Tabelle der Stack-Definitionen",
+  "stacks.defs_empty": "Keine Stack-Definitionen passen zum aktiven Filter.",
+  "stacks.defs_col_stack": "Stack / Projekt",
+  "stacks.defs_col_node": "Knoten",
+  "stacks.defs_col_status": "Status",
+  "stacks.defs_col_webhook": "Webhook / Secrets",
+  "stacks.defs_col_updated": "Aktualisiert",
+  "stacks.defs_col_actions": "Aktionen",
+  "stacks.webhook_enabled": "Webhook aktiv",
+  "stacks.webhook_disabled": "Webhook aus",
+  "stacks.secrets_count": "{count} Secret-Keys",
+  "stacks.action_inspect": "Wählen",
+  "stacks.action_edit": "Bearbeiten",
+  "stacks.action_delete": "Löschen",
+  "stacks.action_create_new": "Neuer Stack",
+
+  "stacks.revs_title": "Revisionen — {stack}",
+  "stacks.revs_subtitle": "Unveränderliche geprüfte Compose-Revisionen mit bereinigter Env-Vorschau ([REDACTED_SECRET]).",
+  "stacks.revs_region_label": "Tabelle der Stack-Revisionen",
+  "stacks.revs_empty": "Für diesen Stack liegen noch keine Revisionen vor.",
+  "stacks.revs_col_rev": "Revision",
+  "stacks.revs_col_digest": "Digest",
+  "stacks.revs_col_tier": "Erforderliche Stufe",
+  "stacks.revs_col_env": "Bereinigte Env-Vorschau",
+  "stacks.revs_col_meta": "Autor / Erstellt",
+  "stacks.revs_active_badge": "aktiv",
+  "stacks.revs_no_preview": "—",
+
+  "stacks.deps_title": "Deployment-Verlauf — {stack}",
+  "stacks.deps_subtitle": "Geheimnisfreie Audit-Zeilen mit Pre-Flight-Checkpoint- und Freigabe-Referenzen.",
+  "stacks.deps_region_label": "Tabelle des Stack-Deployment-Verlaufs",
+  "stacks.deps_empty": "Für diesen Stack wurden noch keine Deployments aufgezeichnet.",
+  "stacks.deps_col_action": "Aktion",
+  "stacks.deps_col_status": "Status",
+  "stacks.deps_col_tier": "Stufe / Freigabe",
+  "stacks.deps_col_checkpoint": "Checkpoint",
+  "stacks.deps_col_summary": "Details / Erstellt",
+
+  "stacks.form_create_title": "Stack-Definition anlegen",
+  "stacks.form_edit_title": "Stack {id} bearbeiten",
+  "stacks.form_id_label": "Stack-ID (Slug)",
+  "stacks.form_project_label": "Projekt-ID (Slug)",
+  "stacks.form_node_label": "Knoten-ID (Slug)",
+  "stacks.form_name_label": "Anzeigename",
+  "stacks.form_filename_label": "Compose-Dateiname",
+  "stacks.form_legacy_filename_warn":
+    "Legacy-Dateiname erkannt ({filename}). Nutze für neue Stacks bevorzugt compose.yaml; docker-compose.yml/.yaml bleibt aus Kompatibilitätsgründen lesbar.",
+  "stacks.form_repo_url_label": "Repository-URL (optional)",
+  "stacks.form_branch_label": "Branch",
+  "stacks.form_compose_path_label": "Compose-Pfad",
+  "stacks.form_policy_label": "Validation-Policy-JSON (optional)",
+  "stacks.form_policy_hint": "Optionale Schlüssel: allow_bind_mounts, allowed_bind_prefixes, allow_unpinned_images, allow_privileged_ports.",
+  "stacks.form_non_secret_env_label": "Öffentliche Env-Werte (KEY=VALUE pro Zeile)",
+  "stacks.form_non_secret_env_hint": "Speichere hier niemals Passwörter, Tokens oder API-Schlüssel; nutze dafür das Write-only-Vault-Formular unten.",
+  "stacks.form_submit_create": "Stack anlegen",
+  "stacks.form_submit_save": "Änderungen speichern",
+  "stacks.form_saving": "Speichere…",
+  "stacks.form_cancel": "Abbrechen",
+
+  "stacks.secrets_title": "Vault-Geheimnisse & Webhook — {stack}",
+  "stacks.secrets_subtitle":
+    "Nur beschreibbare Vault-Umgebungsvariablen (Bereich stacks:{stack}) und einmalige Webhook-Redeploy-Tokens.",
+  "stacks.secret_key_label": "Secret-Env-Schlüssel",
+  "stacks.secret_value_label": "Geheimwert (Write-only)",
+  "stacks.secret_value_hint": "Wird beim Absenden, Stack-Wechsel oder Schließen des Tabs aus dem Speicher gelöscht. Vorhandene Werte werden nie zurückgegeben.",
+  "stacks.secret_save_submit": "Geheimnis speichern",
+  "stacks.secret_saving": "Speichere…",
+  "stacks.secret_keys_label": "Gespeicherte Secret-Schlüsselnamen",
+  "stacks.secret_keys_empty": "Für diesen Stack sind keine Vault-Geheimnisse gespeichert.",
+  "stacks.secret_delete_button": "{key} löschen",
+  "stacks.secret_saved_notice": "Vault-Secret-Schlüssel {key} für {stack} gespeichert.",
+  "stacks.secret_deleted_notice": "Vault-Secret-Schlüssel {key} von {stack} gelöscht.",
+
+  "stacks.webhook_heading": "Webhook-Redeploy-Token",
+  "stacks.webhook_status_on": "Aktiv (Präfix {prefix})",
+  "stacks.webhook_status_off": "Deaktiviert",
+  "stacks.webhook_rotate_button": "Webhook-Token rotieren",
+  "stacks.webhook_rotating": "Rotiere…",
+  "stacks.webhook_disable_button": "Webhook deaktivieren",
+  "stacks.webhook_disabling": "Deaktiviere…",
+  "stacks.webhook_once_warning":
+    "Einmalige Anzeige für {stack}: Kopiere dieses Webhook-Token jetzt. Es liegt nur im Arbeitsspeicher und wird beim Ausblenden, Deaktivieren, Stack-Wechsel oder Schließen des Tabs gelöscht.",
+  "stacks.webhook_token_label": "Klartext-Webhook-Token",
+  "stacks.webhook_dismiss_button": "Token ausblenden",
+  "stacks.webhook_disabled_notice": "Webhook für {stack} deaktiviert.",
+
+  "stacks.deploy_title": "Deploy, Lebenszyklus & Status — {stack}",
+  "stacks.deploy_subtitle":
+    "Rolle geprüfte Compose-Revisionen aus, führe Redeploy oder Rollback aus, aktualisiere den Live-Status oder entferne aktive Stacks mit ausdrücklicher Freigabe.",
+  "stacks.deploy_compose_label": "Compose-Spezifikation (YAML oder JSON)",
+  "stacks.deploy_tier_label": "Autonomie-Stufe",
+  "stacks.deploy_approval_label": "Freigabe-ID (Pflicht bei TIER_3_SUPERVISED)",
+  "stacks.tier_default": "Automatisch (Stack-Policy)",
+  "stacks.tier_1": "TIER_1_UNLEASHED",
+  "stacks.tier_2": "TIER_2_WORKSPACE_JAIL",
+  "stacks.tier_3": "TIER_3_SUPERVISED",
+  "stacks.deploy_submit": "Revision deployen",
+  "stacks.deploying": "Deploye…",
+  "stacks.redeploy_button": "Aktive neu deployen",
+  "stacks.redeploying": "Deploye neu…",
+  "stacks.refresh_status_button": "Status aktualisieren",
+  "stacks.refreshing_status": "Aktualisiere…",
+  "stacks.rollback_revision_label": "Rollback-Revision",
+  "stacks.rollback_select_placeholder": "Revision wählen…",
+  "stacks.rollback_button": "Rollback ausführen",
+  "stacks.rolling_back": "Rolle zurück…",
+  "stacks.remove_approval_label": "Freigabe-ID zum Entfernen (immer Pflicht)",
+  "stacks.remove_button": "Aktiven Stack entfernen",
+  "stacks.removing": "Entferne…",
+  "stacks.status_refreshed_notice": "Status für {stack} aktualisiert: {status}{reasonSuffix}.",
+  "stacks.deploy_success_notice": "Vorgang {action} für {stack} abgeschlossen ({status}).",
+
+  "stacks.legacy_title": "Legacy-GitStacks.json importieren",
+  "stacks.legacy_subtitle":
+    "Importiere vorhandene v2.5.1-Projektdateien GitStacks.json idempotent (Quelle nur lesend; überträgt nur project_id).",
+  "stacks.legacy_project_label": "Projekt-ID (Slug)",
+  "stacks.legacy_submit": "Legacy-Stacks importieren",
+  "stacks.legacy_importing": "Importiere…",
+  "stacks.legacy_result_notice": "Legacy-Import für {project}: {imported} importiert, {skipped} übersprungen.",
+
+  "stacks.confirm_remove_title": "Aktiven Stack entfernen?",
+  "stacks.confirm_remove_body":
+    "Laufenden Stack {name} ({id}) über {tier} entfernen? Zuerst wird ein Pre-Flight-Checkpoint erstellt und die Freigabe-ID beim Schließen dieses Dialogs geleert.",
+  "stacks.confirm_remove_accept": "Stack entfernen",
+  "stacks.confirm_delete_title": "Stack-Definition löschen?",
+  "stacks.confirm_delete_body":
+    "Inaktive Stack-Definition {name} ({id}) inklusive Revisions- und Deployment-Verlauf löschen?",
+  "stacks.confirm_delete_accept": "Stack löschen",
+  "stacks.confirm_cancel": "Abbrechen",
+
+  "stacks.status_pending": "ausstehend",
+  "stacks.status_starting": "startet",
+  "stacks.status_deployed": "aktiv",
+  "stacks.status_degraded": "beeinträchtigt",
+  "stacks.status_stopped": "gestoppt",
+  "stacks.status_removed": "entfernt",
+  "stacks.status_failed": "fehlgeschlagen",
+  "stacks.status_succeeded": "erfolgreich",
+  "stacks.status_unknown": "unbekannt",
+};

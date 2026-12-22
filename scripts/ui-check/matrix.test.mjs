@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeTOTPAtStep, decodeBase32 } from "./bootstrap.mjs";
-import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -294,4 +294,65 @@ test("decodeBase32 and computeTOTPAtStep match RFC 6238 SHA-1 test vectors", () 
   assert.throws(() => decodeBase32(""));
   assert.throws(() => decodeBase32("BAD!SEED"));
   assert.throws(() => computeTOTPAtStep(seedB32, -1));
+});
+
+test("stacksRoleCheck verifies admin CRUD/secret/deploy/webhook/legacy controls vs operator read-only and zero leaked secrets", () => {
+  const adminFacts = {
+    definitions: 2,
+    revisions: 1,
+    deployments: 1,
+    rawSecretLeaks: 0,
+    newButtons: 1,
+    editButtons: 2,
+    deleteButtons: 2,
+    secretSaveButtons: 1,
+    deployButtons: 1,
+    webhookRotateButtons: 1,
+    legacyImportButtons: 1,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    definitions: 2,
+    revisions: 1,
+    deployments: 1,
+    rawSecretLeaks: 0,
+    newButtons: 0,
+    editButtons: 0,
+    deleteButtons: 0,
+    secretSaveButtons: 0,
+    deployButtons: 0,
+    webhookRotateButtons: 0,
+    legacyImportButtons: 0,
+    operatorHint: 1,
+  };
+  const seed = { stacks: 2, stackRevisions: 1, stackDeployments: 1 };
+  const okRes = stacksRoleCheck(
+    [
+      { id: "stacks", role: "admin", facts: adminFacts },
+      { id: "stacks", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "stacks-role-rbac");
+  assert.equal(okRes.ok, true);
+
+  const leakedDeploy = stacksRoleCheck(
+    [
+      { id: "stacks", role: "admin", facts: adminFacts },
+      { id: "stacks", role: "operator", facts: { ...operatorFacts, deployButtons: 1 } },
+    ],
+    seed
+  );
+  assert.equal(leakedDeploy?.ok, false);
+
+  const leakedSecret = stacksRoleCheck(
+    [
+      { id: "stacks", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+      { id: "stacks", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.equal(leakedSecret?.ok, false);
+  assert.equal(stacksRoleCheck([], seed), null);
 });

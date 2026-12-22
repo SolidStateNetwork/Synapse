@@ -291,6 +291,7 @@ export async function seedInstance(
     pbsAuthId = "",
     pbsAuthSecret = "",
     onPanicSecrets = null,
+    onStacksSecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -304,6 +305,7 @@ export async function seedInstance(
   const aiEnabled = !modules || modules.includes("ai");
   const backupEnabled = !modules || modules.includes("backup");
   const panicEnabled = !modules || modules.includes("panic");
+  const stacksEnabled = !modules || modules.includes("stacks");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
@@ -320,6 +322,9 @@ export async function seedInstance(
   let panicActions = 0;
   let panicDrills = 0;
   let panicVerifications = 0;
+  let stacks = 0;
+  let stackRevisions = 0;
+  let stackDeployments = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -506,6 +511,75 @@ export async function seedInstance(
     }
   }
 
+  if (stacksEnabled) {
+    const cacheSecret = randomPassword();
+    let rotatedWebhookToken = "";
+    try {
+      await api.call("POST", "/api/v2/stacks", {
+        id: "edge-cache",
+        project_id: "edge-lab",
+        node_id: "local-node",
+        name: "Edge Cache",
+      });
+      await api.call("PUT", "/api/v2/stacks/edge-cache/secrets", {
+        key: "CACHE_AUTH_TOKEN",
+        value: cacheSecret,
+      });
+      const rotRes = await api.call("POST", "/api/v2/stacks/edge-cache/webhook/rotate");
+      rotatedWebhookToken = String(rotRes?.plaintext_token ?? "");
+      if (!rotatedWebhookToken.startsWith("syn_whk_")) {
+        throw new SeedError("edge-cache webhook rotate did not return syn_whk_ token");
+      }
+      await api.call("POST", "/api/v2/stacks/edge-cache/deploy", {
+        compose: [
+          "services:",
+          "  cache:",
+          `    image: redis@sha256:${"a".repeat(64)}`,
+          "    restart: unless-stopped",
+          "    environment:",
+          '      CACHE_AUTH_TOKEN: "${CACHE_AUTH_TOKEN}"',
+          "",
+        ].join("\n"),
+        autonomy_tier: "TIER_2_WORKSPACE_JAIL",
+      });
+      const edgeStatus = await api.call("POST", "/api/v2/stacks/edge-cache/refresh-status");
+      if (edgeStatus?.status !== "deployed") {
+        throw new SeedError(`edge-cache expected status deployed, got ${edgeStatus?.status}`);
+      }
+
+      await api.call("POST", "/api/v2/stacks", {
+        id: "app-proxy",
+        project_id: "observability",
+        node_id: "local-node",
+        name: "App Proxy",
+      });
+      await api.call("POST", "/api/v2/stacks/app-proxy/deploy", {
+        compose: [
+          "services:",
+          "  proxy:",
+          `    image: nginx@sha256:${"b".repeat(64)}`,
+          "    restart: unless-stopped",
+          "    ports:",
+          '      - "127.0.0.1:8088:8080"',
+          "",
+        ].join("\n"),
+        autonomy_tier: "TIER_3_SUPERVISED",
+        approval_id: "apr-seed-stacks-01",
+      });
+      const proxyStatus = await api.call("POST", "/api/v2/stacks/app-proxy/refresh-status");
+      if (proxyStatus?.status !== "deployed") {
+        throw new SeedError(`app-proxy expected status deployed, got ${proxyStatus?.status}`);
+      }
+
+      onStacksSecrets?.([cacheSecret, rotatedWebhookToken]);
+      stacks = 2;
+      stackRevisions = 1;
+      stackDeployments = 1;
+    } catch (err) {
+      throw new SeedError(redact(err.message, [cacheSecret, rotatedWebhookToken]));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -546,5 +620,8 @@ export async function seedInstance(
     panicActions,
     panicDrills,
     panicVerifications,
+    stacks,
+    stackRevisions,
+    stackDeployments,
   };
 }
