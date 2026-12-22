@@ -208,7 +208,10 @@ func (s *Service) UpdateStack(ctx context.Context, actor, stackID string, in Upd
 	return s.store.GetStackDefinition(ctx, cleanID)
 }
 
-// DeleteStack removes a stack definition and cascades its revisions and deployments.
+// DeleteStack removes an inactive stack definition, cascades its revisions and deployments,
+// and performs best-effort cleanup of its Vault keys and staged .env file.
+// Active stacks ("deployed", "starting", or "degraded") return ErrConflict so running
+// containers are never orphaned; operators must run RemoveStack first.
 func (s *Service) DeleteStack(ctx context.Context, actor, stackID string) error {
 	cleanActor, err := validateActor(actor)
 	if err != nil {
@@ -218,9 +221,27 @@ func (s *Service) DeleteStack(ctx context.Context, actor, stackID string) error 
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	def, err := s.store.GetStackDefinition(ctx, cleanID)
+	if err != nil {
+		return err
+	}
+	switch def.CurrentStatus {
+	case "deployed", "starting", "degraded":
+		return ErrConflict
+	}
 	if err := s.store.DeleteStackDefinition(ctx, cleanID); err != nil {
 		return err
 	}
+	if !isNilInterface(s.secrets) {
+		scope := vaultScopeForStack(cleanID)
+		for _, key := range def.SecretKeys {
+			_ = s.secrets.Delete(ctx, scope, key)
+		}
+	}
+	_ = s.unlinkEnvFileJailed(cleanID)
 	s.auditAction(ctx, cleanActor, "stacks.deleted", cleanID, "ok", "Stack definition deleted", map[string]any{
 		"stack_id": cleanID,
 	})

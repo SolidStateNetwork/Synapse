@@ -91,6 +91,15 @@ func (s *Service) RefreshStackStatus(ctx context.Context, stackID string) (Evalu
 // RotateWebhookToken generates a one-time CSPRNG syn_whk_<48-hex> token, persists only
 // its lowercase SHA-256 hex digest and short display prefix, and enables webhooks.
 func (s *Service) RotateWebhookToken(ctx context.Context, stackID string) (string, error) {
+	return s.RotateWebhookTokenBy(ctx, "system", stackID)
+}
+
+// RotateWebhookTokenBy rotates a stack's webhook token while attributing the audit entry to actor.
+func (s *Service) RotateWebhookTokenBy(ctx context.Context, actor, stackID string) (string, error) {
+	cleanActor, err := validateActor(actor)
+	if err != nil {
+		return "", err
+	}
 	cleanID, err := validateSlug(stackID)
 	if err != nil {
 		return "", err
@@ -113,7 +122,7 @@ func (s *Service) RotateWebhookToken(ctx context.Context, stackID string) (strin
 	if err := s.store.UpdateStackDefinition(ctx, def); err != nil {
 		return "", err
 	}
-	s.auditAction(ctx, "system", "stacks.webhook.rotated", cleanID, "ok", "Stack webhook token rotated", map[string]any{
+	s.auditAction(ctx, cleanActor, "stacks.webhook.rotated", cleanID, "ok", "Stack webhook token rotated", map[string]any{
 		"stack_id": cleanID, "prefix": def.WebhookKeyPrefix,
 	})
 	return plaintext, nil
@@ -121,6 +130,15 @@ func (s *Service) RotateWebhookToken(ctx context.Context, stackID string) (strin
 
 // DisableWebhook clears stored webhook hash/prefix metadata and disables webhook triggers.
 func (s *Service) DisableWebhook(ctx context.Context, stackID string) error {
+	return s.DisableWebhookBy(ctx, "system", stackID)
+}
+
+// DisableWebhookBy disables a stack's webhook while attributing the audit entry to actor.
+func (s *Service) DisableWebhookBy(ctx context.Context, actor, stackID string) error {
+	cleanActor, err := validateActor(actor)
+	if err != nil {
+		return err
+	}
 	cleanID, err := validateSlug(stackID)
 	if err != nil {
 		return err
@@ -136,7 +154,7 @@ func (s *Service) DisableWebhook(ctx context.Context, stackID string) error {
 	if err := s.store.UpdateStackDefinition(ctx, def); err != nil {
 		return err
 	}
-	s.auditAction(ctx, "system", "stacks.webhook.disabled", cleanID, "ok", "Stack webhook disabled", map[string]any{
+	s.auditAction(ctx, cleanActor, "stacks.webhook.disabled", cleanID, "ok", "Stack webhook disabled", map[string]any{
 		"stack_id": cleanID,
 	})
 	return nil

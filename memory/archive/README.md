@@ -31,3 +31,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-032](./BLACKBOX-BB-032.md) — rotated unchanged during the P6 Slice 2c opt-in panic module, no-core break-glass CLI, `/api/v2/panic/*` shadow API, and live fallback drill delivery.
 - [BB-033](./BLACKBOX-BB-033.md) — rotated unchanged during the P7 Slice 1a `ADR-034` and stateless `module.v1` gated Docker Compose stacks engine delivery.
 - [BB-034](./BLACKBOX-BB-034.md) — rotated unchanged during the P7 Slice 1b forward-only SQLite migration `0013_p7_stacks.sql` and taboo-safe `internal/stackssvc` Core service delivery.
+- [BB-035](./BLACKBOX-BB-035.md) — rotated unchanged during the P7 Slice 1c opt-in `synapse module stacks` CLI/supervisor wiring, closed-by-default runtime adapter, `/api/v2/stacks/*` shadow API, webhook redeploy, and compiled-binary smoke test delivery.
