@@ -23,6 +23,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
 	"github.com/SolidStateNetwork/Synapse/internal/panicsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
+	"github.com/SolidStateNetwork/Synapse/internal/stackssvc"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/ui"
@@ -74,6 +75,7 @@ type Dependencies struct {
 	Backups      *backupsvc.Service
 	OpsGuard     *opsguard.Service
 	Panic        *panicsvc.Service
+	Stacks       *stackssvc.Service
 	Secrets      mcp.SecretStore
 	MCP          *mcp.Server
 	UI           http.Handler
@@ -234,7 +236,13 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleCheckpointsRoute(w, r)
 		case "/api/v2/firewall":
 			s.handleFirewallRoute(w, r)
+		case "/api/v2/stacks":
+			s.handleStacksRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/stacks/") {
+				s.handleStacksSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/panic/") {
 				s.handlePanicSubpath(w, r)
 				return

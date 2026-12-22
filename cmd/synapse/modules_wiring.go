@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
 	"github.com/SolidStateNetwork/Synapse/internal/panicsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
+	"github.com/SolidStateNetwork/Synapse/internal/stackssvc"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
@@ -33,6 +33,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/logs"
 	panicmod "github.com/SolidStateNetwork/Synapse/modules/panic"
+	"github.com/SolidStateNetwork/Synapse/modules/stacks"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
 	"github.com/SolidStateNetwork/Synapse/modules/widgets"
 )
@@ -115,6 +116,9 @@ func initSupervisorAndModules(
 	if enabledSet[panicmod.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: panicmod.ModuleName, AllowedRights: nil})
 	}
+	if enabledSet[stacks.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: stacks.ModuleName, AllowedRights: nil})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -144,6 +148,7 @@ type domainServices struct {
 	backups  *backupsvc.Service
 	opsGuard *opsguard.Service
 	panicSvc *panicsvc.Service
+	stacks   *stackssvc.Service
 	stop     func()
 }
 
@@ -329,6 +334,23 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init panic service: %w", err)
 	}
+	var stacksCaller stackssvc.ModuleCaller
+	if enabledSet[stacks.ModuleName] && cfg.sup != nil {
+		stacksCaller = cfg.sup
+	}
+	stkSvc, err := stackssvc.New(stackssvc.Config{
+		Store:        cfg.store,
+		Audit:        cfg.audit,
+		Outbox:       cfg.outbox,
+		ModuleCaller: stacksCaller,
+		Secrets:      cfg.vault,
+		Checkpoints:  &opsguardCheckpointCoordinator{og: ogSvc},
+		Runtime:      newStacksRuntime(cfg.dataDir),
+		DataDir:      cfg.dataDir,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init stacks service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -379,73 +401,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		backups:  bsvc,
 		opsGuard: ogSvc,
 		panicSvc: psvc,
+		stacks:   stkSvc,
 		stop:     stopStarted,
 	}, nil
-}
-
-type opsguardFirewallCoordinator struct {
-	og *opsguard.Service
-}
-
-func (c *opsguardFirewallCoordinator) ApplyLockdown(
-	ctx context.Context,
-	actor, projectID, nodeID, profile string,
-	shieldPorts []int,
-	sshPort int,
-) (string, error) {
-	ssh := sshPort
-	if ssh <= 0 {
-		ssh = panicsvc.DefaultSSHPort
-	}
-	view, err := c.og.ApplyFirewallAction(ctx, actor, opsguard.FirewallActionInput{
-		ProjectID: projectID,
-		NodeID:    nodeID,
-		Action:    "set_profile",
-		Profile:   profile,
-		SSHPort:   &ssh,
-	})
-	if err != nil {
-		return "", err
-	}
-	preLockdownCheckpointID := view.CheckpointID
-	for _, p := range shieldPorts {
-		if p < 1 || p > 65535 || p == ssh || slices.Contains(view.Policy.ShieldedPorts, p) {
-			continue
-		}
-		port := p
-		updated, sErr := c.og.ApplyFirewallAction(ctx, actor, opsguard.FirewallActionInput{
-			ProjectID: projectID,
-			NodeID:    nodeID,
-			Action:    "shield_port",
-			Port:      &port,
-		})
-		if sErr != nil {
-			return "", sErr
-		}
-		view = updated
-	}
-	return preLockdownCheckpointID, nil
-}
-
-func (c *opsguardFirewallCoordinator) ReleaseLockdown(
-	ctx context.Context,
-	actor, projectID, nodeID, checkpointID string,
-	sshPort int,
-) error {
-	if trimmed := strings.TrimSpace(checkpointID); trimmed != "" {
-		_, _, err := c.og.RollbackCheckpoint(ctx, actor, trimmed)
-		return err
-	}
-	ssh := sshPort
-	if ssh <= 0 {
-		ssh = panicsvc.DefaultSSHPort
-	}
-	_, err := c.og.ApplyFirewallAction(ctx, actor, opsguard.FirewallActionInput{
-		ProjectID: projectID,
-		NodeID:    nodeID,
-		Action:    "set_profile",
-		Profile:   opsguard.ProfileWebStandard,
-		SSHPort:   &ssh,
-	})
-	return err
 }

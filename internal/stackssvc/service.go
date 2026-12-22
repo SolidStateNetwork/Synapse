@@ -398,6 +398,18 @@ func (s *Service) ModuleAvailable(ctx context.Context) bool {
 	return err == nil && (m.Status == "healthy" || m.Status == "degraded") && m.CircuitState != "open"
 }
 
+// DockerAvailable reports whether the optional external Docker Engine is available for nodeID (ADR-010, N7).
+func (s *Service) DockerAvailable(ctx context.Context, nodeID string) bool {
+	if isNilInterface(s.runtime) {
+		return false
+	}
+	cleanNode, err := validateSlug(nodeID)
+	if err != nil {
+		return false
+	}
+	return s.runtime.DockerAvailable(ctx, cleanNode)
+}
+
 func (s *Service) auditAction(ctx context.Context, actor, action, target, status, summary string, details map[string]any) {
 	_, _ = s.audit.Append(ctx, audit.EntryInput{
 		Timestamp: s.clock().UTC(),

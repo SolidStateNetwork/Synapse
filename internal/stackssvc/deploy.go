@@ -158,6 +158,9 @@ func (s *Service) applyComposeRevision(
 	if preTier == "" {
 		preTier = AutonomyTier2WorkspaceJail
 	}
+	if valResp.HasBindMounts || valResp.HasHostPorts {
+		preTier = AutonomyTier3Supervised
+	}
 	// Pre-Vault ADR-002 gate: block TIER_3_SUPERVISED without decrypting Vault secrets.
 	if (callerTier == AutonomyTier3Supervised || preTier == AutonomyTier3Supervised) && approvalID == "" {
 		s.recordSimpleDeployment(ctx, def, action, "blocked", actor, preTier, "", "", "approval required", "approval_required", nil, nil)
@@ -204,6 +207,9 @@ func (s *Service) applyComposeRevision(
 	requiredTier := planResp.RequiredAutonomyTier
 	if requiredTier == "" {
 		requiredTier = AutonomyTier2WorkspaceJail
+	}
+	if valResp.HasBindMounts || valResp.HasHostPorts {
+		requiredTier = AutonomyTier3Supervised
 	}
 
 	// 4. Re-check ADR-002 autonomy-tier gate after env-hash diff (e.g. .env-only secret rotation).
