@@ -1,6 +1,6 @@
 # ADR-034: P7 Gated Docker Compose Stacks Module and Optional Docker Engine Boundary
 
-- **Status:** Accepted (`Slice 1a–1c`)
+- **Status:** Accepted (`Slice 1a–1d`)
 - **Date:** 2026-12-21
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `N4`, `N7`, `ADR-002`, `ADR-004`, `ADR-010`, `ADR-013`, `ADR-018`, `ADR-026`–`ADR-033`, `docs/contracts/module.v1.md`
@@ -22,8 +22,7 @@ Phase `P7` begins the replacement of Dockge (Class `(a)`) and the legacy TypeScr
 
 ## Consequences
 
-- `Slice 1a–1c` deliver the offline-testable `48`th and `49`th first-party Go packages (`modules/stacks`, `internal/stackssvc`), Core SQLite migration `0013_p7_stacks.sql`, opt-in `synapse module stacks` CLI/supervisor wiring, closed-by-default runtime adapter (`0` `-v`/`--volumes`, atomic `0600` compose/`.env` staging), and authenticated `/api/v2/stacks/*` shadow API + header-only webhook redeploy with zero `go.mod`/`go.sum`, UI, or taboo-path changes; default `--modules` stays `echo`.
-- `Slice 1d` adds the bilingual embedded Stacks shadow UI on top of `/api/v2/stacks/*`.
+- `Slice 1a–1d` deliver the offline-testable `48`th and `49`th first-party Go packages (`modules/stacks`, `internal/stackssvc`), Core SQLite migration `0013_p7_stacks.sql`, opt-in `synapse module stacks` CLI/supervisor wiring, closed-by-default runtime adapter (`0` `-v`/`--volumes`, atomic `0600` compose/`.env` staging), authenticated `/api/v2/stacks/*` shadow API + header-only webhook redeploy, and the bilingual (`de`/`en`, informal `"du"`) embedded Stacks shadow tab (`ui/` -> `internal/ui/static/`, `260/260` `scripts/ui-check/` Playwright + WCAG 2.1 AA `axe` checks with loopback fake Docker runtime) with zero `go.mod`/`go.sum`, `ui/src/styles.css`, or taboo-path changes; default `--modules` stays `echo`.
 - Running Dockge remains untouched until `P7` passes the mandatory Replacement Gate (parallel shadow run, fault drill, rollback plan, explicit sign-off by the project owner, warm standby, and `[BB-XXX]` record).
 
 ## Alternatives Considered

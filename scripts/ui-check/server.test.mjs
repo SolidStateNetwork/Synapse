@@ -22,6 +22,7 @@ import {
   startFakeAIServer,
   startFakeGatewayServer,
   startFakePBSServer,
+  startFakeStacksRuntimeServer,
 } from "./server.mjs";
 
 test("parseListenLine extracts the loopback base URL from the synapse stderr banner", () => {
@@ -325,5 +326,46 @@ test("startFakePBSServer enforces PBSAPIToken auth, returns 404 on unknown route
     assert.equal(taskJson.data[0].status, "OK");
   } finally {
     await pbs.close();
+  }
+});
+
+test("startFakeStacksRuntimeServer handles /docker-available, /apply, /containers, /remove, and 404", async () => {
+  const rt = await startFakeStacksRuntimeServer();
+  try {
+    assert.match(rt.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    const avail = await (await fetch(`${rt.url}/docker-available`)).json();
+    assert.equal(avail.docker_available, true);
+
+    const unknown = await fetch(`${rt.url}/unknown`);
+    assert.equal(unknown.status, 404);
+
+    const applyRes = await fetch(`${rt.url}/apply`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        stack_id: "edge-cache",
+        compose_text: "services:\n  cache:\n    image: redis@sha256:" + "a".repeat(64) + "\n",
+        env_file_path: "/nonexistent/.env",
+      }),
+    });
+    assert.equal(applyRes.status, 200);
+
+    const ctrs = await (await fetch(`${rt.url}/containers?node_id=local-node&stack_id=edge-cache`)).json();
+    assert.equal(ctrs.containers.length, 1);
+    assert.equal(ctrs.containers[0].service, "cache");
+    assert.equal(ctrs.containers[0].state, "running");
+    assert.equal(ctrs.containers[0].health, "healthy");
+
+    const rmRes = await fetch(`${rt.url}/remove`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stack_id: "edge-cache" }),
+    });
+    assert.equal(rmRes.status, 200);
+
+    const after = await (await fetch(`${rt.url}/containers?node_id=local-node&stack_id=edge-cache`)).json();
+    assert.deepEqual(after.containers, []);
+  } finally {
+    await rt.close();
   }
 });

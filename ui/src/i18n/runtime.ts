@@ -136,6 +136,14 @@ export function localizeApiError(
     if (err.status === 422 && serverMsg.includes("invalid break-glass TOTP code")) {
       return tFn("panic.err_totp_invalid_code");
     }
+    if (err.status === 422) {
+      if (serverMsg.includes("compose specification validation failed")) {
+        return tFn("stacks.err_validation_failed");
+      }
+      if (serverMsg.includes("missing required stack environment variable")) {
+        return tFn("stacks.err_missing_env_var");
+      }
+    }
     if (err.status === 409) {
       if (serverMsg.includes("replayed break-glass TOTP code")) {
         return tFn("panic.err_totp_replayed");
@@ -145,6 +153,15 @@ export function localizeApiError(
       }
       if (serverMsg.includes("break-glass TOTP not configured")) {
         return tFn("panic.err_totp_not_configured");
+      }
+      if (serverMsg.includes("approval required for TIER_3_SUPERVISED stack operation")) {
+        return tFn("stacks.err_approval_required");
+      }
+      if (serverMsg.includes("stack resource conflict")) {
+        return tFn("stacks.err_conflict");
+      }
+      if (serverMsg.includes("stack resource limit reached")) {
+        return tFn("stacks.err_capacity");
       }
     }
     if (err.status === 400) {
@@ -161,11 +178,22 @@ export function localizeApiError(
     if (err.status === 413 && serverMsg.includes("break-glass bundle exceeds size limit")) {
       return tFn("panic.err_bundle_too_large");
     }
-    if (
-      err.status === 503 &&
-      (serverMsg.includes("module not running") || serverMsg.includes("module unavailable"))
-    ) {
-      return tFn("error.module_not_running");
+    if (err.status === 503) {
+      if (serverMsg.includes("module not running") || serverMsg.includes("module unavailable")) {
+        return tFn("error.module_not_running");
+      }
+      if (serverMsg.includes("docker engine unavailable")) {
+        return tFn("stacks.err_docker_unavailable");
+      }
+      if (serverMsg.includes("pre-flight checkpoint unavailable")) {
+        return tFn("stacks.err_checkpoint_unavailable");
+      }
+      if (serverMsg.includes("stack secret store unavailable")) {
+        return tFn("stacks.err_secret_store_unavailable");
+      }
+    }
+    if (err.status === 502 && serverMsg.includes("stack runtime operation failed")) {
+      return tFn("stacks.err_runtime_failed");
     }
     return err.serverError || err.message;
   }

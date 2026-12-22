@@ -482,3 +482,53 @@ test("P6 Slice 2d Panic catalog: bilingual panic.* keys, shadow copy, and exact 
     }
   }
 });
+
+test("P7 Slice 1d Stacks catalog: bilingual stacks.* keys, shadow copy, and exact error localization (422 never 401)", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+
+  for (const key of [
+    "tabs.stacks",
+    "stacks.title",
+    "stacks.shadow_banner",
+    "stacks.module_unavailable",
+    "stacks.docker_unavailable",
+    "stacks.operator_hint",
+    "stacks.defs_title",
+    "stacks.revs_title",
+    "stacks.deps_title",
+    "stacks.confirm_remove_body",
+    "stacks.confirm_delete_body",
+  ]) {
+    assert.ok(key in en, `missing en['${key}']`);
+    assert.ok(key in de, `missing de['${key}']`);
+  }
+  for (const token of [/ADR-010/, /ADR-018/, /ADR-034/, /Dockge/, /P7/]) {
+    assert.match(en["stacks.shadow_banner"], token);
+    assert.match(de["stacks.shadow_banner"], token);
+  }
+  assert.equal(extractPlaceholders(en["stacks.confirm_remove_body"]).includes("token"), false);
+  assert.equal(extractPlaceholders(en["stacks.confirm_remove_body"]).includes("secret"), false);
+
+  const cases: Array<[number, string, keyof typeof en]> = [
+    [409, "approval required for TIER_3_SUPERVISED stack operation", "stacks.err_approval_required"],
+    [409, "stack resource conflict", "stacks.err_conflict"],
+    [409, "stack resource limit reached", "stacks.err_capacity"],
+    [422, "compose specification validation failed", "stacks.err_validation_failed"],
+    [422, "missing required stack environment variable", "stacks.err_missing_env_var"],
+    [503, "stacks module unavailable", "error.module_not_running"],
+    [503, "docker engine unavailable", "stacks.err_docker_unavailable"],
+    [503, "pre-flight checkpoint unavailable", "stacks.err_checkpoint_unavailable"],
+    [503, "stack secret store unavailable", "stacks.err_secret_store_unavailable"],
+    [502, "stack runtime operation failed", "stacks.err_runtime_failed"],
+  ];
+  for (const [status, serverError, expectedKey] of cases) {
+    const err = new ApiV2Error(serverError, { status, serverError });
+    assert.equal(localizeApiError(err, tDe), de[expectedKey], `de ${status} ${serverError}`);
+    assert.equal(localizeApiError(err, tEn), en[expectedKey], `en ${status} ${serverError}`);
+    if (status === 422) {
+      assert.notEqual(localizeApiError(err, tEn), en["error.http_401"]);
+      assert.notEqual(localizeApiError(err, tDe), de["error.http_401"]);
+    }
+  }
+});

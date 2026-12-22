@@ -9,7 +9,7 @@ test("defaults: spawned mode with full matrix", () => {
   assert.equal(opts.binary, null);
   assert.equal(opts.build, true);
   assert.equal(opts.buildUi, false);
-  assert.deepEqual(opts.modules, ["echo", "widgets", "status", "health", "alerts", "logs", "ai", "backup", "panic"]);
+  assert.deepEqual(opts.modules, ["echo", "widgets", "status", "health", "alerts", "logs", "ai", "backup", "panic", "stacks"]);
   assert.deepEqual(opts.widths, [1440, 390]);
   assert.deepEqual(opts.langs, ["de", "en"]);
   assert.deepEqual(opts.roles, ["admin", "operator"]);

@@ -4,6 +4,7 @@ import { backupsDe } from "./backupsDe.ts";
 import type { TranslationCatalog } from "./en.ts";
 import { logsDe } from "./logsDe.ts";
 import { panicDe } from "./panicDe.ts";
+import { stacksDe } from "./stacksDe.ts";
 
 export const de: TranslationCatalog = {
   ...aiDe,
@@ -11,6 +12,7 @@ export const de: TranslationCatalog = {
   ...backupsDe,
   ...logsDe,
   ...panicDe,
+  ...stacksDe,
   "lang.group_label": "Sprache wählen",
   "lang.switch_de": "DE — Deutsch",
   "lang.switch_en": "EN — Englisch",

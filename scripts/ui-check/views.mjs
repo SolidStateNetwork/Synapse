@@ -17,6 +17,7 @@ export const TAB_LABELS = {
   ai: "tabs.ai",
   backups: "tabs.backups",
   panic: "tabs.panic",
+  stacks: "tabs.stacks",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -1304,6 +1305,116 @@ export const VIEWS = [
       const val = await h.page.locator("#panic-transition-totp").inputValue();
       if (val !== "") {
         throw new Error("Closing panic ConfirmModal must clear the TOTP code input");
+      }
+    },
+  },
+  {
+    id: "stacks",
+    phase: "session",
+    roles: BOTH,
+    tab: "stacks",
+    seeded: true,
+    description: "Compose Stacks shadow tab with definitions, revisions, deployments, and strict admin/operator RBAC",
+    labels: [
+      "stacks.title",
+      "stacks.defs_title",
+      "stacks.revs_title",
+      "stacks.deps_title",
+      "stacks.action_create_new",
+      "stacks.action_edit",
+      "stacks.action_delete",
+      "stacks.secret_save_submit",
+      "stacks.deploy_submit",
+      "stacks.webhook_rotate_button",
+      "stacks.legacy_submit",
+      "stacks.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("stacks");
+      await heading(h, "stacks.title");
+      await heading(h, "stacks.defs_title");
+      await heading(h, "stacks.revs_title", { exact: false });
+      await heading(h, "stacks.deps_title", { exact: false });
+      if (h.seeded && h.stacksSeeded !== false) {
+        await h.page.locator("section[aria-labelledby=stacks-defs-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=stacks-revs-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=stacks-deps-heading] tbody tr td[data-label]").first().waitFor();
+        if (await h.hasStacksSecretLeak()) {
+          throw new Error("Seeded stack Vault secret or webhook token leaked into Stacks DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const defsSection = h.page.locator("section[aria-labelledby=stacks-defs-heading]");
+      const revsSection = h.page.locator("section[aria-labelledby=stacks-revs-heading]");
+      const depsSection = h.page.locator("section[aria-labelledby=stacks-deps-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      return {
+        definitions: await countRows(defsSection),
+        revisions: await countRows(revsSection),
+        deployments: await countRows(depsSection),
+        rawSecretLeaks: Number(await h.hasStacksSecretLeak()),
+        newButtons: await h.page.locator("#stacks-new-btn").count(),
+        editButtons: await defsSection.getByRole("button", { name: h.re("stacks.action_edit") }).count(),
+        deleteButtons: await defsSection.getByRole("button", { name: h.re("stacks.action_delete") }).count(),
+        secretSaveButtons: await h.page.getByRole("button", { name: h.re("stacks.secret_save_submit") }).count(),
+        deployButtons: await h.page.getByRole("button", { name: h.re("stacks.deploy_submit") }).count(),
+        webhookRotateButtons: await h.page.getByRole("button", { name: h.re("stacks.webhook_rotate_button") }).count(),
+        legacyImportButtons: await h.page.getByRole("button", { name: h.re("stacks.legacy_submit") }).count(),
+        operatorHint: await h.page.getByText(h.re("stacks.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "stacks-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "stacks",
+    seeded: true,
+    description: "Stack definition edit form opened from the definitions table (Escape closes cleanly)",
+    labels: ["stacks.action_edit", "stacks.form_edit_title"],
+    prepare: async (h) => {
+      await h.tab("stacks");
+      const defsSection = h.page.locator("section[aria-labelledby=stacks-defs-heading]");
+      await defsSection.getByRole("button", { name: h.re("stacks.action_edit") }).first().click();
+      await h.page.locator("#stacks-form-name").waitFor();
+      await heading(h, "stacks.form_edit_title", { exact: false });
+      if (await h.hasStacksSecretLeak()) {
+        throw new Error("Seeded stack secret leaked into stacks-edit DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await h.page.locator("#stacks-form-name").press("Escape");
+      await h.page.locator("#stacks-form-name").waitFor({ state: "hidden" });
+    },
+  },
+  {
+    id: "stacks-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "stacks",
+    seeded: true,
+    description: "Remove active stack ConfirmModal for app-proxy (clears approval ID on Escape without leaking)",
+    labels: ["stacks.remove_button"],
+    prepare: async (h) => {
+      await h.tab("stacks");
+      await h.page.locator("#stacks-select").selectOption("app-proxy");
+      await h.page.locator("#stacks-remove-approval-id").fill("apr-check-remove-01");
+      await openDialog(h, h.page.locator("#stacks-remove-btn"));
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (dialogText.includes("apr-check-remove-01")) {
+        throw new Error("ConfirmModal must never echo the entered approval ID");
+      }
+      if (await h.hasStacksSecretLeak()) {
+        throw new Error("Seeded stack secret leaked into stacks-confirm DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await closeDialog(h);
+      const val = await h.page.locator("#stacks-remove-approval-id").inputValue();
+      if (val !== "") {
+        throw new Error("Closing stacks ConfirmModal must clear #stacks-remove-approval-id");
       }
     },
   },

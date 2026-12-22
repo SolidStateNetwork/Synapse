@@ -27,8 +27,10 @@ function makeHelpers({
   aiSeeded,
   backupsSeeded,
   panicSeeded,
+  stacksSeeded,
   checkBackupSecretLeak,
   checkPanicSecretLeak,
+  checkStacksSecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -41,6 +43,7 @@ function makeHelpers({
     aiSeeded,
     backupsSeeded,
     panicSeeded,
+    stacksSeeded,
     hasBackupSecretLeak: async () =>
       Boolean(
         checkBackupSecretLeak?.(
@@ -50,6 +53,12 @@ function makeHelpers({
     hasPanicSecretLeak: async () =>
       Boolean(
         checkPanicSecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasStacksSecretLeak: async () =>
+      Boolean(
+        checkStacksSecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -129,8 +138,10 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     aiSeeded: ctx.aiSeeded,
     backupsSeeded: ctx.backupsSeeded,
     panicSeeded: ctx.panicSeeded,
+    stacksSeeded: ctx.stacksSeeded,
     checkBackupSecretLeak: ctx.checkBackupSecretLeak,
     checkPanicSecretLeak: ctx.checkPanicSecretLeak,
+    checkStacksSecretLeak: ctx.checkStacksSecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -448,6 +459,50 @@ export function panicRoleCheck(rows, seedFacts) {
     id: "panic-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectStates} state(s), ${expectActions} action(s), ${expectDrills} drill(s), ${expectVerifications} verification(s) + TOTP/transition/bundle/drill controls and 0 leaked seeds (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked seeds (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+export function stacksRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "stacks" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.stacks || admin.length === 0 || operator.length === 0) return null;
+  const expectDefs = seedFacts.stacks;
+  const expectRevs = seedFacts.stackRevisions ?? 0;
+  const expectDeps = seedFacts.stackDeployments ?? 0;
+  const sharedOk = (f) =>
+    f.definitions >= expectDefs &&
+    f.revisions >= expectRevs &&
+    f.deployments >= expectDeps &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newButtons === 1 &&
+      f.editButtons === expectDefs &&
+      f.deleteButtons === expectDefs &&
+      f.secretSaveButtons === 1 &&
+      f.deployButtons === 1 &&
+      f.webhookRotateButtons === 1 &&
+      f.legacyImportButtons === 1 &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newButtons === 0 &&
+      f.editButtons === 0 &&
+      f.deleteButtons === 0 &&
+      f.secretSaveButtons === 0 &&
+      f.deployButtons === 0 &&
+      f.webhookRotateButtons === 0 &&
+      f.legacyImportButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "stacks-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectDefs} stack(s), >=${expectRevs} rev(s), >=${expectDeps} deploy(s) + CRUD/secret/deploy/webhook/legacy controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked secrets (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 
