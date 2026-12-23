@@ -47,8 +47,8 @@ func TestMigration0013FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 13 {
-			t.Fatalf("applied=%d LatestSchemaVersion=%d, want 13", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 13 {
+			t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 13", len(applied), LatestSchemaVersion)
 		}
 		if applied[12].Version != 13 || applied[12].Name != "p7_stacks" {
 			t.Fatalf("unexpected v13 migration metadata: %+v", applied[12])
@@ -111,7 +111,6 @@ func TestMigration0013FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 	t.Run("upgrade-v12-to-v13-and-checksum-immutability", func(t *testing.T) {
 		dir := t.TempDir()
 		dbPath := filepath.Join(dir, DefaultDBFilename)
-
 		all, err := LoadMigrationsFromFS(embeddedMigrationsFS, "migrations")
 		if err != nil {
 			t.Fatal(err)
@@ -125,7 +124,6 @@ func TestMigration0013FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 		if len(upToV12) != 12 {
 			t.Fatalf("expected 12 migrations up to v12, got %d", len(upToV12))
 		}
-
 		raw, err := sql.Open("sqlite", buildFileSQLiteDSN(dbPath, true))
 		if err != nil {
 			t.Fatal(err)
@@ -134,31 +132,22 @@ func TestMigration0013FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 			_ = raw.Close()
 			t.Fatalf("apply 0001..0012: %v", err)
 		}
-		if _, err := raw.ExecContext(
-			ctx,
-			`INSERT INTO projects (id, name, description, source, created_at, updated_at)
-			 VALUES ('proj-keep', 'Keep', '', 'native', '2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z')`,
-		); err != nil {
+		if _, err := raw.ExecContext(ctx, `INSERT INTO projects (id, name, description, source, created_at, updated_at) VALUES ('proj-keep', 'Keep', '', 'native', '2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z')`); err != nil {
 			_ = raw.Close()
 			t.Fatalf("seed project row: %v", err)
 		}
-		if _, err := raw.ExecContext(
-			ctx,
-			`INSERT INTO panic_states (node_id, current_level, updated_at)
-			 VALUES ('node-keep', 'DEFCON_5', '2026-12-20T00:00:00Z')`,
-		); err != nil {
+		if _, err := raw.ExecContext(ctx, `INSERT INTO panic_states (node_id, current_level, updated_at) VALUES ('node-keep', 'DEFCON_5', '2026-12-20T00:00:00Z')`); err != nil {
 			_ = raw.Close()
 			t.Fatalf("seed panic_states row: %v", err)
 		}
 		_ = raw.Close()
-
 		st, err := OpenDataDir(ctx, dir)
 		if err != nil {
 			t.Fatalf("upgrade v12->v13: %v", err)
 		}
 		applied, err := st.AppliedMigrations(ctx)
-		if err != nil || len(applied) != 13 || applied[12].Version != 13 {
-			t.Fatalf("expected 13 migrations after upgrade, got len=%d err=%v", len(applied), err)
+		if err != nil || len(applied) != LatestSchemaVersion || applied[12].Version != 13 {
+			t.Fatalf("expected %d migrations after upgrade (including v13), got len=%d err=%v", LatestSchemaVersion, len(applied), err)
 		}
 		var projCnt, panicCnt int
 		if err := st.ReaderDB().QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE id='proj-keep'`).Scan(&projCnt); err != nil || projCnt != 1 {
@@ -167,14 +156,10 @@ func TestMigration0013FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 		if err := st.ReaderDB().QueryRowContext(ctx, `SELECT count(*) FROM panic_states WHERE node_id='node-keep'`).Scan(&panicCnt); err != nil || panicCnt != 1 {
 			t.Fatalf("panic_states row lost after upgrade: cnt=%d err=%v", panicCnt, err)
 		}
-		if _, err := st.WriterDB().ExecContext(
-			ctx,
-			`UPDATE schema_migrations SET checksum='0000000000000000000000000000000000000000000000000000000000000000' WHERE version=13`,
-		); err != nil {
+		if _, err := st.WriterDB().ExecContext(ctx, `UPDATE schema_migrations SET checksum='0000000000000000000000000000000000000000000000000000000000000000' WHERE version=13`); err != nil {
 			t.Fatal(err)
 		}
 		_ = st.Close()
-
 		if _, err := OpenDataDir(ctx, dir); !errors.Is(err, ErrMigrationChecksumMismatch) {
 			t.Fatalf("expected ErrMigrationChecksumMismatch on tampered v13 checksum, got %v", err)
 		}
