@@ -14,15 +14,18 @@ import (
 
 // ExecuteRolloutInput defines parameters for ExecuteRollout.
 type ExecuteRolloutInput struct {
-	PipelineID      string          `json:"pipeline_id"`
-	Actor           string          `json:"actor"`
-	AutonomyTier    string          `json:"autonomy_tier,omitempty"`
-	ApprovalID      string          `json:"approval_id,omitempty"`
-	ArtifactRef     string          `json:"artifact_ref"`
-	ArtifactSHA256  string          `json:"artifact_sha256"`
-	AllowSameDigest bool            `json:"allow_same_digest,omitempty"`
-	Summary         string          `json:"summary,omitempty"`
-	DesiredTopology *TopologyBundle `json:"desired_topology,omitempty"`
+	PipelineID        string            `json:"pipeline_id"`
+	Actor             string            `json:"actor"`
+	AutonomyTier      string            `json:"autonomy_tier,omitempty"`
+	ApprovalID        string            `json:"approval_id,omitempty"`
+	ArtifactRef       string            `json:"artifact_ref"`
+	ArtifactSHA256    string            `json:"artifact_sha256"`
+	AllowSameDigest   bool              `json:"allow_same_digest,omitempty"`
+	Summary           string            `json:"summary,omitempty"`
+	DesiredTopology   *TopologyBundle   `json:"desired_topology,omitempty"`
+	CurrentServices   []TopologyService `json:"current_services,omitempty"`
+	CurrentCartridges []string          `json:"current_cartridges,omitempty"`
+	CurrentRoutes     []TopologyRoute   `json:"current_routes,omitempty"`
 }
 
 func decodeCanaryProbe(raw string) CanaryProbeSpec {
@@ -190,7 +193,12 @@ func (s *Service) ExecuteRollout(ctx context.Context, in ExecuteRolloutInput) (s
 		if in.DesiredTopology == nil {
 			return store.CommitDeployOutcomeResult{}, ErrTopologySignatureInvalid
 		}
-		drift, derr := s.VerifyTopologyDrift(ctx, pipe.ProjectID, VerifyTopologyDriftInput{DesiredBundle: *in.DesiredTopology})
+		drift, derr := s.VerifyTopologyDrift(ctx, pipe.ProjectID, VerifyTopologyDriftInput{
+			DesiredBundle:     *in.DesiredTopology,
+			CurrentServices:   in.CurrentServices,
+			CurrentCartridges: in.CurrentCartridges,
+			CurrentRoutes:     in.CurrentRoutes,
+		})
 		if derr != nil {
 			return store.CommitDeployOutcomeResult{}, derr
 		}

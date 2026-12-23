@@ -13,6 +13,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/logsvc"
@@ -29,6 +30,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
 	"github.com/SolidStateNetwork/Synapse/modules/backup"
+	"github.com/SolidStateNetwork/Synapse/modules/deploy"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/logs"
@@ -119,6 +121,9 @@ func initSupervisorAndModules(
 	if enabledSet[stacks.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: stacks.ModuleName, AllowedRights: nil})
 	}
+	if enabledSet[deploy.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: deploy.ModuleName, AllowedRights: nil})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -149,6 +154,7 @@ type domainServices struct {
 	opsGuard *opsguard.Service
 	panicSvc *panicsvc.Service
 	stacks   *stackssvc.Service
+	deploy   *deploysvc.Service
 	stop     func()
 }
 
@@ -351,6 +357,23 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init stacks service: %w", err)
 	}
+	var deployCaller deploysvc.ModuleCaller
+	if enabledSet[deploy.ModuleName] && cfg.sup != nil {
+		deployCaller = cfg.sup
+	}
+	depSvc, err := deploysvc.New(deploysvc.Config{
+		Store:        cfg.store,
+		Audit:        cfg.audit,
+		Outbox:       cfg.outbox,
+		ModuleCaller: deployCaller,
+		Secrets:      cfg.vault,
+		Subkeys:      cfg.vault,
+		Checkpoints:  &opsguardCheckpointCoordinator{og: ogSvc},
+		Applier:      newDeployTargetApplier(cfg.dataDir),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init deploy service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -402,6 +425,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		opsGuard: ogSvc,
 		panicSvc: psvc,
 		stacks:   stkSvc,
+		deploy:   depSvc,
 		stop:     stopStarted,
 	}, nil
 }

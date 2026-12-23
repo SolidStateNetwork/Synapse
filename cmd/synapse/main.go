@@ -30,6 +30,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
 	"github.com/SolidStateNetwork/Synapse/modules/backup"
+	"github.com/SolidStateNetwork/Synapse/modules/deploy"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/logs"
@@ -237,6 +238,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		OpsGuard:  domain.opsGuard,
 		Panic:     domain.panicSvc,
 		Stacks:    domain.stacks,
+		Deploy:    domain.deploy,
 		Secrets:   v,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
@@ -337,6 +339,8 @@ func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.W
 		return panicmod.RunProcess(ctx, args[1:], version, stdout, stderr)
 	case stacks.ModuleName:
 		return stacks.RunProcess(ctx, args[1:], stdout, stderr)
+	case deploy.ModuleName:
+		return deploy.RunProcess(ctx, args[1:], stdout, stderr)
 	default:
 		return fmt.Errorf("unknown built-in module.v1 target %q", name)
 	}
