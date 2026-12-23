@@ -33,3 +33,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-034](./BLACKBOX-BB-034.md) — rotated unchanged during the P7 Slice 1b forward-only SQLite migration `0013_p7_stacks.sql` and taboo-safe `internal/stackssvc` Core service delivery.
 - [BB-035](./BLACKBOX-BB-035.md) — rotated unchanged during the P7 Slice 1c opt-in `synapse module stacks` CLI/supervisor wiring, closed-by-default runtime adapter, `/api/v2/stacks/*` shadow API, webhook redeploy, and compiled-binary smoke test delivery.
 - [BB-036](./BLACKBOX-BB-036.md) — rotated unchanged during the P7 Slice 2a `ADR-035` and stateless `module.v1` canary application deploy engine (`modules/deploy`, `50`th first-party Go package) delivery.
+- [BB-037](./BLACKBOX-BB-037.md) — rotated unchanged during the P7 Slice 2b forward-only SQLite migration `0014_p7_deploy.sql` and taboo-safe `internal/deploysvc` (`51`st first-party Go package) delivery.

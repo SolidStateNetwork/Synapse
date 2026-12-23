@@ -130,7 +130,7 @@ See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/
 <summary>Development, Coverage, and CI Workflow</summary>
 
 - Changes land one branch and one pull request at a time against `main` using a merge commit (`gh pr merge --merge --delete-branch`).
-- Pull requests must pass two required workflows: `ci.yml` (`>= 90.0%` Go coverage across 50 packages, TypeScript gates, `UI-Drift-Check`, clean-room and skills-lock checks) and `release.yml` dry-run OCI attestations.
+- Pull requests must pass two required workflows: `ci.yml` (`>= 90.0%` Go coverage across 51 packages, TypeScript gates, `UI-Drift-Check`, clean-room and skills-lock checks) and `release.yml` dry-run OCI attestations.
 - Follow-up `ci.yml` jobs (`E2E` Playwright + WCAG 2.1 AA `axe`, `< 300 s` `Fresh-VM` `.deb`/`.rpm` install, and `R11-Load` SQLite WAL contention) must also pass before merging; only the project owner pushes `vX.Y.Z` release tags.
 - Local gate commands, directory layout, and UI baseline captures live in [Development Guide](./docs/DEVELOPMENT.md); Desktop, Cloud VM, and Termux setups live in [Environments](./docs/ENVIRONMENTS.md).
 
