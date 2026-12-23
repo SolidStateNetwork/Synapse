@@ -260,15 +260,18 @@ func (s *Service) ModuleAvailable(ctx context.Context) bool {
 
 // TargetsAvailable reports whether target nodes are reachable via the injected TargetApplier.
 func (s *Service) TargetsAvailable(ctx context.Context, nodes []string) bool {
-	if isNilInterface(s.applier) || len(nodes) == 0 {
+	if s == nil || isNilInterface(s.applier) || len(nodes) == 0 {
 		return false
 	}
+	cleanNodes := make([]string, 0, len(nodes))
 	for _, n := range nodes {
-		if _, err := validateSlug(n); err != nil {
+		clean, err := validateSlug(n)
+		if err != nil {
 			return false
 		}
+		cleanNodes = append(cleanNodes, clean)
 	}
-	return s.applier.TargetsAvailable(ctx, nodes)
+	return s.applier.TargetsAvailable(ctx, cleanNodes)
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }

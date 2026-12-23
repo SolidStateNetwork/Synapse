@@ -13,6 +13,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
@@ -76,6 +77,7 @@ type Dependencies struct {
 	OpsGuard     *opsguard.Service
 	Panic        *panicsvc.Service
 	Stacks       *stackssvc.Service
+	Deploy       *deploysvc.Service
 	Secrets      mcp.SecretStore
 	MCP          *mcp.Server
 	UI           http.Handler
@@ -238,7 +240,13 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleFirewallRoute(w, r)
 		case "/api/v2/stacks":
 			s.handleStacksRoute(w, r)
+		case "/api/v2/deploy":
+			s.handleDeployRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/deploy/") {
+				s.handleDeploySubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/stacks/") {
 				s.handleStacksSubpath(w, r)
 				return

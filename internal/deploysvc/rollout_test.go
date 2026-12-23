@@ -266,3 +266,106 @@ func TestExecuteRolloutGuardsPreSubkeyTier3BadTopoAndDisabledTargets(t *testing.
 		t.Fatalf("unexpected disabled outcome: %+v", resDis)
 	}
 }
+
+func TestServiceTargetsAvailable(t *testing.T) {
+	ctx := context.Background()
+	var nilSvc *deploysvc.Service
+	if nilSvc.TargetsAvailable(ctx, []string{"node-1"}) {
+		t.Fatal("nil service must report targets unavailable")
+	}
+
+	h := newTestHarness(t)
+	offlineSvc, err := deploysvc.New(deploysvc.Config{Store: h.store, Audit: h.audit, Outbox: h.outbox})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offlineSvc.TargetsAvailable(ctx, []string{"node-1"}) {
+		t.Fatal("nil applier must report targets unavailable")
+	}
+	if h.svc.TargetsAvailable(ctx, nil) || h.svc.TargetsAvailable(ctx, []string{}) {
+		t.Fatal("empty nodes must report targets unavailable")
+	}
+	for _, bad := range []string{"", "bad node", "../escape", "node\n1", " node-1"} {
+		if h.svc.TargetsAvailable(ctx, []string{"node-1", bad}) {
+			t.Fatalf("invalid slug %q must report targets unavailable", bad)
+		}
+	}
+	if !h.svc.TargetsAvailable(ctx, []string{"node-1", "node-2"}) {
+		t.Fatal("expected valid nodes with available applier to return true")
+	}
+	h.applier.available = false
+	if h.svc.TargetsAvailable(ctx, []string{"node-1"}) {
+		t.Fatal("expected unavailable applier to return false")
+	}
+}
+
+func TestExecuteRolloutForwardsCurrentTopologyInventory(t *testing.T) {
+	ctx := context.Background()
+	h := newTestHarness(t)
+
+	canarySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer canarySrv.Close()
+
+	createTestPipeline(t, h, "pipe-inv", "prod", "canary", canarySrv.URL, []string{"node-1", "node-2"}, []string{"node-1"}, true, true)
+	signedTopo, err := h.svc.SignTopologyBundle(ctx, "proj-1", sampleTopologyBundle("proj-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha1 := strings.Repeat("c", 64)
+
+	// Invalid current inventory fails closed before touching targets or checkpoints.
+	if _, err := h.svc.ExecuteRollout(ctx, deploysvc.ExecuteRolloutInput{
+		PipelineID:        "pipe-inv",
+		Actor:             "user:admin",
+		ApprovalID:        "apr-inv-bad-route",
+		ArtifactRef:       "oci://registry.example/app:v1",
+		ArtifactSHA256:    sha1,
+		DesiredTopology:   &signedTopo,
+		CurrentRoutes:     []deploysvc.TopologyRoute{{RouteID: "rt-bad", ServiceID: "svc-api", Path: "missing-leading-slash"}},
+		CurrentCartridges: []string{"docker-first"},
+	}); !errors.Is(err, deploysvc.ErrInvalidInput) {
+		t.Fatalf("invalid current route = %v, want ErrInvalidInput", err)
+	}
+	if _, err := h.svc.ExecuteRollout(ctx, deploysvc.ExecuteRolloutInput{
+		PipelineID:      "pipe-inv",
+		Actor:           "user:admin",
+		ApprovalID:      "apr-inv-bad-svc",
+		ArtifactRef:     "oci://registry.example/app:v1",
+		ArtifactSHA256:  sha1,
+		DesiredTopology: &signedTopo,
+		CurrentServices: []deploysvc.TopologyService{{ServiceID: "../bad", Name: "bad", Port: 80}},
+	}); !errors.Is(err, deploysvc.ErrInvalidInput) {
+		t.Fatalf("invalid current service = %v, want ErrInvalidInput", err)
+	}
+	if len(h.applier.snapshot()) != 0 || h.checkpoint.callCount.Load() != 0 {
+		t.Fatal("targets or checkpoints touched on invalid current topology inventory")
+	}
+
+	// Valid current inventory is forwarded cleanly and rollout promotes.
+	res, err := h.svc.ExecuteRollout(ctx, deploysvc.ExecuteRolloutInput{
+		PipelineID:      "pipe-inv",
+		Actor:           "user:admin",
+		ApprovalID:      "apr-inv-ok",
+		ArtifactRef:     "oci://registry.example/app:v1",
+		ArtifactSHA256:  sha1,
+		DesiredTopology: &signedTopo,
+		CurrentServices: []deploysvc.TopologyService{
+			{ServiceID: "svc-web", Name: "web", Port: 8080, Protocol: "http"},
+			{ServiceID: "svc-api", Name: "api", Port: 9000, Protocol: "http"},
+		},
+		CurrentCartridges: []string{"zero-trust-networking", "docker-first"},
+		CurrentRoutes: []deploysvc.TopologyRoute{
+			{RouteID: "rt-root", ServiceID: "svc-web", Path: "/"},
+			{RouteID: "rt-api", ServiceID: "svc-api", Path: "/api"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteRollout with valid current inventory: %v", err)
+	}
+	if res.Release == nil || res.Release.Status != "promoted" {
+		t.Fatalf("expected promoted release, got %+v", res.Release)
+	}
+}

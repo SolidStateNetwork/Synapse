@@ -1,6 +1,6 @@
 # ADR-035: P7 Stateless Canary Application Deploy Module and Automatic Rollback Contract
 
-- **Status:** Accepted (`Slice 2a–2b`: stateless `modules/deploy` + Core `0014_p7_deploy.sql` + `internal/deploysvc`; CLI/API & UI follow in `Slice 2c–2d`)
+- **Status:** Accepted (`Slice 2a–2c`: stateless `modules/deploy`, Core `0014_p7_deploy.sql` + `internal/deploysvc`, opt-in `synapse module deploy`, closed-by-default `TargetApplier`, authenticated `"mode": "shadow"` `/api/v2/deploy/*` API & compiled-binary smoke test; embedded UI follows in `Slice 2d`)
 - **Date:** 2026-12-22
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `N4`, `N7`, `ADR-002`, `ADR-004`, `ADR-013`, `ADR-018`, `ADR-027`, `ADR-033`, `ADR-034`, `docs/contracts/module.v1.md`
