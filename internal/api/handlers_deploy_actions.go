@@ -9,7 +9,25 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
 )
 
-const deployMutationTimeout = 60 * time.Second // INFO-02 bounded per-request timeout
+const (
+	deployMutationTimeout     = 60 * time.Second // INFO-02 bounded per-request timeout
+	deploySocketDeadlineGrace = 5 * time.Second
+)
+
+func (s *Server) beginDeployMutation(
+	parent context.Context,
+	w http.ResponseWriter,
+) (context.Context, context.CancelFunc) {
+	timeout := deployMutationTimeout
+	if s != nil && s.deployMutationTimeoutOverride > 0 {
+		timeout = s.deployMutationTimeoutOverride
+	}
+	rc := http.NewResponseController(w)
+	dl := time.Now().Add(timeout + deploySocketDeadlineGrace)
+	_ = rc.SetReadDeadline(dl)
+	_ = rc.SetWriteDeadline(dl)
+	return context.WithTimeout(parent, timeout)
+}
 
 // External DTOs omit actor, pipeline_id, and signing_key_b64 so DisallowUnknownFields
 // rejects spoofed identity, target, or key fields with HTTP 400.
@@ -58,7 +76,7 @@ func (s *Server) serveDeployRollout(
 		writeDeployError(w, deploysvc.ErrInvalidInput)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), deployMutationTimeout)
+	ctx, cancel := s.beginDeployMutation(r.Context(), w)
 	defer cancel()
 
 	res, err := svc.ExecuteRollout(ctx, deploysvc.ExecuteRolloutInput{
@@ -100,7 +118,7 @@ func (s *Server) serveDeployRollback(
 		writeDeployError(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), deployMutationTimeout)
+	ctx, cancel := s.beginDeployMutation(r.Context(), w)
 	defer cancel()
 
 	res, err := svc.ManualRollback(ctx, deploysvc.ManualRollbackInput{
@@ -141,7 +159,7 @@ func (s *Server) serveDeployTopologySign(
 		writeDeployError(w, deploysvc.ErrInvalidInput)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), deployMutationTimeout)
+	ctx, cancel := s.beginDeployMutation(r.Context(), w)
 	defer cancel()
 
 	signed, err := svc.SignTopologyBundle(ctx, projID, body.Bundle)
@@ -172,7 +190,7 @@ func (s *Server) serveDeployTopologyVerifyDrift(
 		writeDeployError(w, deploysvc.ErrInvalidInput)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), deployMutationTimeout)
+	ctx, cancel := s.beginDeployMutation(r.Context(), w)
 	defer cancel()
 
 	drift, err := svc.VerifyTopologyDrift(ctx, projID, deploysvc.VerifyTopologyDriftInput{

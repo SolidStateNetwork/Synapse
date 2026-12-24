@@ -1,14 +1,22 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
+	"github.com/SolidStateNetwork/Synapse/internal/events"
+	"github.com/SolidStateNetwork/Synapse/internal/frontdoor"
+	"github.com/SolidStateNetwork/Synapse/internal/store"
 )
 
 func TestDeployHandlersSpoofValidationSecretsAndOffline(t *testing.T) {
@@ -236,4 +244,169 @@ func (r *silentRecorder) Header() http.Header  { return r.hdr }
 func (r *silentRecorder) WriteHeader(code int) { r.code = code }
 func (r *silentRecorder) Write(p []byte) (int, error) {
 	return r.body.Write(p)
+}
+
+type delayingSubkeyDeriver struct {
+	inner deploysvc.SubkeyDeriver
+	delay time.Duration
+}
+
+func (d delayingSubkeyDeriver) DeriveSubkey(purpose string) ([]byte, error) {
+	if d.delay > 0 {
+		time.Sleep(d.delay)
+	}
+	return d.inner.DeriveSubkey(purpose)
+}
+
+type delayingDeployCaller struct {
+	inner deploysvc.ModuleCaller
+	delay time.Duration
+}
+
+func (c delayingDeployCaller) GetModule(ctx context.Context, name string) (store.ModuleStateRecord, error) {
+	return c.inner.GetModule(ctx, name)
+}
+
+func (c delayingDeployCaller) CallJSONWithTimeout(
+	ctx context.Context,
+	module, method, path string,
+	reqBody, dst any,
+	timeout time.Duration,
+) error {
+	if c.delay > 0 {
+		time.Sleep(c.delay)
+	}
+	return c.inner.CallJSONWithTimeout(ctx, module, method, path, reqBody, dst, timeout)
+}
+
+func TestDeployMutationsExtendServerDeadlinesBeyondShortServerTimeout(t *testing.T) {
+	const simulatedDelay = 120 * time.Millisecond
+	const serverTimeout = 50 * time.Millisecond
+
+	for _, mode := range []string{"standalone", "frontdoor"} {
+		t.Run(mode, func(t *testing.T) {
+			env := newDeployAPITestEnv(t)
+			ob, err := events.New(env.h.store, events.Config{Now: func() time.Time { return env.h.now }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc, err := deploysvc.New(deploysvc.Config{
+				Store:        env.h.store,
+				Audit:        env.h.audit,
+				Outbox:       ob,
+				ModuleCaller: delayingDeployCaller{inner: env.caller, delay: simulatedDelay},
+				Secrets:      env.vault,
+				Subkeys:      delayingSubkeyDeriver{inner: env.vault, delay: simulatedDelay},
+				Checkpoints:  env.cp,
+				Applier:      env.app,
+				Clock:        func() time.Time { return env.h.now },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			env.h.server.deps.Deploy = svc
+			env.h.server.deployMutationTimeoutOverride = 500 * time.Millisecond
+
+			adminC, adminCSRF, _, _ := bootstrapAdminAndOperator(t, env.h)
+			hdrs := map[string]string{auth.CSRFHeaderName: adminCSRF}
+			if r := env.h.doJSON(t, http.MethodPost, "/api/v2/deploy/pipelines", map[string]any{
+				"id": "slow-pipe", "project_id": "proj-1", "name": "Slow Pipe",
+				"environment": "staging", "strategy": "canary",
+				"target_nodes": []string{"node-1"}, "canary_nodes": []string{"node-1"},
+				"canary_probe": map[string]any{"url": env.canary.URL, "method": "GET", "expected_status": 200},
+			}, adminC, hdrs); r.Code != http.StatusCreated {
+				t.Fatalf("create slow-pipe = %d %s", r.Code, r.Body.String())
+			}
+
+			var handler http.Handler = env.h.server.Handler()
+			if mode == "frontdoor" {
+				fd, fdErr := frontdoor.New(frontdoor.Config{
+					CoreHandler: handler,
+					Auth:        env.h.auth,
+					DataDir:     env.h.store.DataDir(),
+				})
+				if fdErr != nil {
+					t.Fatalf("frontdoor.New: %v", fdErr)
+				}
+				handler = fd
+			}
+
+			srv := httptest.NewUnstartedServer(handler)
+			srv.Config.ReadTimeout = serverTimeout
+			srv.Config.WriteTimeout = serverTimeout
+			srv.Start()
+			t.Cleanup(srv.Close)
+
+			client := &http.Client{Timeout: 5 * time.Second}
+			postJSON := func(path string, payload any) (int, []byte) {
+				t.Helper()
+				raw, mErr := json.Marshal(payload)
+				if mErr != nil {
+					t.Fatal(mErr)
+				}
+				req, rErr := http.NewRequest(http.MethodPost, srv.URL+path, bytes.NewReader(raw))
+				if rErr != nil {
+					t.Fatal(rErr)
+				}
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set(auth.CSRFHeaderName, adminCSRF)
+				req.AddCookie(adminC)
+				resp, doErr := client.Do(req)
+				if doErr != nil {
+					t.Fatalf("POST %s failed: %v", path, doErr)
+				}
+				defer resp.Body.Close()
+				body, readErr := io.ReadAll(resp.Body)
+				if readErr != nil {
+					t.Fatalf("POST %s read body failed: %v", path, readErr)
+				}
+				return resp.StatusCode, body
+			}
+
+			code, signBody := postJSON("/api/v2/deploy/topology/sign", map[string]any{
+				"project_id": "proj-1",
+				"bundle":     sampleAPITopoBundle("proj-1"),
+			})
+			if code != http.StatusOK || !strings.Contains(string(signBody), `"mode":"shadow"`) {
+				t.Fatalf("topology/sign = %d %s, want 200 shadow", code, string(signBody))
+			}
+			var signOut struct {
+				Bundle deploysvc.TopologyBundle `json:"bundle"`
+			}
+			if err := json.Unmarshal(signBody, &signOut); err != nil {
+				t.Fatalf("decode sign response: %v", err)
+			}
+
+			code, driftBody := postJSON("/api/v2/deploy/topology/verify-drift", map[string]any{
+				"project_id":     "proj-1",
+				"desired_bundle": signOut.Bundle,
+			})
+			if code != http.StatusOK || !strings.Contains(string(driftBody), `"mode":"shadow"`) {
+				t.Fatalf("topology/verify-drift = %d %s, want 200 shadow", code, string(driftBody))
+			}
+
+			code, v1Body := postJSON("/api/v2/deploy/pipelines/slow-pipe/rollout", map[string]any{
+				"artifact_ref":    "oci://registry.example/app:v1",
+				"artifact_sha256": strings.Repeat("1", 64),
+			})
+			if code != http.StatusOK || !strings.Contains(string(v1Body), `"mode":"shadow"`) {
+				t.Fatalf("rollout v1 = %d %s, want 200 shadow", code, string(v1Body))
+			}
+
+			code, v2Body := postJSON("/api/v2/deploy/pipelines/slow-pipe/rollout", map[string]any{
+				"artifact_ref":    "oci://registry.example/app:v2",
+				"artifact_sha256": strings.Repeat("2", 64),
+			})
+			if code != http.StatusOK || !strings.Contains(string(v2Body), `"mode":"shadow"`) {
+				t.Fatalf("rollout v2 = %d %s, want 200 shadow", code, string(v2Body))
+			}
+
+			code, rbBody := postJSON("/api/v2/deploy/pipelines/slow-pipe/rollback", map[string]any{
+				"reason": "deadline test rollback",
+			})
+			if code != http.StatusOK || !strings.Contains(string(rbBody), `"mode":"shadow"`) {
+				t.Fatalf("rollback = %d %s, want 200 shadow", code, string(rbBody))
+			}
+		})
+	}
 }

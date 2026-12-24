@@ -359,6 +359,10 @@ type headerSanitizingResponseWriter struct {
 	http.ResponseWriter
 }
 
+func (w *headerSanitizingResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 func (w *headerSanitizingResponseWriter) WriteHeader(statusCode int) {
 	w.Header().Del("Server")
 	w.ResponseWriter.WriteHeader(statusCode)

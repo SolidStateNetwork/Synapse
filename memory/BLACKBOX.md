@@ -37,6 +37,14 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-105] 2026-12-24 20:00 (CET) – [SYNAPSE-CORE-P7 / API / FRONTDOOR / TEST / v2.5.1] Extend HTTP Read/Write Deadlines for 60s Deploy Mutations & Align ADR-035 Docs
+- **Actor:** Antigravity (Gemini)
+- **Type:** `BUGFIX` | `TEST` | `DOCS`
+- **Affected Modules:** `SYNAPSE-CORE-P7` | `ARCH-LEXICON`
+- **Goal / Context:** Resolve the Medium Goldfish drift finding surfaced in `[BB-104]` (`30s` global `http.Server` `ReadTimeout`/`WriteTimeout` terminating bounded `60s` `INFO-02` deploy mutations prematurely) and align all `6` Low documentation discrepancies across `ADR-035` and `modules/deploy/README.md`.
+- **Completed Steps:** Added `Unwrap() http.ResponseWriter` on `healthResponseWriter` (`internal/api/handlers_health.go`) and `*headerSanitizingResponseWriter` (`internal/frontdoor/proxy.go`); added unexported `deployMutationTimeoutOverride time.Duration` to `api.Server` (`internal/api/server.go`) and `beginDeployMutation` (`deploySocketDeadlineGrace = 5 * time.Second`, calling `http.NewResponseController(w).SetReadDeadline`/`SetWriteDeadline` after auth and JSON decode/slug validation) in `internal/api/handlers_deploy_actions.go` across `serveDeployRollout`, `serveDeployRollback`, `serveDeployTopologySign`, and `serveDeployTopologyVerifyDrift`. Added TDD tests in `internal/frontdoor/proxy_test.go` (`TestHeaderSanitizingResponseWriterUnwrapsDeadlines`) and `internal/api/handlers_deploy_edges_test.go` (`TestDeployMutationsExtendServerDeadlinesBeyondShortServerTimeout`, covering all 4 mutation routes under both standalone `srv.Handler()` and `frontdoor.New` with `50ms` server timeouts and `120ms` simulated delay). Aligned all `6` Low doc items in `docs/adr/ADR-035-p7-canary-application-deploy-module-and-rollback-contract.md`, `modules/deploy/README.md`, `CHANGELOG.md`, and `memory/PROJECT_STATE.md`.
+- **Verification:** Confirmed TDD RED before production edits (`internal/frontdoor` `feature not supported` / `EOF`, `internal/api` `EOF` on both standalone and front-door `POST /api/v2/deploy/topology/sign`). After fixes, ran targeted `go test -race -cover ./internal/frontdoor ./internal/api` (`internal/frontdoor` **`91.1%`**, `12.209s`; `internal/api` **`91.3%`**, `93.033s`; `EXIT 0`). Full repo gates, Goldfish re-audit, and CI run after handoff (changes left unstaged on `fix/deploy-mutation-http-deadlines-and-doc-drift`).
+
 ### [BB-104] 2026-12-24 14:19 (CET) – [ARCH-LEXICON / v2.5.1] Add First-Party Zero-Context Spec & Drift Audit Skill (`synapse-goldfish`)
 - **Actor:** Antigravity (Gemini)
 - **Type:** `GOVERNANCE` | `FEATURE`

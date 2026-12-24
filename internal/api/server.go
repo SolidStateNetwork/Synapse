@@ -92,11 +92,12 @@ type Dependencies struct {
 
 // Server serves the Synapse P2a/P2b Go Core HTTP API and embedded minimal cockpit UI.
 type Server struct {
-	deps      Dependencies
-	mcpServer *mcp.Server
-	mcpHMAC   *mcp.HMACVerifier
-	uiHandler http.Handler
-	handler   http.Handler
+	deps                          Dependencies
+	mcpServer                     *mcp.Server
+	mcpHMAC                       *mcp.HMACVerifier
+	uiHandler                     http.Handler
+	handler                       http.Handler
+	deployMutationTimeoutOverride time.Duration
 }
 
 // NewServer constructs a hardened Server with strict CSP, zero wildcard CORS, and RBAC/CSRF gates.

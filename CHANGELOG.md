@@ -4,6 +4,12 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (Deploy Mutation 60s HTTP Deadlines & ADR-035 Doc Drift Alignment, `BB-105`)
+
+- Extend per-request HTTP read/write deadlines past the global `30s` `http.Server` timeout for the bounded `60s` (`INFO-02`) deploy mutation endpoints (`rollout`, `rollback`, `topology/sign`, `topology/verify-drift`) using `http.ResponseController` after auth and JSON decode/slug validation (`internal/api/handlers_deploy_actions.go` `beginDeployMutation` with `deploySocketDeadlineGrace = 5s`, `internal/api/server.go` unexported `deployMutationTimeoutOverride`), and implement `Unwrap() http.ResponseWriter` on `healthResponseWriter` (`internal/api/handlers_health.go`) and `*headerSanitizingResponseWriter` (`internal/frontdoor/proxy.go`).
+- Add TDD regression tests verifying `http.ResponseController` unwrapping through `*headerSanitizingResponseWriter` and real TCP `httptest.NewUnstartedServer` (`ReadTimeout`/`WriteTimeout` `50ms`, `120ms` simulated delay) survival across all 4 deploy mutation routes in both standalone and front-door modes (`internal/frontdoor/proxy_test.go`, `internal/api/handlers_deploy_edges_test.go`).
+- Align all `6` Low `synapse-goldfish` documentation drift items in `docs/adr/ADR-035-p7-canary-application-deploy-module-and-rollback-contract.md` (`3xx` -> `"redirect_blocked"`, remove stale `(this PR)` on `Slice 2a`) and `modules/deploy/README.md` (multi-node canary subset rule, `timeout_ms`/`sample_count` negative/zero/clamping semantics, `deploy_pipelines` dual-pointer release retention, and `http.ResponseController` deadline extension).
+
 ### Added (First-Party Zero-Context Spec & Drift Audit Skill `synapse-goldfish`, `BB-104`)
 
 - Add self-contained repository-local skill `.agents/skills/synapse-goldfish/SKILL.md` (`73` lines, zero external `../../resources/` dependencies, zero third-party format CLIs such as `@fission-ai/openspec`; concept adapted from `Apache-2.0` `google/elephant-goldfish-model`) providing two on-demand read-only modes: `spec-audit` (fresh-context read-only subagent review of ADRs, `TASK.md`, and cutover plans against Synapse invariants, taboo paths, clean-room rules, and file/schema budgets) and CLI-free `drift-report` (`Design:` vs. `Code:` evidence-only discrepancy reporting written to gitignored `test-results/goldfish/` with German user summaries).
