@@ -18,6 +18,10 @@ import (
 // Authentication, role and CSRF decisions remain exclusively in requireAuthenticated.
 type healthResponseWriter struct{ http.ResponseWriter }
 
+func (w healthResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 func (w healthResponseWriter) Write(p []byte) (int, error) {
 	if strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 		var body map[string]json.RawMessage

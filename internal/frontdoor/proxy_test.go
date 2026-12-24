@@ -395,3 +395,78 @@ func TestWebSocketUpgradeAndUpstreamOutageDegradation(t *testing.T) {
 		t.Fatalf("panic recovery expected 500, got %d", recPanic.Code)
 	}
 }
+
+type deadlineSpyResponseWriter struct {
+	hdr     http.Header
+	code    int
+	readDL  time.Time
+	writeDL time.Time
+}
+
+func (w *deadlineSpyResponseWriter) Header() http.Header         { return w.hdr }
+func (w *deadlineSpyResponseWriter) WriteHeader(code int)        { w.code = code }
+func (w *deadlineSpyResponseWriter) Write(p []byte) (int, error) { return len(p), nil }
+func (w *deadlineSpyResponseWriter) SetReadDeadline(t time.Time) error {
+	w.readDL = t
+	return nil
+}
+func (w *deadlineSpyResponseWriter) SetWriteDeadline(t time.Time) error {
+	w.writeDL = t
+	return nil
+}
+
+func TestHeaderSanitizingResponseWriterUnwrapsDeadlines(t *testing.T) {
+	t.Run("response controller unwraps spy writer", func(t *testing.T) {
+		spy := &deadlineSpyResponseWriter{hdr: http.Header{}}
+		wrapped := &headerSanitizingResponseWriter{ResponseWriter: spy}
+		rc := http.NewResponseController(wrapped)
+		targetDL := time.Now().Add(2 * time.Second).Truncate(time.Millisecond)
+		if err := rc.SetReadDeadline(targetDL); err != nil {
+			t.Fatalf("SetReadDeadline through wrapper failed: %v", err)
+		}
+		if err := rc.SetWriteDeadline(targetDL); err != nil {
+			t.Fatalf("SetWriteDeadline through wrapper failed: %v", err)
+		}
+		if !spy.readDL.Equal(targetDL) || !spy.writeDL.Equal(targetDL) {
+			t.Fatalf("deadlines not propagated: read=%v write=%v want=%v", spy.readDL, spy.writeDL, targetDL)
+		}
+	})
+
+	t.Run("real server extends write timeout through frontdoor wrapper", func(t *testing.T) {
+		h := newTestHarness(t, false)
+		slowCore := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			rc := http.NewResponseController(w)
+			dl := time.Now().Add(500 * time.Millisecond)
+			if err := rc.SetReadDeadline(dl); err != nil {
+				t.Errorf("SetReadDeadline failed: %v", err)
+			}
+			if err := rc.SetWriteDeadline(dl); err != nil {
+				t.Errorf("SetWriteDeadline failed: %v", err)
+			}
+			time.Sleep(100 * time.Millisecond)
+			writeJSON(w, false, http.StatusOK, map[string]any{"ok": true})
+		})
+		fd, err := New(Config{
+			CoreHandler: slowCore,
+			Auth:        h.authSvc,
+			DataDir:     h.dataDir,
+		})
+		if err != nil {
+			t.Fatalf("frontdoor.New: %v", err)
+		}
+		srv := httptest.NewUnstartedServer(fd)
+		srv.Config.ReadTimeout = 40 * time.Millisecond
+		srv.Config.WriteTimeout = 40 * time.Millisecond
+		srv.Start()
+		t.Cleanup(srv.Close)
+
+		res, err := http.Get(srv.URL + "/api/v2/healthz")
+		if err != nil {
+			t.Fatalf("GET through frontdoor dropped: %v", err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK after extending deadline, got %d", res.StatusCode)
+		}
+	})
+}
