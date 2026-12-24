@@ -225,6 +225,14 @@
       "computedHash": "sha256:49879f2edd4a4ab3bbde4923b14dc9f43ea8e0e2ef355257cfaba19a2e3b7fb0"
     },
     {
+      "name": "synapse-goldfish",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/synapse-goldfish",
+      "license": "Repository License (see LICENSE; concept adapted from Apache-2.0 google/elephant-goldfish-model)",
+      "computedHash": "sha256:a136524881dc3e0577a1944db58a02f969e31dd5bcfbcd364307b9f824b5a0a0"
+    },
+    {
       "name": "synapse-module-contract",
       "source": "local",
       "sourceType": "local",
