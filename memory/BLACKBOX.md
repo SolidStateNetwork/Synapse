@@ -37,6 +37,14 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-104] 2026-12-24 14:19 (CET) – [ARCH-LEXICON / v2.5.1] Add First-Party Zero-Context Spec & Drift Audit Skill (`synapse-goldfish`)
+- **Actor:** Antigravity (Gemini)
+- **Type:** `GOVERNANCE` | `FEATURE`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Integrate the Elephant/Goldfish separation model (`google/elephant-goldfish-model`, `Apache-2.0`) as Option A2 approved by the project owner without breaking `skills-lock.json`, `../../resources/` paths, German chat/report rules, or zero-external-CLI guardrails.
+- **Completed Steps:** Created self-contained `.agents/skills/synapse-goldfish/SKILL.md` (`73` lines; Mode 1 `spec-audit` with mandatory fresh-context read-only subagent gate and Mode 2 CLI-free `drift-report` writing exclusively to gitignored `test-results/goldfish/`); pinned it in `skills-lock.json` (`36 -> 37` skills; SHA-256 `a136524881dc3e0577a1944db58a02f969e31dd5bcfbcd364307b9f824b5a0a0`); updated `.agents/skills/README.md` (`9` repository-local skills), `.agents/rules/60-skills-and-rule-precedence.md`, `.agents/rules/reference/governance-details.md`, `playbooks/scripts/verify-lexicon-completeness.py` (`249 < 300`), `CHANGELOG.md`, and `memory/PROJECT_STATE.md`; regenerated `.agents/rules/reference/inventory.md`, `AGENTS.md` (`46 <= 70`), `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`. Executed live read-only Mode 2 Goldfish drift smoke test via fresh `research` subagent against `docs/adr/ADR-035-*.md` and `modules/deploy/README.md`, saved to gitignored `test-results/goldfish/2026-12-24-drift-report.md` (surfacing `1` Medium real mismatch: `cmd/synapse/main.go:278-279` `30s` `WriteTimeout` vs. documented `60s` `deployMutationTimeout`, plus `6` Low doc discrepancies).
+- **Verification:** Local gates executed sequentially before PR: `verify-skills-lock.py` (`37/37`), `governance-inventory.py --check`, `render-agent-files.py --check`, `verify-lexicon-completeness.py`, `.agents/scripts` unittest suite, CI Zero-Secret grep, `apps/core-web` `tsc`/`npm test`/`npm run lint`, and zero-diff taboo/source-code check (`memory/BLACKBOX.md` `630 <= 650` lines; no rotation needed). Exact counts recorded in PR verification and final report.
+
 ### [BB-103] 2026-12-23 11:48 (UTC) – [SYNAPSE-CORE-P7 / DEPLOY / API / CLI / SECURITY / TEST / v2.5.1] P7 Slice 2c Opt-In `synapse module deploy`, Closed-by-Default `TargetApplier`, `/api/v2/deploy/*` Shadow API & Compiled-Binary Canary Smoke Test (`ADR-035`)
 - **Actor:** Antigravity (Gemini)
 - **Type:** `ARCHITECTURE` | `FEATURE` | `SECURITY` | `TEST`

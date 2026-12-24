@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (First-Party Zero-Context Spec & Drift Audit Skill `synapse-goldfish`, `BB-104`)
+
+- Add self-contained repository-local skill `.agents/skills/synapse-goldfish/SKILL.md` (`73` lines, zero external `../../resources/` dependencies, zero third-party format CLIs such as `@fission-ai/openspec`; concept adapted from `Apache-2.0` `google/elephant-goldfish-model`) providing two on-demand read-only modes: `spec-audit` (fresh-context read-only subagent review of ADRs, `TASK.md`, and cutover plans against Synapse invariants, taboo paths, clean-room rules, and file/schema budgets) and CLI-free `drift-report` (`Design:` vs. `Code:` evidence-only discrepancy reporting written to gitignored `test-results/goldfish/` with German user summaries).
+- Pin `synapse-goldfish` in `skills-lock.json` (`36 -> 37` total pinned skills; `9` repository-local skills in `.agents/skills/README.md`), route it on demand in `.agents/rules/60-skills-and-rule-precedence.md` and `.agents/rules/reference/governance-details.md`, register it compactly in `playbooks/scripts/verify-lexicon-completeness.py` (`249 < 300` lines), and regenerate `.agents/rules/reference/inventory.md`, `AGENTS.md` (`46 <= 70` lines), `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`.
+
 ### Added (P7 Slice 2c Opt-In `synapse module deploy`, Closed-by-Default `TargetApplier`, `/api/v2/deploy/*` Shadow API & Binary Canary Smoke Test, `BB-103`)
 
 - Add wiring and `INFO-03` defense-in-depth helpers in `internal/deploysvc/` (`service.go` `422`, `rollout.go` `336`, `rollout_test.go` `371`; **`93.9%`** `-race` statement coverage, `N4` imports strictly Go stdlib + `internal/{audit,events,probeguard,store}`): nil-safe `(*Service).TargetsAvailable` with validated defensive node-slug slicing, and optional `CurrentServices`/`CurrentCartridges`/`CurrentRoutes` fields on `ExecuteRolloutInput` forwarded into `VerifyTopologyDriftInput` during rollout.
