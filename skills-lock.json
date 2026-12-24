@@ -241,6 +241,14 @@
       "computedHash": "sha256:f18c4a4ac7311db9dd42283f73afb9c8ab58a099c17722b4d1f81eedc6b115b3"
     },
     {
+      "name": "synapse-orchestrator",
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/synapse-orchestrator",
+      "license": "Repository License (see LICENSE)",
+      "computedHash": "sha256:374642fdcf4328997ca2da751ef5eb830fbb0ffe029a197de873f82d862e8d55"
+    },
+    {
       "name": "synapse-readme",
       "source": "local",
       "sourceType": "local",

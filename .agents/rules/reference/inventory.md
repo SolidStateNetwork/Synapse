@@ -31,15 +31,15 @@ This is a source inventory, not evidence that tests or browser checks passed.
 
 ## Skills by lock source category
 
-Total: 37 pinned skills.
+Total: 38 pinned skills.
 
 ### github (28)
 
 `accessibility-engineering`, `codeql`, `composition-patterns`, `copywriting`, `differential-review`, `docker-compose-patterns`, `finishing-a-development-branch`, `gh-cli`, `github-actions-hardening`, `golang-code-style`, `golang-concurrency`, `golang-testing`, `humanizer`, `mcp-builder`, `pretty-mermaid`, `property-based-testing`, `react-best-practices`, `requesting-code-review`, `sarif-parsing`, `semgrep`, `skill-creator`, `supply-chain-risk-auditor`, `systematic-debugging`, `test-driven-development`, `verification-before-completion`, `web-design-guidelines`, `webapp-testing`, `writing-plans`
 
-### local (9)
+### local (10)
 
-`axon-safe-update`, `blackbox-entry`, `panic-runbook`, `synapse-goldfish`, `synapse-module-contract`, `synapse-readme`, `synapse-release`, `synapse-text`, `synapse-ui`
+`axon-safe-update`, `blackbox-entry`, `panic-runbook`, `synapse-goldfish`, `synapse-module-contract`, `synapse-orchestrator`, `synapse-readme`, `synapse-release`, `synapse-text`, `synapse-ui`
 
 ## Decisions
 
