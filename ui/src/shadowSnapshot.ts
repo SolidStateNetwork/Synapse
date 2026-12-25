@@ -4,11 +4,17 @@ import {
   type HealthMonitor,
   type StatusPage,
   type WidgetItem,
+  isModuleNotRunningError,
   requestApiV2,
 } from "./api.ts";
 import { type AIProviderStatus, listAIProviders } from "./aiApi.ts";
 import type { AlertRule, AlertRulesResponse } from "./alertsApi.ts";
 import { type BackupPolicyView, listBackupPolicies } from "./backupsApi.ts";
+import {
+  type DeployPipelineRecord,
+  getDeployStatus,
+  listDeployPipelines,
+} from "./deployApi.ts";
 import {
   type LogBookmark,
   type LogSavedQuery,
@@ -41,6 +47,9 @@ export interface ShadowModuleSnapshot {
   stacks?: StackDefinitionRecord[];
   stacksModuleAvailable?: boolean;
   stacksDockerAvailable?: boolean;
+  deployPipelines?: DeployPipelineRecord[];
+  deployModuleAvailable?: boolean;
+  deployTargetsAvailable?: boolean;
   firstError: unknown;
 }
 
@@ -64,6 +73,8 @@ export async function fetchShadowModuleSnapshot(
     panicRes,
     stacksStatusRes,
     stacksListRes,
+    deployStatusRes,
+    deployListRes,
   ] = await Promise.allSettled([
     requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets", {
       fetchImpl,
@@ -84,6 +95,8 @@ export async function fetchShadowModuleSnapshot(
     getPanicStatus({ fetchImpl }),
     getStacksStatus({ fetchImpl }),
     listStacks({ fetchImpl }),
+    getDeployStatus({ fetchImpl }),
+    listDeployPipelines({ fetchImpl }),
   ]);
 
   const snap: ShadowModuleSnapshot = { firstError: null };
@@ -151,6 +164,23 @@ export async function fetchShadowModuleSnapshot(
       snap.stacksModuleAvailable = Boolean(stacksListRes.value.module_available);
     }
   } else recordErr(stacksListRes.reason);
+
+  if (deployStatusRes.status === "fulfilled") {
+    snap.deployModuleAvailable = Boolean(deployStatusRes.value.module_available);
+    snap.deployTargetsAvailable = Boolean(deployStatusRes.value.targets_available);
+  } else if (isModuleNotRunningError(deployStatusRes.reason)) {
+    snap.deployModuleAvailable = false;
+    snap.deployTargetsAvailable = false;
+  } else recordErr(deployStatusRes.reason);
+
+  if (deployListRes.status === "fulfilled") {
+    snap.deployPipelines = deployListRes.value.pipelines || [];
+    if (deployStatusRes.status !== "fulfilled") {
+      snap.deployModuleAvailable = Boolean(deployListRes.value.module_available);
+    }
+  } else if (!isModuleNotRunningError(deployListRes.reason)) {
+    recordErr(deployListRes.reason);
+  }
 
   return snap;
 }

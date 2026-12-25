@@ -26,6 +26,7 @@ import {
   ModulesPanel,
   NodesReadOnlyPanel,
 } from "./components/DashboardViews";
+import { DeployPanel } from "./components/DeployViews";
 import { HealthPanel } from "./components/HealthViews";
 import { LogsPanel } from "./components/LogsViews";
 import { PanicPanel } from "./components/PanicViews";
@@ -33,6 +34,7 @@ import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndToken
 import { StacksPanel } from "./components/StacksViews";
 import { StatusPanel } from "./components/StatusViews";
 import { WidgetsPanel } from "./components/WidgetsViews";
+import type { DeployPipelineRecord } from "./deployApi";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 import type { LogBookmark, LogSavedQuery } from "./logsApi";
@@ -53,6 +55,7 @@ type TabID =
   | "backups"
   | "panic"
   | "stacks"
+  | "deploy"
   | "enroll"
   | "audit"
   | "security";
@@ -94,6 +97,9 @@ export default function App(): React.ReactElement {
   const [stacks, setStacks] = useState<StackDefinitionRecord[]>([]);
   const [stacksModuleAvailable, setStacksModuleAvailable] = useState(false);
   const [stacksDockerAvailable, setStacksDockerAvailable] = useState(false);
+  const [deployPipelines, setDeployPipelines] = useState<DeployPipelineRecord[]>([]);
+  const [deployModuleAvailable, setDeployModuleAvailable] = useState(false);
+  const [deployTargetsAvailable, setDeployTargetsAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
@@ -121,6 +127,9 @@ export default function App(): React.ReactElement {
     if (snap.stacks !== undefined) setStacks(snap.stacks);
     if (snap.stacksModuleAvailable !== undefined) setStacksModuleAvailable(snap.stacksModuleAvailable);
     if (snap.stacksDockerAvailable !== undefined) setStacksDockerAvailable(snap.stacksDockerAvailable);
+    if (snap.deployPipelines !== undefined) setDeployPipelines(snap.deployPipelines);
+    if (snap.deployModuleAvailable !== undefined) setDeployModuleAvailable(snap.deployModuleAvailable);
+    if (snap.deployTargetsAvailable !== undefined) setDeployTargetsAvailable(snap.deployTargetsAvailable);
     if (snap.firstError !== null) setRawError(snap.firstError);
   }, []);
 
@@ -293,6 +302,7 @@ export default function App(): React.ReactElement {
           ["backups", t("tabs.backups", { count: formatNumber(backupPolicies.length) })],
           ["panic", t("tabs.panic", { count: formatNumber(panicStates.length) })],
           ["stacks", t("tabs.stacks", { count: formatNumber(stacks.length) })],
+          ["deploy", t("tabs.deploy", { count: formatNumber(deployPipelines.length) })],
           ...(isAdmin ? [["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] : []),
           ["security", t("tabs.security_totp")],
         ] as Array<[TabID, string]>).map(([id, label]) => (
@@ -412,6 +422,17 @@ export default function App(): React.ReactElement {
           stacks={stacks}
           moduleAvailable={stacksModuleAvailable}
           dockerAvailable={stacksDockerAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "deploy" ? (
+        <DeployPanel
+          pipelines={deployPipelines}
+          moduleAvailable={deployModuleAvailable}
+          targetsAvailable={deployTargetsAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

@@ -1,6 +1,7 @@
 import { aiDe } from "./aiDe.ts";
 import { alertsDe } from "./alertsDe.ts";
 import { backupsDe } from "./backupsDe.ts";
+import { deployDe } from "./deployDe.ts";
 import type { TranslationCatalog } from "./en.ts";
 import { logsDe } from "./logsDe.ts";
 import { panicDe } from "./panicDe.ts";
@@ -10,6 +11,7 @@ export const de: TranslationCatalog = {
   ...aiDe,
   ...alertsDe,
   ...backupsDe,
+  ...deployDe,
   ...logsDe,
   ...panicDe,
   ...stacksDe,

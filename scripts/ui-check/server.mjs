@@ -344,6 +344,41 @@ export async function startFakeStacksRuntimeServer() {
   };
 }
 
+/** Loopback-only fake deploy runtime and canary probe server (127.0.0.1:0). */
+export async function startFakeDeployRuntimeServer() {
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "GET" && pathname === "/targets-available") {
+      res.writeHead(200);
+      res.end(JSON.stringify({ available: true }));
+      return;
+    }
+    if (req.method === "POST" && pathname === "/apply") {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === "GET" && pathname === "/canary-ok") {
+      res.writeHead(200);
+      res.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+    if (req.method === "GET" && pathname === "/canary-fail") {
+      res.writeHead(503);
+      res.end(JSON.stringify({ status: "unhealthy" }));
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -429,6 +464,7 @@ export function startServer({
   gatewayControlUrl = "",
   internalToken = "",
   stacksFakeRuntimeUrl = "",
+  deployFakeRuntimeUrl = "",
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
@@ -441,6 +477,7 @@ export function startServer({
       SYNAPSE_BACKUP_ALLOW_LOOPBACK_HTTP: "1",
       SYNAPSE_STACKS_FAKE_RUNTIME_URL: stacksFakeRuntimeUrl || "",
       SYNAPSE_STACKS_ENABLE_LOCAL_DOCKER: "",
+      SYNAPSE_DEPLOY_FAKE_RUNTIME_URL: deployFakeRuntimeUrl || "",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {
