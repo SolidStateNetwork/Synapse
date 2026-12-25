@@ -30,11 +30,13 @@ function makeHelpers({
   stacksSeeded,
   deploySeeded,
   edgeSeeded,
+  securitySeeded,
   checkBackupSecretLeak,
   checkPanicSecretLeak,
   checkStacksSecretLeak,
   checkDeploySecretLeak,
   checkEdgeSecretLeak,
+  checkSecuritySecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -50,6 +52,7 @@ function makeHelpers({
     stacksSeeded,
     deploySeeded,
     edgeSeeded,
+    securitySeeded,
     hasBackupSecretLeak: async () =>
       Boolean(
         checkBackupSecretLeak?.(
@@ -77,6 +80,12 @@ function makeHelpers({
     hasEdgeSecretLeak: async () =>
       Boolean(
         checkEdgeSecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasSecuritySecretLeak: async () =>
+      Boolean(
+        checkSecuritySecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -159,11 +168,13 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     stacksSeeded: ctx.stacksSeeded,
     deploySeeded: ctx.deploySeeded,
     edgeSeeded: ctx.edgeSeeded,
+    securitySeeded: ctx.securitySeeded,
     checkBackupSecretLeak: ctx.checkBackupSecretLeak,
     checkPanicSecretLeak: ctx.checkPanicSecretLeak,
     checkStacksSecretLeak: ctx.checkStacksSecretLeak,
     checkDeploySecretLeak: ctx.checkDeploySecretLeak,
     checkEdgeSecretLeak: ctx.checkEdgeSecretLeak,
+    checkSecuritySecretLeak: ctx.checkSecuritySecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -612,6 +623,54 @@ export function edgeRoleCheck(rows, seedFacts) {
     id: "edge-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectAdapters} adapter(s), ${expectRoutes} route(s), ${expectDns} dns, ${expectCerts} cert(s) + CRUD/probe/eval controls and 0 leaked secrets/URLs (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked secrets/URLs (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+export function secopsRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "secops" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.securityLapiTargets || admin.length === 0 || operator.length === 0) return null;
+  const expectTargets = seedFacts.securityLapiTargets;
+  const expectFim = seedFacts.securityFimBaselines ?? 0;
+  const expectBlocklist = seedFacts.securityBlocklist ?? 0;
+  const expectFindings = seedFacts.securityFindings ?? 0;
+  const expectOpenFindings = seedFacts.securityOpenFindings ?? expectFindings;
+  const expectScores = seedFacts.securityScores ?? 0;
+  const expectDeletes = expectScores + expectTargets + expectFim + expectBlocklist + expectFindings;
+  const sharedOk = (f) =>
+    f.scores === expectScores &&
+    f.lapiTargets === expectTargets &&
+    f.fimBaselines === expectFim &&
+    f.blocklist === expectBlocklist &&
+    f.findings === expectFindings &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newLapiButtons === 1 &&
+      f.probeButtons === expectTargets &&
+      f.editButtons === expectTargets &&
+      f.deleteButtons === expectDeletes &&
+      f.evalFimButtons === expectFim &&
+      f.resolveFindingButtons === expectOpenFindings &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newLapiButtons === 0 &&
+      f.probeButtons === 0 &&
+      f.editButtons === 0 &&
+      f.deleteButtons === 0 &&
+      f.evalFimButtons === 0 &&
+      f.resolveFindingButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "secops-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectScores} score(s), ${expectTargets} LAPI target(s), ${expectFim} FIM baseline(s), ${expectBlocklist} blocklist, ${expectFindings} finding(s) + CRUD/probe/eval/resolve controls and 0 leaked secrets/URLs (${adminOk ? "ok" : "mismatch"}); operator sees identical tables/scores read-only with 0 mutating controls and 0 leaked secrets/URLs (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

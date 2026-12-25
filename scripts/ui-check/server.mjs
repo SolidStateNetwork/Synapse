@@ -421,6 +421,48 @@ export async function startFakeEdgeRuntimeServer() {
   };
 }
 
+/** Loopback-only fake security applier and CrowdSec LAPI probe server (127.0.0.1:0). */
+export async function startFakeSecurityRuntimeServer() {
+  const validAuth = (req) => {
+    const apiKey = Array.isArray(req.headers["x-api-key"]) ? req.headers["x-api-key"][0] : req.headers["x-api-key"];
+    if (typeof apiKey === "string" && apiKey.trim().length > 0) return true;
+    const auth = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+    return typeof auth === "string" && auth.startsWith("Bearer ") && auth.slice(7).trim().length > 0;
+  };
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "GET" && pathname === "/applier-available") {
+      res.writeHead(200);
+      res.end(JSON.stringify({ available: true }));
+      return;
+    }
+    if (req.method === "POST" && (pathname === "/blocklist/apply" || pathname === "/blocklist/remove")) {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === "GET" && (pathname === "/v1/decisions" || pathname === "/v1/alerts")) {
+      if (!validAuth(req)) {
+        res.writeHead(401);
+        res.end(JSON.stringify({ ok: false, error: "unauthorized" }));
+        return;
+      }
+      res.writeHead(200);
+      if (pathname === "/v1/decisions") res.end(JSON.stringify([{ type: "ban" }, { type: "captcha" }]));
+      else res.end(JSON.stringify([{ remediation: true }, { remediation: false }]));
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -508,6 +550,7 @@ export function startServer({
   stacksFakeRuntimeUrl = "",
   deployFakeRuntimeUrl = "",
   edgeFakeRuntimeUrl = "",
+  securityFakeRuntimeUrl = "",
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
@@ -523,6 +566,8 @@ export function startServer({
       SYNAPSE_DEPLOY_FAKE_RUNTIME_URL: deployFakeRuntimeUrl || "",
       SYNAPSE_EDGE_FAKE_RUNTIME_URL: edgeFakeRuntimeUrl || "",
       SYNAPSE_EDGE_ALLOW_LOOPBACK_HTTP: edgeFakeRuntimeUrl ? "1" : "",
+      SYNAPSE_SECURITY_FAKE_RUNTIME_URL: securityFakeRuntimeUrl || "",
+      SYNAPSE_SECURITY_ALLOW_LOOPBACK_HTTP: securityFakeRuntimeUrl ? "1" : "",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {

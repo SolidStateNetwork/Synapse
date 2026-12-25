@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeTOTPAtStep, decodeBase32 } from "./bootstrap.mjs";
-import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, secopsRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -478,3 +478,76 @@ test("edgeRoleCheck verifies admin CRUD/probe/eval controls vs operator read-onl
   );
   assert.equal(edgeRoleCheck([], seed), null);
 });
+
+test("secopsRoleCheck verifies admin CRUD/probe/eval/resolve controls vs operator read-only and zero leaked secrets", () => {
+  const adminFacts = {
+    scores: 1,
+    lapiTargets: 1,
+    fimBaselines: 1,
+    blocklist: 1,
+    findings: 2,
+    rawSecretLeaks: 0,
+    newLapiButtons: 1,
+    probeButtons: 1,
+    editButtons: 1,
+    deleteButtons: 6,
+    evalFimButtons: 1,
+    resolveFindingButtons: 2,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    scores: 1,
+    lapiTargets: 1,
+    fimBaselines: 1,
+    blocklist: 1,
+    findings: 2,
+    rawSecretLeaks: 0,
+    newLapiButtons: 0,
+    probeButtons: 0,
+    editButtons: 0,
+    deleteButtons: 0,
+    evalFimButtons: 0,
+    resolveFindingButtons: 0,
+    operatorHint: 1,
+  };
+  const seed = {
+    securityLapiTargets: 1,
+    securityFimBaselines: 1,
+    securityBlocklist: 1,
+    securityFindings: 2,
+    securityOpenFindings: 2,
+    securityScores: 1,
+  };
+  const okRes = secopsRoleCheck(
+    [
+      { id: "secops", role: "admin", facts: adminFacts },
+      { id: "secops", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "secops-role-rbac");
+  assert.equal(okRes.ok, true);
+  assert.equal(
+    secopsRoleCheck(
+      [
+        { id: "secops", role: "admin", facts: adminFacts },
+        { id: "secops", role: "operator", facts: { ...operatorFacts, resolveFindingButtons: 1 } },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(
+    secopsRoleCheck(
+      [
+        { id: "secops", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+        { id: "secops", role: "operator", facts: operatorFacts },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(secopsRoleCheck([], seed), null);
+});
+

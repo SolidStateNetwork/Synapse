@@ -28,6 +28,7 @@ import {
   logsRoleCheck,
   panicRoleCheck,
   runGroup,
+  secopsRoleCheck,
   stacksRoleCheck,
   widgetRoleCheck,
 } from "./matrix.mjs";
@@ -43,6 +44,7 @@ import {
   startFakeEdgeRuntimeServer,
   startFakeGatewayServer,
   startFakePBSServer,
+  startFakeSecurityRuntimeServer,
   startFakeStacksRuntimeServer,
   startServer,
 } from "./server.mjs";
@@ -204,6 +206,8 @@ async function main() {
       if (fakeDeploy) cleanups.push(fakeDeploy.close);
       const fakeEdge = opts.modules.includes("edge") ? await startFakeEdgeRuntimeServer() : null;
       if (fakeEdge) cleanups.push(fakeEdge.close);
+      const fakeSecurity = opts.modules.includes("security") ? await startFakeSecurityRuntimeServer() : null;
+      if (fakeSecurity) cleanups.push(fakeSecurity.close);
       const server = await startServer({
         binary,
         dataDir,
@@ -213,6 +217,7 @@ async function main() {
         stacksFakeRuntimeUrl: fakeStacks?.url ?? "",
         deployFakeRuntimeUrl: fakeDeploy?.url ?? "",
         edgeFakeRuntimeUrl: fakeEdge?.url ?? "",
+        securityFakeRuntimeUrl: fakeSecurity?.url ?? "",
       });
       cleanups.push(server.stop);
       base = server.base;
@@ -226,10 +231,11 @@ async function main() {
       ctxPending.fakeStacks = fakeStacks;
       ctxPending.fakeDeploy = fakeDeploy;
       ctxPending.fakeEdge = fakeEdge;
+      ctxPending.fakeSecurity = fakeSecurity;
       ctxPending.dataDir = dataDir;
     }
 
-    const browser = await pw.chromium.launch(chromiumLaunchOptions(process.env));
+    const browser = await pw.chromium.launch(chromiumLaunchOptions(process.env, pw.executablePath));
     cleanups.push(() => browser.close());
     meta.versions.chromium = browser.version();
     const hostsSeeded = mode === "spawned" && opts.modules.includes("health");
@@ -241,10 +247,12 @@ async function main() {
     const stacksSeeded = mode === "spawned" && opts.modules.includes("stacks");
     const deploySeeded = mode === "spawned" && opts.modules.includes("deploy");
     const edgeSeeded = mode === "spawned" && opts.modules.includes("edge");
+    const securitySeeded = mode === "spawned" && opts.modules.includes("security");
     let seededPanicSecrets = [];
     let seededStacksSecrets = [];
     let seededDeploySecrets = [];
     let seededEdgeSecrets = [];
+    let seededSecuritySecrets = [];
     const checkBackupSecretLeak = (text) => {
       const pbs = ctxPending.fakePbs;
       return Boolean(pbs && (text.includes(pbs.authSecret) || text.includes(pbs.authId) || /PBSAPIToken=/i.test(text)));
@@ -258,6 +266,11 @@ async function main() {
       seededEdgeSecrets.some((s) => Boolean(s && text.includes(s))) ||
       Boolean(ctxPending.fakeEdge && text.includes(ctxPending.fakeEdge.url)) ||
       /\bBearer\s+[A-Za-z0-9._-]{16,}/.test(text);
+    const checkSecuritySecretLeak = (text) =>
+      seededSecuritySecrets.some((s) => Boolean(s && text.includes(s))) ||
+      Boolean(ctxPending.fakeSecurity && text.includes(ctxPending.fakeSecurity.url)) ||
+      /\bBearer\s+[A-Za-z0-9._-]{16,}/.test(text) ||
+      /\bX-Api-Key\s*:\s*\S+/i.test(text);
     const ctx = {
       browser,
       AxeBuilder: pw.AxeBuilder,
@@ -275,11 +288,13 @@ async function main() {
       stacksSeeded,
       deploySeeded,
       edgeSeeded,
+      securitySeeded,
       checkBackupSecretLeak,
       checkPanicSecretLeak,
       checkStacksSecretLeak,
       checkDeploySecretLeak,
       checkEdgeSecretLeak,
+      checkSecuritySecretLeak,
       log,
       versions: meta.versions,
     };
@@ -315,13 +330,15 @@ async function main() {
           pbsAuthSecret: ctxPending.fakePbs?.authSecret ?? "",
           fakeDeployUrl: ctxPending.fakeDeploy?.url ?? "",
           fakeEdgeUrl: ctxPending.fakeEdge?.url ?? "",
+          fakeSecurityUrl: ctxPending.fakeSecurity?.url ?? "",
           onPanicSecrets: (secrets) => { seededPanicSecrets = secrets; },
           onStacksSecrets: (secrets) => { seededStacksSecrets = secrets; },
           onDeploySecrets: (secrets) => { seededDeploySecrets = secrets; },
           onEdgeSecrets: (secrets) => { seededEdgeSecrets = secrets; },
+          onSecuritySecrets: (secrets) => { seededSecuritySecrets = secrets; },
         });
         log(
-          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), ${seedFacts.deployPipelines} deploy pipeline(s), ${seedFacts.edgeAdapters} edge adapter(s), ${seedFacts.edgeRoutes} edge route(s), ${seedFacts.edgeDnsRecords} DNS record(s), ${seedFacts.edgeCertificates} cert(s), 2 status pages, projects`
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), ${seedFacts.deployPipelines} deploy pipeline(s), ${seedFacts.edgeAdapters} edge adapter(s), ${seedFacts.edgeRoutes} edge route(s), ${seedFacts.edgeDnsRecords} DNS record(s), ${seedFacts.edgeCertificates} cert(s), ${seedFacts.securityLapiTargets} LAPI target(s), ${seedFacts.securityFimBaselines} FIM baseline(s), ${seedFacts.securityBlocklist} blocklist entry(ies), ${seedFacts.securityFindings} security finding(s), ${seedFacts.securityScores} posture score(s), 2 status pages, projects`
         );
       } else {
         ctx.seeded = false;
@@ -356,6 +373,7 @@ async function main() {
       stacksRoleCheck(rows, seedFacts),
       deployRoleCheck(rows, seedFacts),
       edgeRoleCheck(rows, seedFacts),
+      secopsRoleCheck(rows, seedFacts),
     ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);

@@ -152,6 +152,12 @@ export function localizeApiError(
       if (serverMsg.includes("edge validation failed")) {
         return tFn("edge.err_validation_failed");
       }
+      if (serverMsg.includes("security anti-lockout guard blocked target")) {
+        return tFn("secops.err_anti_lockout");
+      }
+      if (serverMsg.includes("security validation failed")) {
+        return tFn("secops.err_validation_failed");
+      }
     }
     if (err.status === 409) {
       if (serverMsg.includes("replayed break-glass TOTP code")) {
@@ -193,6 +199,15 @@ export function localizeApiError(
       if (serverMsg.includes("edge resource limit reached")) {
         return tFn("edge.err_capacity");
       }
+      if (serverMsg.includes("approval required for TIER_3_SUPERVISED security operation")) {
+        return tFn("secops.err_approval_required");
+      }
+      if (serverMsg.includes("security resource conflict")) {
+        return tFn("secops.err_conflict");
+      }
+      if (serverMsg.includes("security resource limit reached")) {
+        return tFn("secops.err_capacity");
+      }
     }
     if (err.status === 400) {
       if (serverMsg.includes("protected break-glass port cannot be shielded")) {
@@ -207,6 +222,9 @@ export function localizeApiError(
       if (serverMsg.includes("invalid edge request input")) {
         return tFn("edge.err_invalid_input");
       }
+      if (serverMsg.includes("invalid security request input")) {
+        return tFn("secops.err_invalid_input");
+      }
     }
     if (err.status === 404 && serverMsg.includes("deploy resource not found")) {
       return tFn("deploy.err_not_found");
@@ -214,11 +232,17 @@ export function localizeApiError(
     if (err.status === 404 && serverMsg.includes("edge resource not found")) {
       return tFn("edge.err_not_found");
     }
+    if (err.status === 404 && serverMsg.includes("security resource not found")) {
+      return tFn("secops.err_not_found");
+    }
     if (err.status === 413 && serverMsg.includes("backup archive exceeds size limit")) {
       return tFn("backups.err_archive_too_large");
     }
     if (err.status === 413 && serverMsg.includes("break-glass bundle exceeds size limit")) {
       return tFn("panic.err_bundle_too_large");
+    }
+    if (err.status === 413 && serverMsg.includes("request body too large")) {
+      return tFn("secops.err_body_too_large");
     }
     if (err.status === 503) {
       if (serverMsg.includes("module not running") || serverMsg.includes("module unavailable")) {
@@ -245,6 +269,12 @@ export function localizeApiError(
       if (serverMsg.includes("edge vault credentials unavailable")) {
         return tFn("edge.err_vault_unavailable");
       }
+      if (serverMsg.includes("security applier unavailable")) {
+        return tFn("secops.err_applier_unavailable");
+      }
+      if (serverMsg.includes("security vault credentials unavailable")) {
+        return tFn("secops.err_vault_unavailable");
+      }
     }
     if (err.status === 502) {
       if (serverMsg.includes("stack runtime operation failed")) {
@@ -259,6 +289,12 @@ export function localizeApiError(
       if (serverMsg.includes("edge applier operation failed")) {
         return tFn("edge.err_applier_failed");
       }
+      if (serverMsg.includes("security applier operation failed")) {
+        return tFn("secops.err_applier_failed");
+      }
+    }
+    if (err.status === 500 && serverMsg.includes("internal server error")) {
+      return tFn("secops.err_internal");
     }
     return err.serverError || err.message;
   }

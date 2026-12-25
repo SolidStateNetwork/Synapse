@@ -20,6 +20,7 @@ export const TAB_LABELS = {
   stacks: "tabs.stacks",
   deploy: "tabs.deploy",
   edge: "tabs.edge",
+  secops: "tabs.secops",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -1649,6 +1650,124 @@ export const VIEWS = [
       const val = await h.page.locator("#edge-delete-approval-id").inputValue();
       if (val !== "") {
         throw new Error("Closing edge ConfirmModal must clear #edge-delete-approval-id");
+      }
+    },
+  },
+  {
+    id: "secops",
+    phase: "session",
+    roles: BOTH,
+    tab: "secops",
+    seeded: true,
+    description: "Security Operations & Posture shadow tab with posture scores, CrowdSec LAPI targets, FIM baselines, blocklist, findings, and strict admin/operator RBAC",
+    labels: [
+      "secops.title",
+      "secops.scores_title",
+      "secops.lapi_title",
+      "secops.fim_title",
+      "secops.blocklist_title",
+      "secops.findings_title",
+      "secops.lapi_new",
+      "secops.lapi_probe",
+      "secops.action_edit",
+      "secops.action_delete",
+      "secops.fim_evaluate",
+      "secops.finding_resolve",
+      "secops.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("secops");
+      await heading(h, "secops.title");
+      await heading(h, "secops.scores_title");
+      await heading(h, "secops.lapi_title");
+      await heading(h, "secops.fim_title");
+      await heading(h, "secops.blocklist_title");
+      await heading(h, "secops.findings_title");
+      if (h.seeded && h.securitySeeded !== false) {
+        await h.page.locator("section[aria-labelledby=secops-scores-heading] article").first().waitFor();
+        await h.page.locator("section[aria-labelledby=secops-lapi-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=secops-fim-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=secops-blocklist-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=secops-findings-heading] tbody tr td[data-label]").first().waitFor();
+        if (await h.hasSecuritySecretLeak()) {
+          throw new Error("Seeded security LAPI token or fake URL leaked into SecOps DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const sSec = h.page.locator("section[aria-labelledby=secops-scores-heading]");
+      const lSec = h.page.locator("section[aria-labelledby=secops-lapi-heading]");
+      const fSec = h.page.locator("section[aria-labelledby=secops-fim-heading]");
+      const bSec = h.page.locator("section[aria-labelledby=secops-blocklist-heading]");
+      const nSec = h.page.locator("section[aria-labelledby=secops-findings-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      return {
+        scores: await sSec.locator("article").count(),
+        lapiTargets: await countRows(lSec),
+        fimBaselines: await countRows(fSec),
+        blocklist: await countRows(bSec),
+        findings: await countRows(nSec),
+        rawSecretLeaks: Number(await h.hasSecuritySecretLeak()),
+        newLapiButtons: await h.page.locator("#secops-lapi-new-btn").count(),
+        probeButtons: await lSec.getByRole("button", { name: h.re("secops.lapi_probe") }).count(),
+        editButtons: await lSec.getByRole("button", { name: h.re("secops.action_edit") }).count(),
+        deleteButtons: await h.page.getByRole("button", { name: h.re("secops.action_delete") }).count(),
+        evalFimButtons: await fSec.getByRole("button", { name: h.re("secops.fim_evaluate") }).count(),
+        resolveFindingButtons: await nSec.getByRole("button", { name: h.re("secops.finding_resolve") }).count(),
+        operatorHint: await h.page.getByText(h.re("secops.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "secops-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "secops",
+    seeded: true,
+    description: "SecOps LAPI target edit form opened from the LAPI table (Escape closes cleanly without exposing Vault URL/token)",
+    labels: ["secops.action_edit", "secops.lapi_form_edit_title"],
+    prepare: async (h) => {
+      await h.tab("secops");
+      const lSec = h.page.locator("section[aria-labelledby=secops-lapi-heading]");
+      await lSec.getByRole("button", { name: h.re("secops.action_edit") }).first().click();
+      await h.page.locator("#secops-lapi-form-name").waitFor();
+      await heading(h, "secops.lapi_form_edit_title", { exact: false });
+      if (await h.hasSecuritySecretLeak()) {
+        throw new Error("Seeded security LAPI token or fake URL leaked into secops-edit DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await h.page.locator("#secops-lapi-form-name").press("Escape");
+      await h.page.locator("#secops-lapi-form-name").waitFor({ state: "hidden" });
+    },
+  },
+  {
+    id: "secops-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "secops",
+    seeded: true,
+    description: "SecOps blocklist entry delete ConfirmModal (clears #secops-delete-approval-id on Escape without echoing)",
+    labels: ["secops.action_delete"],
+    prepare: async (h) => {
+      await h.tab("secops");
+      await h.page.locator("#secops-delete-approval-id").fill("apr-check-secops-01");
+      const bSec = h.page.locator("section[aria-labelledby=secops-blocklist-heading]");
+      await openDialog(h, bSec.getByRole("button", { name: h.re("secops.action_delete") }).first());
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (dialogText.includes("apr-check-secops-01")) {
+        throw new Error("ConfirmModal must never echo the entered secops delete approval ID");
+      }
+      if (await h.hasSecuritySecretLeak()) {
+        throw new Error("Seeded security LAPI token or fake URL leaked into secops-confirm DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await closeDialog(h);
+      const val = await h.page.locator("#secops-delete-approval-id").inputValue();
+      if (val !== "") {
+        throw new Error("Closing secops ConfirmModal must clear #secops-delete-approval-id");
       }
     },
   },

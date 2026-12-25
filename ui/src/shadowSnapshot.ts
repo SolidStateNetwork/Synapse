@@ -27,6 +27,7 @@ import {
   listLogSavedQueries,
 } from "./logsApi.ts";
 import { type PanicStateRecord, getPanicStatus } from "./panicApi.ts";
+import { getSecurityStatus } from "./securityApi.ts";
 import { type StackDefinitionRecord, getStacksStatus, listStacks } from "./stacksApi.ts";
 
 export interface ShadowModuleSnapshot {
@@ -58,6 +59,9 @@ export interface ShadowModuleSnapshot {
   edgeRoutes?: EdgeRouteRecord[];
   edgeModuleAvailable?: boolean;
   edgeApplierAvailable?: boolean;
+  securityModuleAvailable?: boolean;
+  securityApplierAvailable?: boolean;
+  securityOpenFindings?: number;
   firstError: unknown;
 }
 
@@ -85,6 +89,7 @@ export async function fetchShadowModuleSnapshot(
     deployListRes,
     edgeStatusRes,
     edgeRoutesRes,
+    securityStatusRes,
   ] = await Promise.allSettled([
     requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets", {
       fetchImpl,
@@ -109,6 +114,7 @@ export async function fetchShadowModuleSnapshot(
     listDeployPipelines({ fetchImpl }),
     getEdgeStatus({ fetchImpl }),
     listEdgeRoutes({ fetchImpl }),
+    getSecurityStatus({ fetchImpl }),
   ]);
 
   const snap: ShadowModuleSnapshot = { firstError: null };
@@ -210,6 +216,16 @@ export async function fetchShadowModuleSnapshot(
   } else if (!isModuleNotRunningError(edgeRoutesRes.reason)) {
     recordErr(edgeRoutesRes.reason);
   }
+
+  if (securityStatusRes.status === "fulfilled") {
+    snap.securityModuleAvailable = Boolean(securityStatusRes.value.module_available);
+    snap.securityApplierAvailable = Boolean(securityStatusRes.value.applier_available);
+    snap.securityOpenFindings = securityStatusRes.value.open_finding_count ?? 0;
+  } else if (isModuleNotRunningError(securityStatusRes.reason)) {
+    snap.securityModuleAvailable = false;
+    snap.securityApplierAvailable = false;
+    snap.securityOpenFindings = 0;
+  } else recordErr(securityStatusRes.reason);
 
   return snap;
 }

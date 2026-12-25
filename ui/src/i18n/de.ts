@@ -6,6 +6,7 @@ import { edgeDe } from "./edgeDe.ts";
 import type { TranslationCatalog } from "./en.ts";
 import { logsDe } from "./logsDe.ts";
 import { panicDe } from "./panicDe.ts";
+import { securityDe } from "./securityDe.ts";
 import { stacksDe } from "./stacksDe.ts";
 
 export const de: TranslationCatalog = {
@@ -16,6 +17,7 @@ export const de: TranslationCatalog = {
   ...edgeDe,
   ...logsDe,
   ...panicDe,
+  ...securityDe,
   ...stacksDe,
   "lang.group_label": "Sprache wählen",
   "lang.switch_de": "DE — Deutsch",

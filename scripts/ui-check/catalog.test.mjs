@@ -39,6 +39,8 @@ test("real catalogs load with identical key sets in de and en", () => {
   assert.ok(enKeys.length > 100, `expected a full catalog, got ${enKeys.length}`);
   assert.deepEqual(deKeys, enKeys);
   assert.equal(en["tabs.widgets"], "Widgets ({count})");
+  assert.equal(en["tabs.secops"], "SecOps");
+  assert.equal(de["tabs.secops"], "SecOps");
 });
 
 test("createTranslator substitutes params and builds patterns per language", () => {

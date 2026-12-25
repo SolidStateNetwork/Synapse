@@ -292,10 +292,12 @@ export async function seedInstance(
     pbsAuthSecret = "",
     fakeDeployUrl = "",
     fakeEdgeUrl = "",
+    fakeSecurityUrl = "",
     onPanicSecrets = null,
     onStacksSecrets = null,
     onDeploySecrets = null,
     onEdgeSecrets = null,
+    onSecuritySecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -312,6 +314,7 @@ export async function seedInstance(
   const stacksEnabled = !modules || modules.includes("stacks");
   const deployEnabled = !modules || modules.includes("deploy");
   const edgeEnabled = !modules || modules.includes("edge");
+  const securityEnabled = !modules || modules.includes("security");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
@@ -339,6 +342,12 @@ export async function seedInstance(
   let edgeRoutes = 0;
   let edgeDnsRecords = 0;
   let edgeCertificates = 0;
+  let securityLapiTargets = 0;
+  let securityFimBaselines = 0;
+  let securityBlocklist = 0;
+  let securityFindings = 0;
+  let securityOpenFindings = 0;
+  let securityScores = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -757,6 +766,80 @@ export async function seedInstance(
     }
   }
 
+  if (securityEnabled && fakeSecurityUrl) {
+    const lapiApiKey = randomPassword();
+    try {
+      await api.call("POST", "/api/v2/security/lapi", {
+        id: "crowdsec-local",
+        name: "CrowdSec Local LAPI",
+        node_id: "local-node",
+        endpoint_mode: "both",
+        auth_scheme: "api_key",
+        base_url: fakeSecurityUrl,
+        auth_token: lapiApiKey,
+        enabled: true,
+      });
+      const probeRes = await api.call("POST", "/api/v2/security/lapi/crowdsec-local/probe");
+      if (!probeRes?.target?.last_reachable) {
+        throw new SeedError("crowdsec-local probe did not report last_reachable=true");
+      }
+      await api.call("POST", "/api/v2/security/fim", {
+        id: "core-etc-baseline",
+        project_id: "edge-lab",
+        node_id: "local-node",
+        name: "Core Etc Baseline",
+        files: [
+          { path: "/etc/hosts", sha256: "a".repeat(64), mode: "0644" },
+          { path: "/etc/resolv.conf", sha256: "b".repeat(64), mode: "0644" },
+        ],
+      });
+      await api.call("POST", "/api/v2/security/fim/core-etc-baseline/evaluate", {
+        observed: [
+          { path: "/etc/hosts", sha256: "c".repeat(64), mode: "0644" },
+          { path: "/etc/resolv.conf", sha256: "b".repeat(64), mode: "0644" },
+        ],
+      });
+      await api.call("POST", "/api/v2/security/blocklist", {
+        entry_id: "bl-scanner-01",
+        project_id: "edge-lab",
+        node_id: "local-node",
+        cidr_or_ip: "203.0.113.42",
+        protocol: "tcp",
+        port: 8444,
+        reason: "Automated scanner burst",
+        approval_id: "apr-seed-secops-01",
+      });
+      const nowMs = Date.now();
+      await api.call("POST", "/api/v2/security/intrusion/evaluate", {
+        project_id: "edge-lab",
+        node_id: "local-node",
+        window_seconds: 300,
+        burst_threshold: 3,
+        events: [
+          { kind: "ssh_auth_failure", username: "root", message: "Failed SSH login from 203.0.113.42", occurred_at: utcSecondIso(nowMs - 30_000) },
+          { kind: "ssh_auth_failure", username: "root", message: "Failed SSH login from 203.0.113.42", occurred_at: utcSecondIso(nowMs - 20_000) },
+          { kind: "ssh_auth_failure", username: "admin", message: "Failed SSH login from 203.0.113.42", occurred_at: utcSecondIso(nowMs - 10_000) },
+        ],
+      });
+      await api.call("POST", "/api/v2/security/scores/evaluate", {
+        project_id: "edge-lab",
+        node_id: "local-node",
+        anti_lockout_active: true,
+      });
+      const findingsRes = await api.call("GET", "/api/v2/security/findings?limit=100");
+      const findingsList = findingsRes?.findings || [];
+      onSecuritySecrets?.([lapiApiKey]);
+      securityLapiTargets = 1;
+      securityFimBaselines = 1;
+      securityBlocklist = 1;
+      securityFindings = findingsList.length;
+      securityOpenFindings = findingsList.filter((f) => f.status === "open").length;
+      securityScores = 1;
+    } catch (err) {
+      throw new SeedError(redact(err.message, [lapiApiKey, fakeSecurityUrl]));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -808,5 +891,11 @@ export async function seedInstance(
     edgeRoutes,
     edgeDnsRecords,
     edgeCertificates,
+    securityLapiTargets,
+    securityFimBaselines,
+    securityBlocklist,
+    securityFindings,
+    securityOpenFindings,
+    securityScores,
   };
 }

@@ -13,25 +13,40 @@ function packageVersion(req, name) {
   return null;
 }
 
+/** Resolves a Chromium executable: explicit Playwright override, default Playwright binary, then CHROME_EXECUTABLE. */
+export function resolveChromiumExecutable(chromium, env = process.env) {
+  const candidates = [
+    env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    chromium?.executablePath?.(),
+    env.CHROME_EXECUTABLE,
+  ];
+  for (const exe of candidates) {
+    if (exe && fs.existsSync(exe)) return exe;
+  }
+  return null;
+}
+
 /**
  * Resolves @playwright/test and @axe-core/playwright from apps/core-web/node_modules.
  * Returns { ok:false, reason } instead of throwing so tests can skip with a clear message.
  */
-export function probePlaywright(repoRoot) {
+export function probePlaywright(repoRoot, env = process.env) {
   const pkg = path.join(repoRoot, "apps", "core-web", "package.json");
   try {
     const req = createRequire(pkg);
     const { chromium } = req("@playwright/test");
     const axeModule = req("@axe-core/playwright");
     const AxeBuilder = axeModule.AxeBuilder ?? axeModule.default;
-    const exe = chromium.executablePath();
-    if (!exe || !fs.existsSync(exe)) {
-      return { ok: false, reason: `Chromium not installed at ${exe || "(unknown)"}; run: cd apps/core-web && npx playwright install chromium` };
+    const executablePath = resolveChromiumExecutable(chromium, env);
+    if (!executablePath) {
+      const expected = chromium.executablePath();
+      return { ok: false, reason: `Chromium not installed at ${expected || "(unknown)"}; run: cd apps/core-web && npx playwright install chromium` };
     }
     return {
       ok: true,
       chromium,
       AxeBuilder,
+      executablePath,
       playwrightVersion: packageVersion(req, "@playwright/test"),
       axePlaywrightVersion: packageVersion(req, "@axe-core/playwright"),
     };
@@ -45,10 +60,13 @@ export function isProotBrowser(env = process.env) {
 }
 
 /** Mirrors scripts/readme/capture-screenshots.mjs: sandbox opt-out and slim proot profile. */
-export function chromiumLaunchOptions(env = process.env) {
+export function chromiumLaunchOptions(env = process.env, overrideExe = null) {
   const proot = isProotBrowser(env);
+  const envExe = [env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, env.CHROME_EXECUTABLE].find((p) => p && fs.existsSync(p)) || null;
+  const executablePath = overrideExe && fs.existsSync(overrideExe) ? overrideExe : envExe;
   return {
     headless: true,
+    ...(executablePath ? { executablePath } : {}),
     args: [
       "--disable-dev-shm-usage",
       ...(proot || env.SYNAPSE_CHROMIUM_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-setuid-sandbox"] : []),

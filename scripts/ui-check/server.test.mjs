@@ -24,6 +24,7 @@ import {
   startFakeEdgeRuntimeServer,
   startFakeGatewayServer,
   startFakePBSServer,
+  startFakeSecurityRuntimeServer,
   startFakeStacksRuntimeServer,
 } from "./server.mjs";
 
@@ -425,3 +426,33 @@ test("startFakeEdgeRuntimeServer handles applier, route/dns ops, Bearer-guarded 
     await rt.close();
   }
 });
+
+test("startFakeSecurityRuntimeServer handles applier, blocklist ops, API-key/Bearer-guarded CrowdSec LAPI, 401, and 404", async () => {
+  const rt = await startFakeSecurityRuntimeServer();
+  try {
+    assert.match(rt.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.equal((await (await fetch(`${rt.url}/applier-available`)).json()).available, true);
+    for (const p of ["/blocklist/apply", "/blocklist/remove"]) {
+      const res = await fetch(`${rt.url}${p}`, { method: "POST" });
+      assert.equal(res.status, 200, p);
+      assert.equal((await res.json()).ok, true, p);
+    }
+    assert.equal((await fetch(`${rt.url}/v1/decisions`)).status, 401);
+    assert.equal((await fetch(`${rt.url}/v1/alerts`)).status, 401);
+    assert.equal((await fetch(`${rt.url}/v1/decisions`, { headers: { "X-Api-Key": "   " } })).status, 401);
+    assert.equal((await fetch(`${rt.url}/v1/alerts`, { headers: { Authorization: "Bearer   " } })).status, 401);
+
+    const apiKeyHeaders = { "X-Api-Key": "test-lapi-key" };
+    const decisions = await (await fetch(`${rt.url}/v1/decisions`, { headers: apiKeyHeaders })).json();
+    assert.deepEqual(decisions, [{ type: "ban" }, { type: "captcha" }]);
+
+    const bearerHeaders = { Authorization: "Bearer test-lapi-bearer" };
+    const alerts = await (await fetch(`${rt.url}/v1/alerts`, { headers: bearerHeaders })).json();
+    assert.deepEqual(alerts, [{ remediation: true }, { remediation: false }]);
+
+    assert.equal((await fetch(`${rt.url}/unknown`)).status, 404);
+  } finally {
+    await rt.close();
+  }
+});
+
