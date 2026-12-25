@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"slices"
 )
 
@@ -16,6 +17,15 @@ type bridgedToolSpec struct {
 	openWorld     bool
 	inputSchema   map[string]any
 	adminActions  []string
+}
+
+var opsToolAdminActions = map[string][]string{
+	"core_manage_backup":       {"create", "restore", "delete"},
+	"core_intrusion_scan":      {"block_ip"},
+	"core_manage_blueprint":    {"deploy", "undeploy"},
+	"core_manage_domain_tls":   {"bind", "unbind"},
+	"core_manage_playbooks":    {"upsert", "delete", "run_dag", "create_custom_cartridge", "delete_custom_cartridge"},
+	"core_cluster_canary_exec": {"canary_rollout"},
 }
 
 func (s *Server) registerOpsMutatingTools() {
@@ -53,13 +63,13 @@ func (s *Server) registerOpsMutatingTools() {
 		{
 			name: "core_deploy_git_stack", title: "Deploy GitOps Repository Stack on Muscle",
 			description:   "Clones or pulls a Git repository onto a Linux Muscle server and executes docker compose up -d --build.",
-			requiredScope: ScopeExecute, deferredPhase: "P6", destructive: true, openWorld: true,
+			requiredScope: ScopeAdmin, deferredPhase: "P6", destructive: true, openWorld: true,
 			inputSchema: map[string]any{"type": "object", "required": []string{"name", "repo_url", "port"}, "properties": map[string]any{"name": map[string]any{"type": "string"}, "repo_url": map[string]any{"type": "string"}, "port": map[string]any{"type": "integer"}, "compose_path": map[string]any{"type": "string"}}},
 		},
 		{
 			name: "core_delete_git_stack", title: "Tear Down Deployed GitOps Stack on Muscle",
 			description:   "Tears down a deployed GitOps stack on a Muscle node and removes it from project state.",
-			requiredScope: ScopeExecute, deferredPhase: "P6", destructive: true, idempotent: true,
+			requiredScope: ScopeAdmin, deferredPhase: "P6", destructive: true, idempotent: true,
 			inputSchema: map[string]any{"type": "object", "required": []string{"stack_id"}, "properties": map[string]any{"stack_id": map[string]any{"type": "string"}}},
 		},
 		{
@@ -72,14 +82,15 @@ func (s *Server) registerOpsMutatingTools() {
 			name: "core_manage_backup", title: "Manage AES-256-GCM Encrypted Offsite Backups",
 			description:   "Manages AES-256-GCM encrypted Offsite Core Backups (list, create, restore, delete).",
 			requiredScope: ScopeExecute, deferredPhase: "P6", destructive: true,
-			adminActions: []string{"restore", "delete"},
+			adminActions: opsToolAdminActions["core_manage_backup"],
 			inputSchema:  map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "create", "restore", "delete"}}, "backup_id": map[string]any{"type": "string"}}},
 		},
 		{
 			name: "core_intrusion_scan", title: "Scan Muscle SSH/Auth Logs for Brute-Force Intrusions",
 			description:   "Scans Linux Muscle SSH/Auth logs for brute-force attacker IPs and optionally blocks an IP.",
 			requiredScope: ScopeExecute, deferredPhase: "P6", destructive: true, idempotent: true,
-			inputSchema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"scan", "block_ip"}}, "node_id": map[string]any{"type": "string"}, "ip": map[string]any{"type": "string"}}},
+			adminActions: opsToolAdminActions["core_intrusion_scan"],
+			inputSchema:  map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"scan", "block_ip"}}, "node_id": map[string]any{"type": "string"}, "ip": map[string]any{"type": "string"}}},
 		},
 		{
 			name: "core_hot_reload_service_code", title: "Inspect or Hot-Reload Microservice Code on Muscle",
@@ -115,13 +126,15 @@ func (s *Server) registerOpsMutatingTools() {
 			name: "core_manage_blueprint", title: "Deploy or Undeploy Official 1-Click Stack Blueprints",
 			description:   "Lists, deploys, or undeploys official 1-Click Stack Blueprints on a Muscle node.",
 			requiredScope: ScopeExecute, deferredPhase: "P6", destructive: true, openWorld: true,
-			inputSchema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "deploy", "undeploy"}}, "blueprint_id": map[string]any{"type": "string"}}},
+			adminActions: opsToolAdminActions["core_manage_blueprint"],
+			inputSchema:  map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "deploy", "undeploy"}}, "blueprint_id": map[string]any{"type": "string"}}},
 		},
 		{
 			name: "core_manage_domain_tls", title: "Manage Custom Domain & Auto-TLS Reverse Proxy Bindings",
 			description:   "Manages Custom Domain & Auto-TLS Reverse-Proxy bindings (list, bind, unbind).",
 			requiredScope: ScopeExecute, deferredPhase: "P6", idempotent: true,
-			inputSchema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "bind", "unbind"}}, "domain": map[string]any{"type": "string"}}},
+			adminActions: opsToolAdminActions["core_manage_domain_tls"],
+			inputSchema:  map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "bind", "unbind"}}, "domain": map[string]any{"type": "string"}}},
 		},
 		{
 			name: "core_manage_firewall", title: "Manage Synapse Shield Firewall Policy",
@@ -139,7 +152,8 @@ func (s *Server) registerOpsMutatingTools() {
 			name: "core_manage_playbooks", title: "Manage Scheduled AI Playbooks & Custom Cartridges",
 			description:   "Manages scheduled AI Playbooks and custom AI Rule Cartridges in the active project.",
 			requiredScope: ScopeExecute, deferredPhase: "P6", destructive: true, idempotent: true,
-			inputSchema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "upsert", "delete", "create_custom_cartridge", "delete_custom_cartridge"}}}},
+			adminActions: opsToolAdminActions["core_manage_playbooks"],
+			inputSchema:  map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "upsert", "delete", "run_dag", "create_custom_cartridge", "delete_custom_cartridge"}}}},
 		},
 		{
 			name: "core_invoke_service_action", title: "Invoke Service REST Endpoint or SQLite Query",
@@ -156,14 +170,15 @@ func (s *Server) registerOpsMutatingTools() {
 		{
 			name: "core_manage_topology_bundle", title: "Export or Import Declarative Topology Bundle",
 			description:   "Exports or imports the complete declarative project topology bundle with automatic Pre-Flight Checkpoint.",
-			requiredScope: ScopeExecute, deferredPhase: "P7", idempotent: true,
+			requiredScope: ScopeAdmin, deferredPhase: "P7", idempotent: true,
 			inputSchema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"export", "import"}}}},
 		},
 		{
 			name: "core_cluster_canary_exec", title: "Execute Staged Multi-Node Canary Rollout",
 			description:   "Executes a staged Multi-Node Canary Rollout or verifies fleet health across assigned Muscle nodes.",
 			requiredScope: ScopeExecute, deferredPhase: "P6", destructive: true, openWorld: true,
-			inputSchema: map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"canary_rollout", "verify_fleet_health"}}}},
+			adminActions: opsToolAdminActions["core_cluster_canary_exec"],
+			inputSchema:  map[string]any{"type": "object", "required": []string{"action"}, "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []string{"canary_rollout", "verify_fleet_health"}}}},
 		},
 		{
 			name: "synapse_create_join_token", title: "Generate Muscle Enrollment Join Token",
@@ -194,7 +209,10 @@ func (s *Server) registerOpsMutatingTools() {
 			},
 		}, sp.requiredScope, func(ctx context.Context, caller Caller, args map[string]any) (any, bool, error) {
 			if len(sp.adminActions) > 0 {
-				act, _ := optionalStringArg(args, "action")
+				act, actErr := optionalStringArg(args, "action")
+				if actErr != nil {
+					return nil, true, ErrInvalidParams
+				}
 				if slices.Contains(sp.adminActions, act) && !HasScope(caller.Scopes, ScopeAdmin) {
 					return nil, true, ErrForbiddenScope
 				}
@@ -234,6 +252,15 @@ func (s *Server) invokeBridge(
 		Arguments:     args,
 	})
 	if invokeErr != nil {
+		if errors.Is(invokeErr, ErrBridgeUnavailable) {
+			return map[string]any{
+				"ok":             false,
+				"status":         "bridge_unavailable",
+				"deferred_phase": deferredPhase,
+				"checkpoint_id":  chkID,
+				"tool":           toolName,
+			}, true, nil
+		}
 		return map[string]any{
 			"ok":            false,
 			"status":        "bridge_error",

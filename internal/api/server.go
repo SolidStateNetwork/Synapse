@@ -46,7 +46,9 @@ const (
 	DebugEnvVar = "SYNAPSE_DEBUG"
 	// MCPHMACSecretEnvVar optionally enables HMAC-SHA256 request signing & replay protection on /api/v2/mcp.
 	MCPHMACSecretEnvVar = "SYNAPSE_MCP_HMAC_SECRET"
-	maxJSONBytes        = 1 << 20 // 1 MiB
+	// MCPAutonomyTierEnvVar configures the default autonomy tier enforced by the Go Core MCP server.
+	MCPAutonomyTierEnvVar = "SYNAPSE_MCP_AUTONOMY_TIER"
+	maxJSONBytes          = 1 << 20 // 1 MiB
 )
 
 // ServerConfig holds runtime configuration options for the Go Core HTTP server.
@@ -57,6 +59,7 @@ type ServerConfig struct {
 	GatewayDebug    GatewayDebugProber
 	MCPHMACSecret   string
 	MCPHMACRequired bool
+	MCPAutonomyTier string
 }
 
 // Dependencies groups all initialized subsystems wired into the v2 HTTP server.
@@ -85,6 +88,7 @@ type Dependencies struct {
 	Security     *securitysvc.Service
 	Stage6       *stage6svc.Service
 	Secrets      mcp.SecretStore
+	MCPBridge    mcp.MutationBridge
 	MCP          *mcp.Server
 	UI           http.Handler
 	Version      string
@@ -156,20 +160,22 @@ func NewServer(deps Dependencies) (*Server, error) {
 		}
 		var err error
 		mcpSrv, err = mcp.New(mcp.Config{
-			Store:    deps.Store,
-			Audit:    deps.Audit,
-			Secrets:  deps.Secrets,
-			Nodes:    deps.NodeHub,
-			Health:   deps.Health,
-			Logs:     deps.Logs,
-			Projects: deps.Projects,
-			Modules:  deps.Modules,
-			Jobs:     deps.Jobs,
-			Gateway:  gwProber,
-			Alerts:   deps.Alerts,
-			MCPKeys:  deps.AI,
-			DataDir:  deps.DataDir,
-			Version:  deps.Version,
+			Store:        deps.Store,
+			Audit:        deps.Audit,
+			Secrets:      deps.Secrets,
+			Nodes:        deps.NodeHub,
+			Health:       deps.Health,
+			Logs:         deps.Logs,
+			Projects:     deps.Projects,
+			Modules:      deps.Modules,
+			Jobs:         deps.Jobs,
+			Gateway:      gwProber,
+			Alerts:       deps.Alerts,
+			MCPKeys:      deps.AI,
+			Bridge:       deps.MCPBridge,
+			AutonomyTier: deps.Config.MCPAutonomyTier,
+			DataDir:      deps.DataDir,
+			Version:      deps.Version,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("init mcp server: %w", err)

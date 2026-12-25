@@ -192,12 +192,55 @@ func (s *Service) CreateCustomCartridge(ctx context.Context, actor string, in Cu
 	} else {
 		return CartridgeInfo{}, statErr
 	}
-	scrubbed := s.scrubSecrets(ctx, DefaultProjectID, in.Content)
+	scrubbed, err := s.scrubAndCheckCustomCartridge(ctx, in.Content)
+	if err != nil {
+		return CartridgeInfo{}, err
+	}
 	if err := atomicWriteFile(targetPath, []byte(scrubbed), 0o600); err != nil {
 		return CartridgeInfo{}, err
 	}
 	s.appendAudit(ctx, act, "stage6.cartridge.create", cid, "ok", DefaultProjectID, "Saved custom cartridge "+cid, nil)
 	return CartridgeInfo{ID: cid, ReadOnly: false, Content: scrubbed}, nil
+}
+
+func (s *Service) scrubAndCheckCustomCartridge(ctx context.Context, content string) (string, error) {
+	projectIDs := []string{DefaultProjectID}
+	seen := map[string]bool{DefaultProjectID: true}
+	anyPublic := false
+
+	govs, err := s.store.ListAllProjectGovernance(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, g := range govs {
+		if g.Visibility == "public" {
+			anyPublic = true
+		}
+		if g.ProjectID != "" && !seen[g.ProjectID] {
+			seen[g.ProjectID] = true
+			projectIDs = append(projectIDs, g.ProjectID)
+		}
+	}
+
+	var allSecrets []string
+	var cleanups []func()
+	defer func() {
+		for _, fn := range cleanups {
+			fn()
+		}
+	}()
+	for _, pid := range projectIDs {
+		vals, cleanup := s.collectKnownSecrets(ctx, pid)
+		cleanups = append(cleanups, cleanup)
+		allSecrets = append(allSecrets, vals...)
+	}
+	scrubbed := scrubWithKnownSecrets(content, allSecrets)
+	if anyPublic {
+		if err := checkCleanRoomContent(scrubbed); err != nil {
+			return "", err
+		}
+	}
+	return scrubbed, nil
 }
 
 // DeleteCustomCartridge deletes a custom cartridge, rejecting built-in IDs with ErrProtectedCartridge.

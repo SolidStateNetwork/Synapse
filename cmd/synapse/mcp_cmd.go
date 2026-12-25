@@ -7,20 +7,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
-	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
-	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/api"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
-	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
-	"github.com/SolidStateNetwork/Synapse/internal/logsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/mcp"
+	"github.com/SolidStateNetwork/Synapse/internal/modules"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
+	"github.com/SolidStateNetwork/Synapse/modules/echo"
 )
 
 const mcpUsageText = "usage: synapse mcp stdio [--data-dir <dir>] [--project-id <slug>] [--scope <read,...>] [--mcp-key <key> | --mcp-key-env <ENV>]"
@@ -84,18 +85,58 @@ func runMCPSubcommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err != nil {
 		return fmt.Errorf("init outbox: %w", err)
 	}
+
+	enabledMods := strings.TrimSpace(os.Getenv(EnabledModulesEnvVar))
+	if enabledMods == "" {
+		enabledMods = echo.ModuleName
+	}
+	var sup *modules.Supervisor
+	if hasOptInModules(enabledMods) {
+		sup, err = initSupervisorAndModules(ctx, dataDir, enabledMods, st, v, aud, outbox)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = sup.Shutdown(shutCtx)
+		}()
+	}
+	defer outbox.Stop()
+
+	gwURL := strings.TrimSpace(os.Getenv(projects.CoreGatewayURLEnvVar))
+	domain, err := initDomainServicesWithGateway(ctx, domainServicesConfig{
+		rawEnabled:        enabledMods,
+		dataDir:           dataDir,
+		gatewayControlURL: gwURL,
+		sup:               sup,
+		store:             st,
+		vault:             v,
+		audit:             aud,
+		outbox:            outbox,
+	})
+	if err != nil {
+		return err
+	}
+	defer domain.stop()
+
+	if sup != nil {
+		outbox.Start(ctx)
+	}
+
 	projSvc, err := projects.NewService(st, aud)
 	if err != nil {
 		return fmt.Errorf("init projects: %w", err)
 	}
 	_, _ = projSvc.ImportLegacyStateFiles(ctx, dataDir)
 
-	hsvc, _ := healthsvc.New(healthsvc.Config{Store: st, Audit: aud, Outbox: outbox})
-	alertSvc, _ := alertsvc.New(alertsvc.Config{Store: st, Audit: aud, Outbox: outbox, Secrets: v})
-	lsvc, _ := logsvc.New(logsvc.Config{Store: st, Audit: aud, Outbox: outbox, Secrets: v})
-	aiSvc, err := aisvc.New(aisvc.Config{Store: st, Audit: aud, Outbox: outbox, Secrets: v})
+	tokIssuer, err := projects.NewTokenIssuer(projects.TokenIssuerConfig{
+		GatewayControlURL: gwURL,
+		DataDir:           dataDir,
+		Audit:             aud,
+	})
 	if err != nil {
-		return fmt.Errorf("init ai service: %w", err)
+		return fmt.Errorf("init token issuer: %w", err)
 	}
 
 	caller := mcp.Caller{
@@ -106,6 +147,9 @@ func runMCPSubcommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	}
 	if visited["mcp-key"] || visited["mcp-key-env"] {
 		rawKey := strings.TrimSpace(*mcpKeyFlag)
+		if visited["mcp-key"] {
+			_, _ = fmt.Fprintln(stderr, "[synapse] warning: --mcp-key exposes credentials in argv; prefer --mcp-key-env")
+		}
 		if visited["mcp-key-env"] {
 			envName := strings.TrimSpace(*mcpKeyEnvFlag)
 			if envName == "" {
@@ -116,7 +160,7 @@ func runMCPSubcommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		if rawKey == "" {
 			return errors.New("MCP API key is empty or unset")
 		}
-		meta, verErr := aiSvc.VerifyMCPKey(ctx, rawKey)
+		meta, verErr := domain.ai.VerifyMCPKey(ctx, rawKey)
 		if verErr != nil {
 			return errors.New("invalid, revoked, or expired MCP API key")
 		}
@@ -134,18 +178,23 @@ func runMCPSubcommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		caller.KeyID = "key:" + meta.ID
 	}
 
+	nodeHub := hub.NewHub(filepath.Join(dataDir, "projects"))
 	mcpSrv, err := mcp.New(mcp.Config{
-		Store:    st,
-		Audit:    aud,
-		Secrets:  v,
-		Nodes:    hub.NewHub(dataDir),
-		Health:   hsvc,
-		Logs:     lsvc,
-		Projects: projSvc,
-		Alerts:   alertSvc,
-		MCPKeys:  aiSvc,
-		DataDir:  dataDir,
-		Version:  version,
+		Store:        st,
+		Audit:        aud,
+		Secrets:      v,
+		Nodes:        nodeHub,
+		Health:       domain.health,
+		Logs:         domain.logs,
+		Projects:     projSvc,
+		Modules:      sup,
+		Jobs:         nil,
+		Alerts:       domain.alerts,
+		MCPKeys:      domain.ai,
+		Bridge:       buildMCPBridge(nodeHub, domain, tokIssuer, nil),
+		AutonomyTier: strings.TrimSpace(os.Getenv(api.MCPAutonomyTierEnvVar)),
+		DataDir:      dataDir,
+		Version:      version,
 	})
 	if err != nil {
 		return fmt.Errorf("init mcp server: %w", err)

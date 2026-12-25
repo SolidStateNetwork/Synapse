@@ -294,7 +294,11 @@ func TestMutatingScopeMatrixAndAutonomyTiers(t *testing.T) {
 		t.Fatalf("expected chk- checkpoint_id, got %+v", body)
 	}
 
-	// 4. TIER_1_UNLEASHED permits absolute path outside /workspace.
+	// 4. TIER_1_UNLEASHED (when server permits it) allows absolute path outside /workspace.
+	// Caller AutonomyTier cannot relax a stricter server tier.
+	if err := srv.SetAutonomyTier(Tier1Unleashed); err != nil {
+		t.Fatalf("SetAutonomyTier(Tier1) failed: %v", err)
+	}
 	tier1Caller := Caller{Actor: "mcp:exec", Scopes: []string{ScopeRead, ScopeExecute}, AutonomyTier: Tier1Unleashed}
 	resp, body, isErr = callToolJSON(t, srv, tier1Caller, "node_fs_operation", map[string]any{
 		"node_id":   "node-1",

@@ -124,6 +124,22 @@ func TestRunMCPSubcommandInProcess(t *testing.T) {
 	if err := run(ctx, []string{"--data-dir", dataDir, "--verify-audit"}, &verOut, &verErr); err != nil {
 		t.Fatalf("--verify-audit failed: %v (%s)", err, verErr.String())
 	}
+
+	// --mcp-key emits argv exposure warning on stderr.
+	var keyOut, keyErr bytes.Buffer
+	if err := runMCPSubcommand(ctx, []string{"stdio", "--data-dir", dataDir, "--project-id", "demo-proj", "--mcp-key", activeKey}, strings.NewReader(""), &keyOut, &keyErr); err != nil {
+		t.Fatalf("--mcp-key stdio failed: %v", err)
+	}
+	if !strings.Contains(keyErr.String(), "prefer --mcp-key-env") {
+		t.Fatalf("expected --mcp-key warning on stderr, got %q", keyErr.String())
+	}
+
+	// Invalid SYNAPSE_MCP_AUTONOMY_TIER must fail closed before serving stdio.
+	t.Setenv("SYNAPSE_MCP_AUTONOMY_TIER", "TIER_99_BYPASS")
+	var badTierOut, badTierErr bytes.Buffer
+	if err := runMCPSubcommand(ctx, []string{"stdio", "--data-dir", dataDir, "--project-id", "demo-proj", "--mcp-key-env", "SYNAPSE_TEST_MCP_KEY"}, strings.NewReader(""), &badTierOut, &badTierErr); err == nil {
+		t.Fatal("expected error for invalid SYNAPSE_MCP_AUTONOMY_TIER")
+	}
 }
 
 func TestCompiledBinaryMCPStdioSmoke(t *testing.T) {
