@@ -198,6 +198,13 @@ func TestBlocklistLifecycleGuardsAndCompensation(t *testing.T) {
 	if _, err := env.svc.GetBlocklistEntry(ctx, "bl-1"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("expected bl-1 deleted, got %v", err)
 	}
+	var delDetails string
+	if err := env.st.ReaderDB().QueryRowContext(ctx, `SELECT details_json FROM audit_logs WHERE action='security.blocklist.removed' AND target='bl-1' ORDER BY seq DESC LIMIT 1`).Scan(&delDetails); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(delDetails, `"approval_id":"apr-del"`) {
+		t.Fatalf("expected approval_id in delete audit details, got %s", delDetails)
+	}
 }
 
 func TestEvaluateScoreAggregationAndOfflineReads(t *testing.T) {

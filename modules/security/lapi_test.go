@@ -183,6 +183,46 @@ func TestCheckLAPIStatusSecurityAndErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("http with auth_scheme none blocks non-loopback and ipv4-mapped DNS and permits 127.0.0.1", func(t *testing.T) {
+		t.Parallel()
+		for _, ipStr := range []string{"192.0.2.10", "::ffff:192.0.2.10"} {
+			lookup := func(context.Context, string) ([]net.IP, error) {
+				return []net.IP{net.ParseIP(ipStr)}, nil
+			}
+			resp := CheckLAPIStatus(context.Background(), LAPIStatusRequest{
+				BaseURL:    "http://localhost:8080",
+				AuthScheme: "none",
+			}, lookup)
+			if resp.Reachable || resp.ErrorClass != LAPIErrBlockedAddress {
+				t.Fatalf("auth=none ip %s: got %+v, want blocked_address", ipStr, resp)
+			}
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`[]`))
+		}))
+		defer srv.Close()
+		_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+		okResp := CheckLAPIStatus(context.Background(), LAPIStatusRequest{
+			BaseURL:    "http://localhost:" + port,
+			AuthScheme: "none",
+			Endpoint:   LAPIEndpointDecisions,
+		}, func(context.Context, string) ([]net.IP, error) {
+			return []net.IP{net.ParseIP("127.0.0.1")}, nil
+		})
+		if !okResp.Reachable || okResp.ErrorClass != LAPIErrNone {
+			t.Fatalf("auth=none loopback 127.0.0.1: got %+v, want reachable", okResp)
+		}
+		for _, litURL := range []string{"http://192.0.2.5:8080", "http://127.0.0.2:8080", "http://[::ffff:127.0.0.1]:8080"} {
+			r := CheckLAPIStatus(context.Background(), LAPIStatusRequest{
+				BaseURL:    litURL,
+				AuthScheme: "none",
+			}, nil)
+			if r.Reachable || r.ErrorClass != LAPIErrBlockedAddress {
+				t.Fatalf("literal %s auth=none: got %+v, want blocked_address", litURL, r)
+			}
+		}
+	})
+
 	t.Run("redirect, auth, upstream, bad json, and oversize responses", func(t *testing.T) {
 		t.Parallel()
 		cases := []struct {

@@ -287,7 +287,7 @@ func (s *Service) PatchLAPITarget(ctx context.Context, in LAPITargetPatchInput) 
 }
 
 func (s *Service) updateLAPITargetLocked(ctx context.Context, existing store.SecurityLAPITargetRecord, in LAPITargetInput, name, mode, scheme, tenantID, nodeID, actor string) (LAPITargetView, error) {
-	if in.ClearCredentials && scheme != "none" {
+	if (in.ClearCredentials && scheme != "none") || ((in.ClearCredentials || scheme == "none") && in.AuthToken != "") {
 		return LAPITargetView{}, ErrInvalidInput
 	}
 	oldPayload, ok, err := s.readLAPIVault(ctx, existing.ID)

@@ -2,12 +2,24 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
+	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/edgesvc"
+	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
 	"github.com/SolidStateNetwork/Synapse/internal/panicsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/securitysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/stackssvc"
+	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
+	"github.com/SolidStateNetwork/Synapse/modules/ai"
+	"github.com/SolidStateNetwork/Synapse/modules/alerts"
+	"github.com/SolidStateNetwork/Synapse/modules/edge"
+	"github.com/SolidStateNetwork/Synapse/modules/security"
+	"github.com/SolidStateNetwork/Synapse/modules/status"
 )
 
 type opsguardFirewallCoordinator struct {
@@ -103,4 +115,48 @@ func (c *opsguardCheckpointCoordinator) CreatePreFlightCheckpoint(
 		return "", err
 	}
 	return cp.ID, nil
+}
+
+func registerDomainOutboxConsumers(
+	ctx context.Context,
+	cfg domainServicesConfig,
+	enabledSet map[string]bool,
+	ssvc *statussvc.Service,
+	asvc *alertsvc.Service,
+	aisvcInst *aisvc.Service,
+	edgeSvc *edgesvc.Service,
+	secSvc *securitysvc.Service,
+) error {
+	if enabledSet[status.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
+			return fmt.Errorf("register status consumer: %w", err)
+		}
+	}
+	if enabledSet[alerts.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+alerts.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
+			_, err := asvc.ConsumeEnvelope(c, env)
+			return err
+		}); err != nil {
+			return fmt.Errorf("register alerts consumer: %w", err)
+		}
+	}
+	if enabledSet[ai.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+ai.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
+			_, err := aisvcInst.ConsumeEnvelope(c, env)
+			return err
+		}); err != nil {
+			return fmt.Errorf("register ai consumer: %w", err)
+		}
+	}
+	if enabledSet[edge.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+edge.ModuleName, edgeSvc.ConsumeEnvelope); err != nil {
+			return fmt.Errorf("register edge consumer: %w", err)
+		}
+	}
+	if enabledSet[security.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+security.ModuleName, secSvc.ConsumeEnvelope); err != nil {
+			return fmt.Errorf("register security consumer: %w", err)
+		}
+	}
+	return nil
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
 	"github.com/SolidStateNetwork/Synapse/internal/panicsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
+	"github.com/SolidStateNetwork/Synapse/internal/securitysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/stackssvc"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
@@ -80,6 +81,7 @@ type Dependencies struct {
 	Stacks       *stackssvc.Service
 	Deploy       *deploysvc.Service
 	Edge         *edgesvc.Service
+	Security     *securitysvc.Service
 	Secrets      mcp.SecretStore
 	MCP          *mcp.Server
 	UI           http.Handler
@@ -94,13 +96,14 @@ type Dependencies struct {
 
 // Server serves the Synapse P2a/P2b Go Core HTTP API and embedded minimal cockpit UI.
 type Server struct {
-	deps                          Dependencies
-	mcpServer                     *mcp.Server
-	mcpHMAC                       *mcp.HMACVerifier
-	uiHandler                     http.Handler
-	handler                       http.Handler
-	deployMutationTimeoutOverride time.Duration
-	edgeMutationTimeoutOverride   time.Duration
+	deps                            Dependencies
+	mcpServer                       *mcp.Server
+	mcpHMAC                         *mcp.HMACVerifier
+	uiHandler                       http.Handler
+	handler                         http.Handler
+	deployMutationTimeoutOverride   time.Duration
+	edgeMutationTimeoutOverride     time.Duration
+	securityMutationTimeoutOverride time.Duration
 }
 
 // NewServer constructs a hardened Server with strict CSP, zero wildcard CORS, and RBAC/CSRF gates.
@@ -248,7 +251,13 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleDeployRoute(w, r)
 		case "/api/v2/edge":
 			s.handleEdgeRoute(w, r)
+		case "/api/v2/security":
+			s.handleSecurityRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/security/") {
+				s.handleSecuritySubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/edge/") {
 				s.handleEdgeSubpath(w, r)
 				return

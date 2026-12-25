@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -422,5 +423,55 @@ func TestScrubSecretsAndSafeAlertSummary(t *testing.T) {
 	}
 	if err := env.svc.ResolveFinding(ctx, "missing-finding", "alice"); err == nil {
 		t.Fatal("expected not found on ResolveFinding")
+	}
+}
+
+func TestDeleteFindingAndDeleteScore(t *testing.T) {
+	env := newTestEnv(t, true)
+	ctx := context.Background()
+
+	if err := env.svc.DeleteFinding(ctx, "bad id", "alice"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteFinding bad id = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.DeleteFinding(ctx, "f-1", "bad\x00actor"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteFinding bad actor = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.DeleteFinding(ctx, "missing-finding", "alice"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("DeleteFinding missing = %v, want ErrNotFound", err)
+	}
+	if _, err := env.st.CommitSecurityFindingsTx(ctx, []store.SecurityFindingRecord{{
+		ID: "f-del-1", TenantID: "default", ProjectID: "proj-1", NodeID: "node-a",
+		Category: "intrusion", Code: "burst", Severity: "high", Status: "open",
+		Summary: "burst", EventCount: 2, Source: "manual", FirstSeenAt: env.now.Format(time.RFC3339), LastSeenAt: env.now.Format(time.RFC3339),
+	}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.DeleteFinding(ctx, "f-del-1", "alice"); err != nil {
+		t.Fatalf("DeleteFinding happy path = %v", err)
+	}
+	if _, err := env.svc.GetFinding(ctx, "f-del-1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetFinding after delete = %v, want ErrNotFound", err)
+	}
+
+	if err := env.svc.DeleteScore(ctx, "bad id", "alice"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteScore bad id = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.DeleteScore(ctx, "s-1", "bad\x00actor"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteScore bad actor = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.DeleteScore(ctx, "missing-score", "alice"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("DeleteScore missing = %v, want ErrNotFound", err)
+	}
+	if _, err := env.st.CommitSecurityScoreTx(ctx, store.SecurityAuditScoreRecord{
+		ID: "score-del-1", TenantID: "default", ProjectID: "proj-1", NodeID: "node-a",
+		Score: 95, Grade: "A", AntiLockoutActive: true, PenaltiesJSON: "{}", EvaluatedAt: env.now.Format(time.RFC3339),
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.DeleteScore(ctx, "score-del-1", "alice"); err != nil {
+		t.Fatalf("DeleteScore happy path = %v", err)
+	}
+	if _, err := env.svc.GetScore(ctx, "score-del-1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetScore after delete = %v, want ErrNotFound", err)
 	}
 }

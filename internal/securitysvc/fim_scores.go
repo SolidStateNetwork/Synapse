@@ -404,3 +404,20 @@ func (s *Service) GetScoreByScope(ctx context.Context, projectID, nodeID string)
 func (s *Service) ListScores(ctx context.Context, projectID, nodeID string, limit int) ([]store.SecurityAuditScoreRecord, error) {
 	return s.store.ListSecurityAuditScores(ctx, strings.TrimSpace(projectID), strings.TrimSpace(nodeID), limit)
 }
+
+// DeleteScore removes a persisted posture score and appends an audit record.
+func (s *Service) DeleteScore(ctx context.Context, id, actor string) error {
+	cleanID, err := validateSlug(id)
+	if err != nil {
+		return err
+	}
+	cleanActor, err := validateActor(actor)
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteSecurityAuditScore(ctx, cleanID); err != nil {
+		return err
+	}
+	s.appendAudit(ctx, cleanActor, "security.score.deleted", cleanID, "success", "", "security score deleted", map[string]any{})
+	return nil
+}

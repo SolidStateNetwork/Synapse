@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHardenedRedactionDerivedIDAndRecursiveAudit(t *testing.T) {
@@ -86,5 +87,69 @@ func TestHardenedRedactionDerivedIDAndRecursiveAudit(t *testing.T) {
 	}
 	if _, err := validateTenantID("bad\x00tenant"); err != ErrInvalidInput {
 		t.Fatalf("expected control char tenant rejected, got %v", err)
+	}
+}
+
+func TestRedactAuthHeadersEdgeCasesAndLinearTime(t *testing.T) {
+	// [HIGH-01] Repeated Digest keywords must complete in linear time.
+	start := time.Now()
+	dosIn := strings.Repeat("Digest ", 50000)
+	_ = redactAuthHeaders(dosIn)
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("redactAuthHeaders took %v on 50k Digest keywords (expected < 2s)", elapsed)
+	}
+
+	// [MEDIUM-01] Quoted scheme words, comma/semicolon delimiters, unclosed quotes, Digest quotes/escapes.
+	if got := scrubWithKnownSecrets(`Bearer "Bearer" supersecret123`, nil); !strings.Contains(got, `Bearer "`+redactLiteral+`"`) {
+		t.Fatalf("quoted Bearer should not skip: %q", got)
+	}
+	if got := scrubWithKnownSecrets(`Basic 'token' supersecret123`, nil); !strings.Contains(got, `Basic '`+redactLiteral+`'`) {
+		t.Fatalf("quoted Basic token should not skip: %q", got)
+	}
+	if got := scrubWithKnownSecrets(`Bearer token,secretvalue`, nil); !strings.HasPrefix(got, `Bearer `+redactLiteral+`,`) {
+		t.Fatalf("comma-terminated scheme word should not skip: %q", got)
+	}
+	if got := scrubWithKnownSecrets(`Bearer token;secretvalue`, nil); !strings.HasPrefix(got, `Bearer `+redactLiteral+`;`) {
+		t.Fatalf("semicolon-terminated scheme word should not skip: %q", got)
+	}
+	if got := scrubWithKnownSecrets(`Bearer "unclosed_secret`, nil); strings.Contains(got, "unclosed_secret") || !strings.Contains(got, redactLiteral) {
+		t.Fatalf("unclosed quote leaked secret: %q", got)
+	}
+	if got := scrubWithKnownSecrets(`Digest nonce="abc;def", response="secret123"`, nil); strings.Contains(got, "abc;def") || strings.Contains(got, "secret123") {
+		t.Fatalf("Digest quoted semicolon leaked secret: %q", got)
+	}
+	if got := scrubWithKnownSecrets(`Digest response='a\'secret123'`, nil); strings.Contains(got, "secret123") {
+		t.Fatalf("Digest escaped single quote leaked secret: %q", got)
+	}
+	if got := scrubWithKnownSecrets(`foo,password=secret999`, nil); strings.Contains(got, "secret999") {
+		t.Fatalf("comma-prefixed kv secret leaked: %q", got)
+	}
+}
+
+func TestPublishNodeAnomalyByScrubsCodeAndAudits(t *testing.T) {
+	ctx := context.Background()
+	env := newTestEnv(t, false)
+	if err := env.vlt.Set(ctx, VaultPurposeProjectSecrets, "proj-anom", "KEY", []byte("AnomCodeSecret77")); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.PublishNodeAnomalyBy(ctx, "bad\x00actor", TopicCoreNodeAnomaly, "proj-anom", "node-a", "c", "high", "m"); err != ErrInvalidInput {
+		t.Fatalf("invalid actor err = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.PublishNodeAnomalyBy(ctx, "user:alice", TopicCoreNodeAnomaly, "proj-anom", "node-a", "err_AnomCodeSecret77", "high", "rawmsg AnomCodeSecret77"); err != nil {
+		t.Fatalf("PublishNodeAnomalyBy = %v", err)
+	}
+	var idem, payload string
+	if err := env.st.ReaderDB().QueryRowContext(ctx, `SELECT idempotency_key, payload_json FROM events WHERE topic=? ORDER BY id DESC LIMIT 1`, TopicCoreNodeAnomaly).Scan(&idem, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(idem, "AnomCodeSecret77") || strings.Contains(payload, "AnomCodeSecret77") {
+		t.Fatalf("secret leaked in idempotency_key=%q or payload=%q", idem, payload)
+	}
+	var actor, action, details string
+	if err := env.st.ReaderDB().QueryRowContext(ctx, `SELECT actor, action, details_json FROM audit_logs WHERE action='security.anomaly.published' ORDER BY seq DESC LIMIT 1`).Scan(&actor, &action, &details); err != nil {
+		t.Fatal(err)
+	}
+	if actor != "user:alice" || strings.Contains(details, "rawmsg") || strings.Contains(details, "AnomCodeSecret77") {
+		t.Fatalf("unexpected anomaly audit: actor=%q action=%q details=%q", actor, action, details)
 	}
 }
