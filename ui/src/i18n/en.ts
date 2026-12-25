@@ -5,6 +5,7 @@ import { deployEn } from "./deployEn.ts";
 import { edgeEn } from "./edgeEn.ts";
 import { logsEn } from "./logsEn.ts";
 import { panicEn } from "./panicEn.ts";
+import { securityEn } from "./securityEn.ts";
 import { stacksEn } from "./stacksEn.ts";
 
 export const en = {
@@ -15,6 +16,7 @@ export const en = {
   ...edgeEn,
   ...logsEn,
   ...panicEn,
+  ...securityEn,
   ...stacksEn,
   "lang.group_label": "Choose language",
   "lang.switch_de": "DE — German",

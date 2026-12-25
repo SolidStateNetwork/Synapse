@@ -1,6 +1,6 @@
 # Module: `security`
 
-- **Status:** `IN PROGRESS (P7 Slice 4a–4c: stateless module.v1 engine, Core 0016_p7_security.sql, taboo-safe internal/securitysvc, opt-in CLI/supervisor, closed-by-default SecurityApplier & /api/v2/security/* shadow API per ADR-037; Slice 4d embedded SecOps UI pending)`
+- **Status:** `IN PROGRESS (P7 Slice 4a–4d: stateless module.v1 engine, Core 0016_p7_security.sql, taboo-safe internal/securitysvc, opt-in CLI/supervisor, closed-by-default SecurityApplier, /api/v2/security/* shadow API & bilingual embedded SecOps UI per ADR-037; P7 Replacement Gate pending)`
 - **Phase:** `P7` (building alongside the delivered `P6c` / Stage 5 declarative firewall port)
 - **Replaces / Integrates:** Class `(c)` read-only LAPI adapter for `CrowdSec` (`[DO NOT BUILD]`, `ADR-018`) + Class `(a)` shadow evaluators/planners for legacy security-audit posture scoring, SHA-256 file-integrity monitoring (FIM), SSH/anomaly intrusion bursts, and `ADR-002`-guarded threat blocklists ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md), [`ADR-037`](../../docs/adr/ADR-037-p7-security-posture-fim-and-crowdsec-lapi-boundary.md)).
 

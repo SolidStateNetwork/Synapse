@@ -50,7 +50,7 @@ async function withFixtureServer(fn) {
 
 test("checks flag axe, document overflow, scroll containers, text warnings and console errors", { skip }, async () => {
   const { chromium, AxeBuilder } = probe;
-  const browser = await chromium.launch(chromiumLaunchOptions(process.env));
+  const browser = await chromium.launch(chromiumLaunchOptions(process.env, probe.executablePath));
   try {
     await withFixtureServer(async (base) => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -81,7 +81,7 @@ test("checks flag axe, document overflow, scroll containers, text warnings and c
 
 test("a clean fixture passes every check", { skip }, async () => {
   const { chromium, AxeBuilder } = probe;
-  const browser = await chromium.launch(chromiumLaunchOptions(process.env));
+  const browser = await chromium.launch(chromiumLaunchOptions(process.env, probe.executablePath));
   try {
     await withFixtureServer(async (base) => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });

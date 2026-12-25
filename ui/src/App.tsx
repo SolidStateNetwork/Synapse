@@ -32,6 +32,7 @@ import { HealthPanel } from "./components/HealthViews";
 import { LogsPanel } from "./components/LogsViews";
 import { PanicPanel } from "./components/PanicViews";
 import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
+import { SecurityPanel } from "./components/SecurityViews";
 import { StacksPanel } from "./components/StacksViews";
 import { StatusPanel } from "./components/StatusViews";
 import { WidgetsPanel } from "./components/WidgetsViews";
@@ -59,6 +60,7 @@ type TabID =
   | "stacks"
   | "deploy"
   | "edge"
+  | "secops"
   | "enroll"
   | "audit"
   | "security";
@@ -106,6 +108,9 @@ export default function App(): React.ReactElement {
   const [edgeRoutes, setEdgeRoutes] = useState<EdgeRouteRecord[]>([]);
   const [edgeModuleAvailable, setEdgeModuleAvailable] = useState(false);
   const [edgeApplierAvailable, setEdgeApplierAvailable] = useState(false);
+  const [secOpenFindings, setSecOpenFindings] = useState(0);
+  const [secModuleAvailable, setSecModuleAvailable] = useState(false);
+  const [secApplierAvailable, setSecApplierAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
@@ -139,6 +144,9 @@ export default function App(): React.ReactElement {
     if (snap.edgeRoutes !== undefined) setEdgeRoutes(snap.edgeRoutes);
     if (snap.edgeModuleAvailable !== undefined) setEdgeModuleAvailable(snap.edgeModuleAvailable);
     if (snap.edgeApplierAvailable !== undefined) setEdgeApplierAvailable(snap.edgeApplierAvailable);
+    if (snap.securityOpenFindings !== undefined) setSecOpenFindings(snap.securityOpenFindings);
+    if (snap.securityModuleAvailable !== undefined) setSecModuleAvailable(snap.securityModuleAvailable);
+    if (snap.securityApplierAvailable !== undefined) setSecApplierAvailable(snap.securityApplierAvailable);
     if (snap.firstError !== null) setRawError(snap.firstError);
   }, []);
 
@@ -313,6 +321,7 @@ export default function App(): React.ReactElement {
           ["stacks", t("tabs.stacks", { count: formatNumber(stacks.length) })],
           ["deploy", t("tabs.deploy", { count: formatNumber(deployPipelines.length) })],
           ["edge", t("tabs.edge", { count: formatNumber(edgeRoutes.length) })],
+          ["secops", t("tabs.secops")],
           ...(isAdmin ? [["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] : []),
           ["security", t("tabs.security_totp")],
         ] as Array<[TabID, string]>).map(([id, label]) => (
@@ -454,6 +463,17 @@ export default function App(): React.ReactElement {
           routes={edgeRoutes}
           moduleAvailable={edgeModuleAvailable}
           applierAvailable={edgeApplierAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "secops" ? (
+        <SecurityPanel
+          openFindingCount={secOpenFindings}
+          moduleAvailable={secModuleAvailable}
+          applierAvailable={secApplierAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}
