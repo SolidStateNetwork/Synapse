@@ -21,8 +21,8 @@ func TestMigration0016SecuritySchemaForbiddenColumnsAndIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AppliedMigrations: %v", err)
 	}
-	if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 16 {
-		t.Fatalf("applied=%d LatestSchemaVersion=%d, want 16", len(applied), LatestSchemaVersion)
+	if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 16 {
+		t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 16", len(applied), LatestSchemaVersion)
 	}
 	if applied[15].Version != 16 || applied[15].Name != "p7_security" {
 		t.Fatalf("unexpected v16 migration metadata: %+v", applied[15])
@@ -234,8 +234,8 @@ func TestMigration0016UpgradeFromV15AndChecksumTamper(t *testing.T) {
 		t.Fatalf("upgrade v15->v16: %v", err)
 	}
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != 16 || applied[15].Version != 16 || applied[15].Name != "p7_security" {
-		t.Fatalf("expected v16 after upgrade, got len=%d err=%v", len(applied), err)
+	if err != nil || len(applied) != LatestSchemaVersion || applied[15].Version != 16 || applied[15].Name != "p7_security" {
+		t.Fatalf("expected v16..v%d after upgrade, got len=%d err=%v", LatestSchemaVersion, len(applied), err)
 	}
 	var cnt int
 	if err := st.ReaderDB().QueryRowContext(ctx, `SELECT count(*) FROM edge_adapter_targets WHERE id='edge-keep'`).Scan(&cnt); err != nil || cnt != 1 {
