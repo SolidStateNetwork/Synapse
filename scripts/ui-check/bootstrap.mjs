@@ -291,9 +291,11 @@ export async function seedInstance(
     pbsAuthId = "",
     pbsAuthSecret = "",
     fakeDeployUrl = "",
+    fakeEdgeUrl = "",
     onPanicSecrets = null,
     onStacksSecrets = null,
     onDeploySecrets = null,
+    onEdgeSecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -309,6 +311,7 @@ export async function seedInstance(
   const panicEnabled = !modules || modules.includes("panic");
   const stacksEnabled = !modules || modules.includes("stacks");
   const deployEnabled = !modules || modules.includes("deploy");
+  const edgeEnabled = !modules || modules.includes("edge");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
@@ -332,6 +335,10 @@ export async function seedInstance(
   let deployReleases = 0;
   let deployCanaryChecks = 0;
   let deployRollbacks = 0;
+  let edgeAdapters = 0;
+  let edgeRoutes = 0;
+  let edgeDnsRecords = 0;
+  let edgeCertificates = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -655,6 +662,101 @@ export async function seedInstance(
     }
   }
 
+  if (edgeEnabled && fakeEdgeUrl) {
+    const traefikSecret = randomPassword();
+    const adguardSecret = randomPassword();
+    try {
+      await api.call("POST", "/api/v2/edge/adapters", {
+        id: "traefik-ingress",
+        name: "Traefik Ingress",
+        kind: "traefik",
+        auth_scheme: "bearer",
+        base_url: fakeEdgeUrl,
+        auth_token: traefikSecret,
+        enabled: true,
+      });
+      const traefikProbe = await api.call("POST", "/api/v2/edge/adapters/traefik-ingress/probe");
+      if (!traefikProbe?.adapter?.last_reachable) {
+        throw new SeedError("traefik-ingress probe did not report last_reachable=true");
+      }
+      await api.call("POST", "/api/v2/edge/adapters", {
+        id: "adguard-resolver",
+        name: "AdGuard Resolver",
+        kind: "adguard",
+        auth_scheme: "bearer",
+        base_url: fakeEdgeUrl,
+        auth_token: adguardSecret,
+        enabled: true,
+      });
+      const adguardProbe = await api.call("POST", "/api/v2/edge/adapters/adguard-resolver/probe");
+      if (!adguardProbe?.adapter?.last_reachable) {
+        throw new SeedError("adguard-resolver probe did not report last_reachable=true");
+      }
+      await api.call("POST", "/api/v2/edge/routes", {
+        route_id: "portal-edge",
+        project_id: "edge-lab",
+        domain: "portal.example.invalid",
+        path_prefix: "/",
+        upstream_service: "portal",
+        upstream_port: 8080,
+        tls_mode: "auto_tls",
+        approval_id: "apr-seed-edge-01",
+      });
+      await api.call("POST", "/api/v2/edge/routes", {
+        route_id: "metrics-internal",
+        project_id: "observability",
+        domain: "metrics.example.invalid",
+        path_prefix: "/metrics",
+        upstream_service: "metrics",
+        upstream_port: 9090,
+        tls_mode: "internal_only",
+      });
+      await api.call("POST", "/api/v2/edge/dns", {
+        record_id: "portal-a",
+        project_id: "edge-lab",
+        zone: "example.invalid",
+        name: "portal",
+        record_type: "A",
+        value: "192.0.2.10",
+        ttl_seconds: 300,
+        proxied: false,
+      });
+      await api.call("POST", "/api/v2/edge/dns", {
+        record_id: "status-cname",
+        project_id: "edge-lab",
+        zone: "example.invalid",
+        name: "status",
+        record_type: "CNAME",
+        value: "portal.example.invalid",
+        ttl_seconds: 300,
+        proxied: false,
+      });
+      const nowMs = Date.now();
+      await api.call("POST", "/api/v2/edge/certificates", {
+        id: "portal-tls",
+        project_id: "edge-lab",
+        domain: "portal.example.invalid",
+        not_after: utcSecondIso(nowMs + 60 * 86400_000),
+        auto_renew: true,
+      });
+      await api.call("POST", "/api/v2/edge/certificates", {
+        id: "legacy-tls",
+        project_id: "edge-lab",
+        domain: "legacy.example.invalid",
+        not_after: utcSecondIso(nowMs + 18 * 86400_000),
+        auto_renew: false,
+      });
+      await api.call("POST", "/api/v2/edge/certificates/evaluate", { warn_days: 30, critical_days: 7 });
+      onEdgeSecrets?.([traefikSecret, adguardSecret]);
+      edgeAdapters = 2;
+      edgeRoutes = 2;
+      edgeDnsRecords = 2;
+      edgeCertificates = 2;
+    } catch (err) {
+      throw new SeedError(redact(err.message, [traefikSecret, adguardSecret]));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -702,5 +804,9 @@ export async function seedInstance(
     deployReleases,
     deployCanaryChecks,
     deployRollbacks,
+    edgeAdapters,
+    edgeRoutes,
+    edgeDnsRecords,
+    edgeCertificates,
   };
 }

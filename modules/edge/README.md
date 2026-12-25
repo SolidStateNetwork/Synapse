@@ -1,6 +1,6 @@
 # Module: `edge`
 
-- **Status:** `IMPLEMENTED (P7 Slice 3a–3c, opt-in; stateless engine, Core 0015_p7_edge.sql, internal/edgesvc, CLI/supervisor, EdgeApplier & /api/v2/edge/* shadow API; UI follows in Slice 3d)`
+- **Status:** `IMPLEMENTED (P7 Slice 3a–3d, opt-in; stateless engine, Core 0015_p7_edge.sql, internal/edgesvc, CLI/supervisor, EdgeApplier, /api/v2/edge/* shadow API & bilingual embedded Edge UI)`
 - **Phase:** `P7` (followed by Replacement Gate for legacy certificate monitoring)
 - **ADR:** [`ADR-036`](../../docs/adr/ADR-036-p7-edge-control-adapters-and-certificate-monitor.md)
 - **Replaces / Integrates:** Class `(c)` control/visibility adapters for `Traefik`, `NetBird`, `AdGuard Home`, and external DNS provider APIs (`[DO NOT BUILD]` engines) + Class `(a)` shadow sub-item for the legacy certificate-renewal monitor ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
@@ -24,7 +24,7 @@ Implements [`module.v1`](../../docs/contracts/module.v1.md) with `Cache-Control:
 - **Tables (`Slice 3b`, delivered, `0015_p7_edge.sql`):** Secret-free `edge_adapter_targets`, `edge_routes`, `edge_dns_records`, `edge_certificates` via taboo-safe `internal/edgesvc` (public Vault APIs with `scope = "edge"`, `purpose = "module:edge:adapters"`, `N4` production imports strictly stdlib + `internal/{audit,events,modulecontract,probeguard,store}`, and symlink-jailed read-only legacy `Domains.json` import).
 - **Events (`Slice 3b–3c`, delivered):** Core `internal/edgesvc` registers the opt-in in-process `"module:edge"` outbox consumer for `health.cert.expiring` (`internal/healthsvc`) (keeping `modules/edge` `rights: []` with no `POST /v1/events`) and emits `edge.route.updated`, `edge.dns.changed`, `edge.cert.renewed` transactionally via `Outbox.PublishTx`.
 - **CLI/API (`Slice 3c`, delivered, opt-in):** `--modules ...,edge` registers `synapse module edge` (`default --modules` stays `echo`), closed-by-default `EdgeApplier` (`cmd/synapse/edge_runtime.go`, zero `os/exec`; opt-in loopback-only `SYNAPSE_EDGE_FAKE_RUNTIME_URL`, symlink-jailed `0700`/`0600` `SYNAPSE_EDGE_LOCAL_MANIFEST_DIR`, `SYNAPSE_EDGE_ALLOW_LOOPBACK_HTTP=1` for loopback HTTP adapter probing), and authenticated `"mode": "shadow"` `/api/v2/edge` + `/api/v2/edge/*` endpoints (`status`, `adapters` with atomic `PATCH` & `probe`, `routes` rejecting `node_id` change on applied rows, `dns`, `certificates` reserving `:id = "evaluate"` + `renew`, `import-legacy` omitting `source_file`).
-- **UI (`Slice 3d`, planned):** Bilingual (`de`/`en`, informal `"du"`) embedded Edge shadow tab (`ui/` -> `internal/ui/static/`).
+- **UI (`Slice 3d`, delivered):** Bilingual (`de`/`en`, informal `"du"`, `0` formal `"Sie"`, `155` keys / `1664` total) embedded Edge shadow tab (`ui/src/{edgeApi,edgeHelpers,shadowSnapshot,App}.ts*`, `ui/src/i18n/edge{En,De}.ts`, `ui/src/components/Edge{Views,Forms,ActionsForms}.tsx` -> `internal/ui/static/`), `292/292` `scripts/ui-check/` matrix (`10/10` role checks `ok`), reusing the shared `503` `"pre-flight checkpoint unavailable"` localization string (`stacks.err_checkpoint_unavailable`).
 
 ## Verification
 

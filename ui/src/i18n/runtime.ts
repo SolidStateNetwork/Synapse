@@ -149,6 +149,9 @@ export function localizeApiError(
       if (serverMsg.includes("invalid topology bundle signature")) {
         return tFn("deploy.err_topology_signature_invalid");
       }
+      if (serverMsg.includes("edge validation failed")) {
+        return tFn("edge.err_validation_failed");
+      }
     }
     if (err.status === 409) {
       if (serverMsg.includes("replayed break-glass TOTP code")) {
@@ -181,6 +184,15 @@ export function localizeApiError(
       if (serverMsg.includes("no rollback baseline available")) {
         return tFn("deploy.err_no_rollback_baseline");
       }
+      if (serverMsg.includes("approval required for TIER_3_SUPERVISED edge operation")) {
+        return tFn("edge.err_approval_required");
+      }
+      if (serverMsg.includes("edge resource conflict")) {
+        return tFn("edge.err_conflict");
+      }
+      if (serverMsg.includes("edge resource limit reached")) {
+        return tFn("edge.err_capacity");
+      }
     }
     if (err.status === 400) {
       if (serverMsg.includes("protected break-glass port cannot be shielded")) {
@@ -192,9 +204,15 @@ export function localizeApiError(
       if (serverMsg.includes("invalid deploy request input")) {
         return tFn("deploy.err_invalid_input");
       }
+      if (serverMsg.includes("invalid edge request input")) {
+        return tFn("edge.err_invalid_input");
+      }
     }
     if (err.status === 404 && serverMsg.includes("deploy resource not found")) {
       return tFn("deploy.err_not_found");
+    }
+    if (err.status === 404 && serverMsg.includes("edge resource not found")) {
+      return tFn("edge.err_not_found");
     }
     if (err.status === 413 && serverMsg.includes("backup archive exceeds size limit")) {
       return tFn("backups.err_archive_too_large");
@@ -221,6 +239,12 @@ export function localizeApiError(
       if (serverMsg.includes("deploy signing key unavailable")) {
         return tFn("deploy.err_signing_key_unavailable");
       }
+      if (serverMsg.includes("edge applier unavailable")) {
+        return tFn("edge.err_applier_unavailable");
+      }
+      if (serverMsg.includes("edge vault credentials unavailable")) {
+        return tFn("edge.err_vault_unavailable");
+      }
     }
     if (err.status === 502) {
       if (serverMsg.includes("stack runtime operation failed")) {
@@ -231,6 +255,9 @@ export function localizeApiError(
       }
       if (serverMsg.includes("deploy target operation failed")) {
         return tFn("deploy.err_target_failed");
+      }
+      if (serverMsg.includes("edge applier operation failed")) {
+        return tFn("edge.err_applier_failed");
       }
     }
     return err.serverError || err.message;

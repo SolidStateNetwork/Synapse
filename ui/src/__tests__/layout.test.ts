@@ -29,6 +29,9 @@ const stacksForms = readFileSync(new URL("../components/StacksForms.tsx", import
 const deployViews = readFileSync(new URL("../components/DeployViews.tsx", import.meta.url), "utf8");
 const deployForms = readFileSync(new URL("../components/DeployForms.tsx", import.meta.url), "utf8");
 const deployActionsForms = readFileSync(new URL("../components/DeployActionsForms.tsx", import.meta.url), "utf8");
+const edgeViews = readFileSync(new URL("../components/EdgeViews.tsx", import.meta.url), "utf8");
+const edgeForms = readFileSync(new URL("../components/EdgeForms.tsx", import.meta.url), "utf8");
+const edgeActionsForms = readFileSync(new URL("../components/EdgeActionsForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -42,6 +45,7 @@ const tableSources: Record<string, string> = {
   "PanicViews.tsx": panicViews,
   "StacksViews.tsx": stacksViews,
   "DeployViews.tsx": deployViews,
+  "EdgeViews.tsx": edgeViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -423,6 +427,38 @@ test("DeployViews, DeployForms, and DeployActionsForms enforce 4 stacked tables,
   assert.match(deployViews, /<ConfirmModal\b/);
   assert.match(deployForms, /pattern=\{DEPLOY_SLUG_PATTERN\}/);
   assert.match(deployActionsForms, /pattern=\{DEPLOY_SHA256_PATTERN\}/);
+});
+
+test("EdgeViews, EdgeForms, and EdgeActionsForms enforce 4 stacked tables, focusable regions, /v patterns, zero HTML injection, zero hex, and zero window.confirm", () => {
+  for (const [name, src] of [
+    ["EdgeViews.tsx", edgeViews],
+    ["EdgeForms.tsx", edgeForms],
+    ["EdgeActionsForms.tsx", edgeActionsForms],
+  ] as const) {
+    assert.doesNotMatch(src, /\bconfirm\s*\(/, `${name}: window.confirm forbidden`);
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${name}: raw hex forbidden`);
+    assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${name}: raw HTML injection forbidden`);
+    assert.doesNotMatch(
+      src,
+      /\bname="(?:contains|id|name|target|action|method|elements|submit|reset)"/,
+      `${name}: inputs must use prefixed edge_* names`
+    );
+  }
+  const tables = edgeViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 4, "expected adapters, routes, dns, and certs tables in EdgeViews");
+  for (const table of tables) assert.match(table, /syn-table\s+syn-table-stack/);
+  const wraps = edgeViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 4, "expected four focusable scroll wrappers in EdgeViews");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+  assert.match(edgeViews, /syn-mono syn-ref syn-project-id/);
+  assert.match(edgeViews, /<ConfirmModal\b/);
+  assert.match(edgeViews, /id="edge-delete-approval-id"/);
+  assert.match(edgeForms, /pattern=\{EDGE_SLUG_PATTERN\}/);
+  assert.match(edgeActionsForms, /pattern=\{EDGE_SLUG_PATTERN\}/);
 });
 
 test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {

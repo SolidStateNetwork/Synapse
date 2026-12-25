@@ -27,6 +27,7 @@ import {
   NodesReadOnlyPanel,
 } from "./components/DashboardViews";
 import { DeployPanel } from "./components/DeployViews";
+import { EdgePanel } from "./components/EdgeViews";
 import { HealthPanel } from "./components/HealthViews";
 import { LogsPanel } from "./components/LogsViews";
 import { PanicPanel } from "./components/PanicViews";
@@ -35,6 +36,7 @@ import { StacksPanel } from "./components/StacksViews";
 import { StatusPanel } from "./components/StatusViews";
 import { WidgetsPanel } from "./components/WidgetsViews";
 import type { DeployPipelineRecord } from "./deployApi";
+import type { EdgeRouteRecord } from "./edgeApi";
 import { useI18n } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 import type { LogBookmark, LogSavedQuery } from "./logsApi";
@@ -56,6 +58,7 @@ type TabID =
   | "panic"
   | "stacks"
   | "deploy"
+  | "edge"
   | "enroll"
   | "audit"
   | "security";
@@ -100,6 +103,9 @@ export default function App(): React.ReactElement {
   const [deployPipelines, setDeployPipelines] = useState<DeployPipelineRecord[]>([]);
   const [deployModuleAvailable, setDeployModuleAvailable] = useState(false);
   const [deployTargetsAvailable, setDeployTargetsAvailable] = useState(false);
+  const [edgeRoutes, setEdgeRoutes] = useState<EdgeRouteRecord[]>([]);
+  const [edgeModuleAvailable, setEdgeModuleAvailable] = useState(false);
+  const [edgeApplierAvailable, setEdgeApplierAvailable] = useState(false);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
@@ -130,6 +136,9 @@ export default function App(): React.ReactElement {
     if (snap.deployPipelines !== undefined) setDeployPipelines(snap.deployPipelines);
     if (snap.deployModuleAvailable !== undefined) setDeployModuleAvailable(snap.deployModuleAvailable);
     if (snap.deployTargetsAvailable !== undefined) setDeployTargetsAvailable(snap.deployTargetsAvailable);
+    if (snap.edgeRoutes !== undefined) setEdgeRoutes(snap.edgeRoutes);
+    if (snap.edgeModuleAvailable !== undefined) setEdgeModuleAvailable(snap.edgeModuleAvailable);
+    if (snap.edgeApplierAvailable !== undefined) setEdgeApplierAvailable(snap.edgeApplierAvailable);
     if (snap.firstError !== null) setRawError(snap.firstError);
   }, []);
 
@@ -303,6 +312,7 @@ export default function App(): React.ReactElement {
           ["panic", t("tabs.panic", { count: formatNumber(panicStates.length) })],
           ["stacks", t("tabs.stacks", { count: formatNumber(stacks.length) })],
           ["deploy", t("tabs.deploy", { count: formatNumber(deployPipelines.length) })],
+          ["edge", t("tabs.edge", { count: formatNumber(edgeRoutes.length) })],
           ...(isAdmin ? [["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] : []),
           ["security", t("tabs.security_totp")],
         ] as Array<[TabID, string]>).map(([id, label]) => (
@@ -433,6 +443,17 @@ export default function App(): React.ReactElement {
           pipelines={deployPipelines}
           moduleAvailable={deployModuleAvailable}
           targetsAvailable={deployTargetsAvailable}
+          isAdmin={isAdmin}
+          csrfToken={csrfToken}
+          onReload={loadShadowModuleData}
+          onError={setRawError}
+        />
+      ) : null}
+      {activeTab === "edge" ? (
+        <EdgePanel
+          routes={edgeRoutes}
+          moduleAvailable={edgeModuleAvailable}
+          applierAvailable={edgeApplierAvailable}
           isAdmin={isAdmin}
           csrfToken={csrfToken}
           onReload={loadShadowModuleData}

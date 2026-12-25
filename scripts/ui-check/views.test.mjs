@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, deployRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, stacksRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, stacksRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -205,8 +205,8 @@ test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spa
     mode: "spawned",
     haveCreds: { admin: true, operator: true },
   });
-  // 69 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 276 checks
-  assert.equal(spawned.planned.length * 4, 276);
+  // 73 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 292 checks
+  assert.equal(spawned.planned.length * 4, 292);
 });
 
 test("ai views cover ai, ai-provider-edit, and ai-confirm, with aiRoleCheck exported", () => {
@@ -272,4 +272,18 @@ test("deploy views cover deploy, deploy-edit, and deploy-confirm, with deployRol
   assert.deepEqual(VIEWS.find((v) => v.id === "deploy-confirm")?.roles, ["admin"]);
   assert.equal(VIEWS.find((v) => v.id === "deploy-confirm")?.seeded, true);
   assert.equal(typeof deployRoleCheck, "function");
+});
+
+test("edge views cover edge, edge-edit, and edge-confirm, with edgeRoleCheck exported", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["edge", "edge-edit", "edge-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  assert.deepEqual(VIEWS.find((v) => v.id === "edge")?.roles, ["admin", "operator"]);
+  assert.equal(VIEWS.find((v) => v.id === "edge")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "edge-edit")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "edge-edit")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "edge-confirm")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "edge-confirm")?.seeded, true);
+  assert.equal(typeof edgeRoleCheck, "function");
 });

@@ -29,10 +29,12 @@ function makeHelpers({
   panicSeeded,
   stacksSeeded,
   deploySeeded,
+  edgeSeeded,
   checkBackupSecretLeak,
   checkPanicSecretLeak,
   checkStacksSecretLeak,
   checkDeploySecretLeak,
+  checkEdgeSecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -47,6 +49,7 @@ function makeHelpers({
     panicSeeded,
     stacksSeeded,
     deploySeeded,
+    edgeSeeded,
     hasBackupSecretLeak: async () =>
       Boolean(
         checkBackupSecretLeak?.(
@@ -68,6 +71,12 @@ function makeHelpers({
     hasDeploySecretLeak: async () =>
       Boolean(
         checkDeploySecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasEdgeSecretLeak: async () =>
+      Boolean(
+        checkEdgeSecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -149,10 +158,12 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     panicSeeded: ctx.panicSeeded,
     stacksSeeded: ctx.stacksSeeded,
     deploySeeded: ctx.deploySeeded,
+    edgeSeeded: ctx.edgeSeeded,
     checkBackupSecretLeak: ctx.checkBackupSecretLeak,
     checkPanicSecretLeak: ctx.checkPanicSecretLeak,
     checkStacksSecretLeak: ctx.checkStacksSecretLeak,
     checkDeploySecretLeak: ctx.checkDeploySecretLeak,
+    checkEdgeSecretLeak: ctx.checkEdgeSecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -558,6 +569,49 @@ export function deployRoleCheck(rows, seedFacts) {
     id: "deploy-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectPipes} pipeline(s), >=${expectRels} release(s), >=${expectChks} canary(s), >=${expectRbs} rollback(s) + CRUD/rollout/rollback/topology controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked secrets (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+export function edgeRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "edge" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.edgeAdapters || admin.length === 0 || operator.length === 0) return null;
+  const expectAdapters = seedFacts.edgeAdapters;
+  const expectRoutes = seedFacts.edgeRoutes ?? 0;
+  const expectDns = seedFacts.edgeDnsRecords ?? 0;
+  const expectCerts = seedFacts.edgeCertificates ?? 0;
+  const expectDeletes = expectAdapters + expectRoutes + expectDns + expectCerts;
+  const sharedOk = (f) =>
+    f.adapters === expectAdapters &&
+    f.routes === expectRoutes &&
+    f.dnsRecords === expectDns &&
+    f.certificates === expectCerts &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newAdapterButtons === 1 &&
+      f.probeButtons === expectAdapters &&
+      f.editButtons === expectAdapters &&
+      f.deleteButtons === expectDeletes &&
+      f.evalCertButtons === 1 &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newAdapterButtons === 0 &&
+      f.probeButtons === 0 &&
+      f.editButtons === 0 &&
+      f.deleteButtons === 0 &&
+      f.evalCertButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "edge-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectAdapters} adapter(s), ${expectRoutes} route(s), ${expectDns} dns, ${expectCerts} cert(s) + CRUD/probe/eval controls and 0 leaked secrets/URLs (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked secrets/URLs (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 

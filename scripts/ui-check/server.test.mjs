@@ -21,6 +21,7 @@ import {
   randomInternalToken,
   startFakeAIServer,
   startFakeDeployRuntimeServer,
+  startFakeEdgeRuntimeServer,
   startFakeGatewayServer,
   startFakePBSServer,
   startFakeStacksRuntimeServer,
@@ -392,6 +393,34 @@ test("startFakeDeployRuntimeServer handles /targets-available, /apply, /canary-o
 
     const missing = await fetch(`${rt.url}/unknown`);
     assert.equal(missing.status, 404);
+  } finally {
+    await rt.close();
+  }
+});
+
+test("startFakeEdgeRuntimeServer handles applier, route/dns ops, Bearer-guarded Class (c) probes, 401, and 404", async () => {
+  const rt = await startFakeEdgeRuntimeServer();
+  try {
+    assert.match(rt.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.equal((await (await fetch(`${rt.url}/applier-available`)).json()).available, true);
+    for (const p of ["/routes/apply", "/routes/remove", "/dns/apply", "/dns/remove"]) {
+      const res = await fetch(`${rt.url}${p}`, { method: "POST" });
+      assert.equal(res.status, 200, p);
+      assert.equal((await res.json()).ok, true, p);
+    }
+    const headers = { Authorization: "Bearer test-edge-token" };
+    assert.equal((await fetch(`${rt.url}/api/overview`)).status, 401);
+    const traefik = await (await fetch(`${rt.url}/api/overview`, { headers })).json();
+    assert.equal(traefik.routers.total, 4);
+    assert.equal(traefik.services.total, 3);
+    const adguard = await (await fetch(`${rt.url}/control/status`, { headers })).json();
+    assert.equal(adguard.protection_enabled, true);
+    assert.equal(adguard.running, true);
+    const netbird = await (await fetch(`${rt.url}/api/peers`, { headers })).json();
+    assert.equal(netbird.length, 2);
+    const dnsApi = await (await fetch(`${rt.url}/v1/zones`, { headers })).json();
+    assert.equal(dnsApi.zones.length, 1);
+    assert.equal((await fetch(`${rt.url}/unknown`)).status, 404);
   } finally {
     await rt.close();
   }
