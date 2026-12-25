@@ -280,7 +280,7 @@ func (s *Service) DeleteBlocklistEntry(ctx context.Context, id, approvalID, acto
 		return err
 	}
 	s.appendAudit(ctx, cleanActor, "security.blocklist.removed", existing.ID, "success", existing.ProjectID, "security blocklist removed", map[string]any{
-		"checkpoint_id": chkID, "node_id": existing.NodeID,
+		"checkpoint_id": chkID, "node_id": existing.NodeID, "approval_id": cleanApproval,
 	})
 	return nil
 }

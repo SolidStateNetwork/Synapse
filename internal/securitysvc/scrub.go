@@ -18,9 +18,7 @@ var (
 	pemBlockRe    = regexp.MustCompile(`(?s)-----` + `BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----.*?-----` + `END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`)
 	pemLineRe     = regexp.MustCompile(`(?s)-----` + `BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*$`)
 	pemMarkerRe   = regexp.MustCompile(`-----` + `(?:BEGIN|END) [A-Z0-9 ]+-----`)
-	authSchemeRe  = regexp.MustCompile(`(?i)\b(Bearer|Basic|Token|Digest|ApiKey)(?:\s*[:=]\s*|\s+)`)
-	authQuotedRe  = regexp.MustCompile(`^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s"';,]+))`)
-	digestParamRe = regexp.MustCompile(`(?i)\b(username|nonce|opaque|cnonce|response)(\s*=\s*)("(?:\\.|[^"\\])*"|'[^']*'|[^\s,;]+)`)
+	digestParamRe = regexp.MustCompile(`(?i)\b(username|nonce|opaque|cnonce|response)(\s*=\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;]+)`)
 	synTokRe      = regexp.MustCompile(`\bsyn_[A-Za-z0-9_-]{8,}\b`)
 	ghTokRe       = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,})\b`)
 	glTokRe       = regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{12,}\b`)
@@ -45,35 +43,149 @@ func isAuthSchemeWord(tok string) bool {
 	}
 }
 
+func isASCIIWordByte(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+func isASCIISpaceByte(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v'
+}
+
+func skipAuthSep(s string) int {
+	j := 0
+	for j < len(s) && isASCIISpaceByte(s[j]) {
+		j++
+	}
+	if j < len(s) && (s[j] == ':' || s[j] == '=') {
+		j++
+		for j < len(s) && isASCIISpaceByte(s[j]) {
+			j++
+		}
+	}
+	return j
+}
+
+func findNextAuthScheme(s string, from int) (start, schemeEnd, end int, ok bool) {
+	for i := from; i < len(s); i++ {
+		if i > 0 && isASCIIWordByte(s[i-1]) {
+			continue
+		}
+		switch s[i] | 0x20 {
+		case 'b', 't', 'd', 'a':
+		default:
+			continue
+		}
+		rem := len(s) - i
+		for _, w := range [5]string{"bearer", "basic", "token", "digest", "apikey"} {
+			if rem >= len(w) && strings.EqualFold(s[i:i+len(w)], w) {
+				if sep := skipAuthSep(s[i+len(w):]); sep > 0 {
+					return i, i + len(w), i + len(w) + sep, true
+				}
+				break
+			}
+		}
+	}
+	return 0, 0, 0, false
+}
+
+// scanAuthToken parses a single quoted or unquoted auth token at offset 0 of rest.
+// Returns (tokEnd, quoteByte, ok) where ok=false means no valid closed token starts at 0.
+func scanAuthToken(rest string) (int, byte, bool) {
+	if len(rest) == 0 {
+		return 0, 0, false
+	}
+	if rest[0] == '"' || rest[0] == '\'' {
+		q := rest[0]
+		esc := false
+		for j := 1; j < len(rest); j++ {
+			c := rest[j]
+			if esc {
+				esc = false
+				continue
+			}
+			if c == '\\' {
+				esc = true
+				continue
+			}
+			if c == q {
+				return j + 1, q, true
+			}
+		}
+		return 0, q, false
+	}
+	j := 0
+	for j < len(rest) {
+		switch rest[j] {
+		case ' ', '\t', '\r', '\n', '\f', '\v', '"', '\'', ';', ',':
+			if j == 0 {
+				return 0, 0, false
+			}
+			return j, 0, true
+		}
+		j++
+	}
+	return j, 0, j > 0
+}
+
+// digestSegmentEnd returns the index of the first unquoted ';', '\r', or '\n' in rest.
+func digestSegmentEnd(rest string) int {
+	var quote byte
+	escaped := false
+	for j := 0; j < len(rest); j++ {
+		c := rest[j]
+		if quote != 0 {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == ';' || c == '\r' || c == '\n' {
+			return j
+		}
+	}
+	return len(rest)
+}
+
 // redactAuthHeaders redacts Bearer/Basic/Token/Digest/ApiKey values even when preceded by
 // repeated scheme keywords (e.g. "basic Basic <val>", "failed auth token Bearer <val>",
 // "Bearer token <val>") or optional ":"/"=" separators, and scrubs Digest auth parameters.
 func redactAuthHeaders(s string) string {
 	var b strings.Builder
-	b.Grow(len(s))
 	i := 0
+	noDigestBefore := -1
 	for i < len(s) {
-		loc := authSchemeRe.FindStringSubmatchIndex(s[i:])
-		if loc == nil {
-			b.WriteString(s[i:])
+		matchStart, schemeEnd, matchEnd, ok := findNextAuthScheme(s, i)
+		if !ok {
+			if i == 0 {
+				return s
+			}
 			break
 		}
-		matchStart := i + loc[0]
-		matchEnd := i + loc[1]
-		scheme := s[i+loc[2] : i+loc[3]]
-		sep := s[i+loc[3] : matchEnd]
+		if b.Cap() == 0 {
+			b.Grow(len(s))
+		}
+		scheme, sep := s[matchStart:schemeEnd], s[schemeEnd:matchEnd]
 		b.WriteString(s[i:matchStart])
 
 		rest := s[matchEnd:]
-		if strings.EqualFold(scheme, "digest") {
-			segEnd := len(rest)
-			if nl := strings.IndexAny(rest, "\r\n;"); nl >= 0 {
-				segEnd = nl
-			}
+		if strings.EqualFold(scheme, "digest") && matchEnd >= noDigestBefore {
+			segEnd := digestSegmentEnd(rest)
 			if digestParamRe.MatchString(rest[:segEnd]) {
 				b.WriteString(scheme)
 				b.WriteString(sep)
-				seg := digestParamRe.ReplaceAllStringFunc(rest[:segEnd], func(m string) string {
+				b.WriteString(digestParamRe.ReplaceAllStringFunc(rest[:segEnd], func(m string) string {
 					sm := digestParamRe.FindStringSubmatch(m)
 					if len(sm) != 4 {
 						return m
@@ -83,50 +195,57 @@ func redactAuthHeaders(s string) string {
 						return sm[1] + sm[2] + string(val[0]) + redactLiteral + string(val[len(val)-1])
 					}
 					return sm[1] + sm[2] + redactLiteral
-				})
-				b.WriteString(seg)
+				}))
 				i = matchEnd + segEnd
 				continue
 			}
+			noDigestBefore = matchEnd + segEnd
 		}
 
-		qLoc := authQuotedRe.FindStringSubmatchIndex(rest)
-		if qLoc == nil {
+		tokLen, quote, ok := scanAuthToken(rest)
+		if !ok {
 			b.WriteString(scheme)
 			b.WriteString(sep)
+			if quote != 0 {
+				end := strings.IndexAny(rest[1:], " \t\r\n,;")
+				if end < 0 {
+					end = len(rest) - 1
+				}
+				b.WriteByte(quote)
+				b.WriteString(redactLiteral)
+				i = matchEnd + 1 + end
+				continue
+			}
 			i = matchEnd
 			continue
 		}
-		tokEnd := matchEnd + qLoc[1]
-		tok := s[matchEnd:tokEnd]
-		// If the next word is itself another scheme keyword followed by a value (e.g. "basic Basic <val>",
-		// "token Bearer <val>", or "Bearer token <val>"), advance only past the first word so the next
-		// iteration handles the real scheme + credential pair cleanly.
-		if isAuthSchemeWord(tok) {
-			nextTrim := strings.TrimLeft(s[tokEnd:], " \t:=")
-			if nextTrim != "" && !strings.HasPrefix(nextTrim, redactLiteral) {
-				b.WriteString(scheme)
-				b.WriteString(sep)
-				i = matchEnd
-				continue
+		tokEnd := matchEnd + tokLen
+		// Only skip an unquoted scheme keyword when it is immediately followed by another scheme
+		// separator and non-redacted value (prevents skipping quoted values or comma/semicolon terms).
+		if quote == 0 && isAuthSchemeWord(s[matchEnd:tokEnd]) {
+			if nextSep := skipAuthSep(s[tokEnd:]); nextSep > 0 {
+				nextTrim := strings.TrimLeft(s[tokEnd+nextSep:], " \t:=")
+				if nextTrim != "" && !strings.HasPrefix(nextTrim, redactLiteral) {
+					b.WriteString(scheme)
+					b.WriteString(sep)
+					i = matchEnd
+					continue
+				}
 			}
 		}
 		b.WriteString(scheme)
 		b.WriteString(sep)
-		switch {
-		case qLoc[2] >= 0:
-			b.WriteByte('"')
-			b.WriteString(redactLiteral)
-			b.WriteByte('"')
-		case qLoc[4] >= 0:
-			b.WriteByte('\'')
-			b.WriteString(redactLiteral)
-			b.WriteByte('\'')
+		switch quote {
+		case '"':
+			b.WriteString(`"` + redactLiteral + `"`)
+		case '\'':
+			b.WriteString(`'` + redactLiteral + `'`)
 		default:
 			b.WriteString(redactLiteral)
 		}
 		i = tokEnd
 	}
+	b.WriteString(s[i:])
 	return b.String()
 }
 

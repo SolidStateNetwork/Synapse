@@ -402,6 +402,12 @@ func TestLAPIPolicyFlipEmptyBaseURLAndRollbackAudit(t *testing.T) {
 	}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected ErrInvalidInput for ClearCredentials + token, got %v", err)
 	}
+	// [Drift #3] auth_scheme=none and ClearCredentials=true both reject non-empty AuthToken on update.
+	if _, err := env.svc.UpdateLAPITarget(ctx, LAPITargetInput{
+		ID: "l-flip", Name: "Flip", NodeID: "node-a", AuthScheme: "none", AuthToken: "tok_new_1234", ClearCredentials: true, Enabled: true,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for scheme=none ClearCredentials + token, got %v", err)
+	}
 	// [M-03] Flip AllowLoopbackLAPIHTTP true -> false rejects Update, Patch, and Probe.
 	env.svc.allowLoopbackLAPIHTTP = false
 	if _, err := env.svc.UpdateLAPITarget(ctx, LAPITargetInput{

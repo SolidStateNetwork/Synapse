@@ -126,13 +126,16 @@ func checkLAPIStatusWithVersion(ctx context.Context, req LAPIStatusRequest, look
 	if _, err := probeguard.CheckLiteral(parsed.Hostname()); err != nil {
 		return failedLAPI(endpoint, 0, 0, LAPIErrBlockedAddress)
 	}
+	if parsed.Scheme == "http" && !isLoopbackHost(parsed.Hostname()) {
+		return failedLAPI(endpoint, 0, 0, LAPIErrBlockedAddress)
+	}
 
 	timeout := clampLAPITimeout(req.TimeoutMS)
 	resolvedLookup := lookup
 	if resolvedLookup == nil {
 		resolvedLookup = probeguard.DefaultLookup
 	}
-	if parsed.Scheme == "http" && authScheme != "none" {
+	if parsed.Scheme == "http" {
 		baseLookup := resolvedLookup
 		resolvedLookup = func(lCtx context.Context, host string) ([]net.IP, error) {
 			ips, lErr := baseLookup(lCtx, host)

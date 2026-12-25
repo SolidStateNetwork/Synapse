@@ -56,6 +56,23 @@ func (s *Service) ResolveFinding(ctx context.Context, id, actor string) error {
 	return nil
 }
 
+// DeleteFinding removes an existing security finding and appends an audit record.
+func (s *Service) DeleteFinding(ctx context.Context, id, actor string) error {
+	cleanID, err := validateSlug(id)
+	if err != nil {
+		return err
+	}
+	cleanActor, err := validateActor(actor)
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteSecurityFinding(ctx, cleanID); err != nil {
+		return err
+	}
+	s.appendAudit(ctx, cleanActor, "security.finding.deleted", cleanID, "success", "", "security finding deleted", map[string]any{})
+	return nil
+}
+
 func normalizeFindingSeverity(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "critical":
@@ -165,9 +182,18 @@ func (s *Service) EvaluateIntrusion(ctx context.Context, in IntrusionEvalInput) 
 	return resp, nil
 }
 
-// PublishNodeAnomaly publishes a scrubbed node-anomaly event on core.node.anomaly or health.node.anomaly
-// with alertsvc-compatible severity ("info"|"warning"|"critical") plus detailed finding_severity.
+// PublishNodeAnomaly publishes a scrubbed node-anomaly event attributed to "system".
 func (s *Service) PublishNodeAnomaly(ctx context.Context, topic, projectID, nodeID, code, severity, message string) error {
+	return s.PublishNodeAnomalyBy(ctx, "system", topic, projectID, nodeID, code, severity, message)
+}
+
+// PublishNodeAnomalyBy publishes a scrubbed node-anomaly event on core.node.anomaly or health.node.anomaly
+// with alertsvc-compatible severity ("info"|"warning"|"critical"), scrubbed idempotency key, and audit attribution.
+func (s *Service) PublishNodeAnomalyBy(ctx context.Context, actor, topic, projectID, nodeID, code, severity, message string) error {
+	cleanActor, err := validateActor(actor)
+	if err != nil {
+		return err
+	}
 	cleanTopic := strings.TrimSpace(topic)
 	if cleanTopic != TopicCoreNodeAnomaly && cleanTopic != TopicHealthNodeAnomaly {
 		return ErrInvalidInput
@@ -186,22 +212,29 @@ func (s *Service) PublishNodeAnomaly(ctx context.Context, topic, projectID, node
 	alertSev := alertSeverityForFinding(findingSev)
 	vals, cleanup := s.collectProjectSecrets(ctx, cleanProject)
 	defer cleanup()
+	cleanCode := truncateRunes(scrubWithKnownSecrets(code, vals), 64)
 	safeMsg := safeAlertSummaryWithKnown(message, "node anomaly detected", vals)
 	_, _, err = s.outbox.Publish(ctx, events.PublishInput{
 		TenantID:       "default",
 		Topic:          cleanTopic,
-		IdempotencyKey: fmt.Sprintf("%s:%s:%s:%s", cleanTopic, cleanNode, sanitizeSlug(code, 32), randomIdemSuffix()),
+		IdempotencyKey: fmt.Sprintf("%s:%s:%s:%s", cleanTopic, cleanNode, sanitizeSlug(cleanCode, 32), randomIdemSuffix()),
 		Payload: map[string]any{
 			"project_id":       cleanProject,
 			"node_id":          cleanNode,
 			"entity_id":        cleanNode,
-			"code":             truncateRunes(scrubWithKnownSecrets(code, vals), 64),
+			"code":             cleanCode,
 			"severity":         alertSev,
 			"finding_severity": findingSev,
 			"message":          safeMsg,
 		},
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	s.appendAudit(ctx, cleanActor, "security.anomaly.published", cleanNode, "success", cleanProject, "node anomaly event published", map[string]any{
+		"topic": cleanTopic, "code": cleanCode, "severity": findingSev,
+	})
+	return nil
 }
 
 func anomalyIdempotencyKey(env modulecontract.EventEnvelope, topic, nodeID, code, occurredAt, cleanMsg string) string {

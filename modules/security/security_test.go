@@ -287,6 +287,16 @@ func TestScrubSecurityTextAndHelpers(t *testing.T) {
 			raw:       "prefix " + pemHeader + " MIIBase64BodyHere",
 			forbidden: []string{pemHeader, "MIIBase64BodyHere"},
 		},
+		{
+			name:      "repeated scheme keywords, optional separators, and quoted auth values",
+			raw:       `basic Basic credAlpha123 failed auth token Bearer jwtBeta456 Bearer token secGamma789 Bearer="quotedDoubleVal" Token:'quotedSingleVal' ApiKey:colonKeyVal`,
+			forbidden: []string{"credAlpha123", "jwtBeta456", "secGamma789", "quotedDoubleVal", "quotedSingleVal", "colonKeyVal"},
+		},
+		{
+			name:      "digest multi-param header redacts credential fields",
+			raw:       `Authorization: Digest username="digUser1", realm="syn", nonce="digNonce2", opaque="digOpaque3", cnonce="digCnonce4", response=digResp5`,
+			forbidden: []string{"digUser1", "digNonce2", "digOpaque3", "digCnonce4", "digResp5"},
+		},
 	}
 
 	for _, tc := range cases {
@@ -304,8 +314,14 @@ func TestScrubSecurityTextAndHelpers(t *testing.T) {
 		})
 	}
 
-	if got := scrubSecurityText("clean message mytoken=ok", nil); got != "clean message mytoken=ok" {
+	if got := scrubSecurityText("clean message status=ok", nil); got != "clean message status=ok" {
 		t.Fatalf("unexpected over-redaction: %q", got)
+	}
+	if got := scrubSecurityText("clean message mytoken=ok", nil); strings.Contains(got, "=ok") {
+		t.Fatalf("expected mytoken value redacted for parity: %q", got)
+	}
+	if got := scrubSecurityText("Authorization: Bearer ", nil); got != "Authorization: Bearer " {
+		t.Fatalf("trailing scheme keyword altered unexpectedly: %q", got)
 	}
 	if got := scrubSecurityText("multibyte äöü", []string{"äöü"}); got != "multibyte äöü" {
 		t.Fatalf("3-rune 6-byte secret should not be redacted: %q", got)
@@ -333,5 +349,48 @@ func TestScrubSecurityTextAndHelpers(t *testing.T) {
 	}
 	if canonicalSHA256(make(chan int)) != "" {
 		t.Fatal("expected empty canonicalSHA256 for unmarshalable input")
+	}
+
+	// [HIGH-01] Repeated Digest keywords must complete in linear time.
+	start := time.Now()
+	_ = redactAuthHeaders(strings.Repeat("Digest ", 50000))
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("redactAuthHeaders took %v on 50k Digest keywords (expected < 2s)", elapsed)
+	}
+
+	// [MEDIUM-01] & [MEDIUM-05] parity checks.
+	if got := scrubSecurityText(`Bearer "Bearer" supersecret123`, nil); !strings.Contains(got, `Bearer "`+RedactedPlaceholder+`"`) {
+		t.Fatalf("quoted Bearer skipped: %q", got)
+	}
+	if got := scrubSecurityText(`Basic 'token' supersecret123`, nil); !strings.Contains(got, `Basic '`+RedactedPlaceholder+`'`) {
+		t.Fatalf("quoted Basic token skipped: %q", got)
+	}
+	if got := scrubSecurityText(`Bearer token,secretvalue`, nil); !strings.HasPrefix(got, `Bearer `+RedactedPlaceholder+`,`) {
+		t.Fatalf("comma-terminated scheme skipped: %q", got)
+	}
+	if got := scrubSecurityText(`Bearer token;secretvalue`, nil); !strings.HasPrefix(got, `Bearer `+RedactedPlaceholder+`;`) {
+		t.Fatalf("semicolon-terminated scheme skipped: %q", got)
+	}
+	if got := scrubSecurityText(`Bearer "unclosed_secret`, nil); strings.Contains(got, "unclosed_secret") {
+		t.Fatalf("unclosed quote leaked: %q", got)
+	}
+	for _, tc := range []struct {
+		in   string
+		leak string
+	}{
+		{`Digest nonce="abc;def", response="secret123"`, "secret123"},
+		{`Digest response='a\'secret123'`, "secret123"},
+		{"-----BEGIN PGP PRIVATE " + "KEY BLOCK-----\npgpbody\n-----END PGP PRIVATE " + "KEY BLOCK-----", "pgpbody"},
+		{"prefix -----END CERTIFICATE----- suffix", "-----END CERTIFICATE-----"},
+		{"https://colonlesssecret@example.test/api", "colonlesssecret"},
+		{"sts ASIA0123456789ABCDEF", "ASIA0123456789ABCDEF"},
+		{"jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyMTIzIn0.signature12345", "signature12345"},
+		{"foo,password=commasecret9", "commasecret9"},
+		{`{"my_api_key":"a\"tailsecret","ok":true}`, "tailsecret"},
+	} {
+		got := scrubSecurityText(tc.in, nil)
+		if strings.Contains(got, tc.leak) {
+			t.Fatalf("scrubSecurityText(%q) leaked %q: %q", tc.in, tc.leak, got)
+		}
 	}
 }

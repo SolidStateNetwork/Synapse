@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -45,33 +44,14 @@ const (
 	MaxIntrusionEvents = 500
 	// MaxKnownSecrets caps caller-supplied secrets accepted for redaction.
 	MaxKnownSecrets = 64
-	// MinRedactionSecretLen prevents redacting overly short coincidental substrings.
-	MinRedactionSecretLen = 6
 	// MaxProtectedCIDRs caps caller-supplied protected CIDRs in blocklist planning.
 	MaxProtectedCIDRs = 64
 
 	// AutonomyTier3Supervised gates all state-changing blocklist operations.
 	AutonomyTier3Supervised = "TIER_3_SUPERVISED"
-	// RedactedPlaceholder replaces detected or caller-known secrets in text outputs.
-	RedactedPlaceholder = "[REDACTED_SECRET]"
 )
 
-var (
-	slugIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-
-	pemBlockPattern   = regexp.MustCompile("(?s)-----BEGIN [A-Z0-9 ]*PRIVATE " + "KEY-----.*?-----END [A-Z0-9 ]*PRIVATE " + "KEY-----")
-	pemLinePattern    = regexp.MustCompile("(?s)-----BEGIN [A-Z0-9 ]*PRIVATE " + "KEY-----.*$")
-	authHeaderPattern = regexp.MustCompile(`(?i)\b(Bearer|Basic|Token|Digest|ApiKey)\s+([^\s"';,]+)`)
-	synTokenPattern   = regexp.MustCompile(`\bsyn_[A-Za-z0-9_-]{8,}\b`)
-	ghTokenPattern    = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,})\b`)
-	glPatPattern      = regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{12,}\b`)
-	xoxPattern        = regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}\b`)
-	skTokenPattern    = regexp.MustCompile(`\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}\b`)
-	akiaPattern       = regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`)
-	aizaPattern       = regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{20,}\b`)
-	urlCredsPattern   = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]*:)([^/\s]+)(@)`)
-	kvSecretPattern   = regexp.MustCompile(`(?i)(^|[\s;,&({"'])(password|passwd|passphrase|secret|client[_-]secret|token|access[_-]token|refresh[_-]token|api[_-]?key|x[_-]api[_-]key)("?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"';,&)}]+)`)
-)
+var slugIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // LookupFunc resolves a hostname to IP addresses for SSRF-guarded LAPI inspection.
 type LookupFunc = func(ctx context.Context, host string) ([]net.IP, error)
@@ -303,75 +283,4 @@ func truncateRunes(s string, maxRunes int) string {
 		return s
 	}
 	return string([]rune(s)[:maxRunes])
-}
-
-func normalizeKnownSecrets(raw []string) []string {
-	if len(raw) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(raw))
-	out := make([]string, 0, len(raw))
-	for _, s := range raw {
-		trimmed := strings.TrimSpace(s)
-		if utf8.RuneCountInString(trimmed) < MinRedactionSecretLen || trimmed == RedactedPlaceholder {
-			continue
-		}
-		if _, dup := seen[trimmed]; dup {
-			continue
-		}
-		seen[trimmed] = struct{}{}
-		out = append(out, trimmed)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if len(out[i]) != len(out[j]) {
-			return len(out[i]) > len(out[j])
-		}
-		return out[i] < out[j]
-	})
-	return out
-}
-
-func scrubSecurityText(raw string, knownSecrets []string) string {
-	return scrubSecurityTextNormalized(raw, normalizeKnownSecrets(knownSecrets))
-}
-
-func scrubSecurityTextNormalized(raw string, normalizedSecrets []string) string {
-	cleaned := strings.ToValidUTF8(raw, "")
-	cleaned = pemBlockPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = stripControlChars(cleaned)
-	// Run structural regex redactors before known-secret replacement so generic
-	// words (for example "password" or "Bearer") cannot break pattern matching.
-	cleaned = pemLinePattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = authHeaderPattern.ReplaceAllString(cleaned, "${1} "+RedactedPlaceholder)
-	cleaned = synTokenPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = ghTokenPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = glPatPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = xoxPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = skTokenPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = akiaPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = aizaPattern.ReplaceAllString(cleaned, RedactedPlaceholder)
-	cleaned = urlCredsPattern.ReplaceAllString(cleaned, "${1}"+RedactedPlaceholder+"${3}")
-	cleaned = kvSecretPattern.ReplaceAllString(cleaned, "${1}${2}${3}"+RedactedPlaceholder)
-	for _, secret := range normalizedSecrets {
-		if strings.Contains(cleaned, secret) {
-			cleaned = strings.ReplaceAll(cleaned, secret, RedactedPlaceholder)
-		}
-	}
-	return cleaned
-}
-
-func stripControlChars(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if r == '\t' || r == '\n' || r == '\r' {
-			b.WriteRune(' ')
-			continue
-		}
-		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }

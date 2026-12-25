@@ -23,6 +23,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
 	"github.com/SolidStateNetwork/Synapse/internal/panicsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
+	"github.com/SolidStateNetwork/Synapse/internal/securitysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/stackssvc"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
@@ -37,6 +38,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/modules/health"
 	"github.com/SolidStateNetwork/Synapse/modules/logs"
 	panicmod "github.com/SolidStateNetwork/Synapse/modules/panic"
+	"github.com/SolidStateNetwork/Synapse/modules/security"
 	"github.com/SolidStateNetwork/Synapse/modules/stacks"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
 	"github.com/SolidStateNetwork/Synapse/modules/widgets"
@@ -129,6 +131,9 @@ func initSupervisorAndModules(
 	if enabledSet[edge.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: edge.ModuleName, AllowedRights: nil})
 	}
+	if enabledSet[security.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: security.ModuleName, AllowedRights: nil})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -161,6 +166,7 @@ type domainServices struct {
 	stacks   *stackssvc.Service
 	deploy   *deploysvc.Service
 	edge     *edgesvc.Service
+	security *securitysvc.Service
 	stop     func()
 }
 
@@ -384,6 +390,10 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init edge service: %w", err)
 	}
+	secSvc, err := initSecurityService(cfg, enabledSet, ogSvc)
+	if err != nil {
+		return nil, fmt.Errorf("init security service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -400,35 +410,9 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		}
 	}
 	stopStarted := func() { bsvc.Stop(); wsvc.Stop(); hsvc.Stop() }
-	if enabledSet[status.ModuleName] {
-		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
-			stopStarted()
-			return nil, fmt.Errorf("register status consumer: %w", err)
-		}
-	}
-	if enabledSet[alerts.ModuleName] {
-		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+alerts.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
-			_, err := asvc.ConsumeEnvelope(c, env)
-			return err
-		}); err != nil {
-			stopStarted()
-			return nil, fmt.Errorf("register alerts consumer: %w", err)
-		}
-	}
-	if enabledSet[ai.ModuleName] {
-		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+ai.ModuleName, func(c context.Context, env modulecontract.EventEnvelope) error {
-			_, err := aisvcInst.ConsumeEnvelope(c, env)
-			return err
-		}); err != nil {
-			stopStarted()
-			return nil, fmt.Errorf("register ai consumer: %w", err)
-		}
-	}
-	if enabledSet[edge.ModuleName] {
-		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+edge.ModuleName, edgeSvc.ConsumeEnvelope); err != nil {
-			stopStarted()
-			return nil, fmt.Errorf("register edge consumer: %w", err)
-		}
+	if err := registerDomainOutboxConsumers(ctx, cfg, enabledSet, ssvc, asvc, aisvcInst, edgeSvc, secSvc); err != nil {
+		stopStarted()
+		return nil, err
 	}
 	return &domainServices{
 		health:   hsvc,
@@ -443,6 +427,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		stacks:   stkSvc,
 		deploy:   depSvc,
 		edge:     edgeSvc,
+		security: secSvc,
 		stop:     stopStarted,
 	}, nil
 }
