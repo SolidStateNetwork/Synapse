@@ -21,8 +21,8 @@ func TestMigration0015EdgeSchemaForbiddenColumnsAndIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AppliedMigrations: %v", err)
 	}
-	if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 15 {
-		t.Fatalf("applied=%d LatestSchemaVersion=%d, want 15", len(applied), LatestSchemaVersion)
+	if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 15 {
+		t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 15", len(applied), LatestSchemaVersion)
 	}
 	if applied[14].Version != 15 || applied[14].Name != "p7_edge" {
 		t.Fatalf("unexpected v15 migration metadata: %+v", applied[14])

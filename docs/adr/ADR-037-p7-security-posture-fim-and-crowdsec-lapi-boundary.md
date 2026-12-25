@@ -1,6 +1,6 @@
 # ADR-037: P7 Host Security Posture, FIM, Threat Blocklist, and CrowdSec LAPI Adapter Boundary (`modules/security`)
 
-- **Status:** Accepted (`Slice 4a`: stateless `modules/security` engine; Core `0016_p7_security.sql`, taboo-safe `internal/securitysvc`, opt-in CLI/API, and bilingual `SecOps` UI in `Slice 4b–4d`)
+- **Status:** Accepted (`Slice 4a–4b`: stateless `modules/security` engine, Core `0016_p7_security.sql`, and taboo-safe `internal/securitysvc`; opt-in CLI/API and bilingual `SecOps` UI in `Slice 4c–4d`)
 - **Date:** 2026-12-25
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `N1`, `N4`, `N7`, `ADR-002`, `ADR-004`, `ADR-013`, `ADR-018`, `ADR-027`, `ADR-034`, `ADR-035`, `ADR-036`, `docs/contracts/module.v1.md`
