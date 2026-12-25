@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -413,22 +414,58 @@ func TestAdapterGoldfishRegressions(t *testing.T) {
 
 	// Extended scrubSecrets patterns (prefixes built dynamically).
 	samples := []string{
-		"Basic " + "dXNlcjpwYXNz",
-		"syn_" + "mcp_" + "abcdef1234",
-		"gh" + "p_" + "AbCdEf12345678",
-		"github_" + "pat_" + "AbCdEf123456",
-		"gl" + "pat-" + "AbCdEf123456",
-		"xo" + "xb-" + "1234-5678",
-		"s" + "k-" + "abcdefgh1234",
-		"AK" + "IA" + "1234567890AB",
-		"AI" + "za" + "AbCdEf123456789",
-		"apikey " + "1234567890ab",
-		"-----" + "BEGIN RSA " + "PRIVATE" + " KEY-----",
+		"Basic " + "dXNlcjpwYXNz", "syn_" + "mcp_" + "abcdef1234", "gh" + "p_" + "AbCdEf12345678",
+		"github_" + "pat_" + "AbCdEf123456", "gl" + "pat-" + "AbCdEf123456", "xo" + "xb-" + "1234-5678",
+		"s" + "k-" + "abcdefgh1234", "AK" + "IA" + "1234567890AB", "AI" + "za" + "AbCdEf123456789",
+		"apikey " + "1234567890ab", "-----" + "BEGIN RSA " + "PRIVATE" + " KEY-----",
 	}
 	for _, s := range samples {
 		out := env.svc.scrubSecrets(ctx, "", "msg="+s)
 		if strings.Contains(out, s) || !strings.Contains(out, redactLiteral) {
 			t.Fatalf("scrubSecrets missed sample %q -> %q", s, out)
 		}
+	}
+}
+
+func TestPatchAdapterTargetAtomicAndNodeIDValidation(t *testing.T) {
+	env, ctx := newTestEnv(t), context.Background()
+	if _, err := env.svc.CreateAdapterTarget(ctx, AdapterTargetInput{
+		ID: "ad-bad-node", Name: "Bad Node", Kind: "traefik", NodeID: "../../bad",
+		BaseURL: "https://ad.example.test", AuthScheme: "none", Enabled: true, Actor: "admin",
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("create invalid node_id = %v, want ErrInvalidInput", err)
+	}
+	if _, err := env.svc.CreateAdapterTarget(ctx, AdapterTargetInput{
+		ID: "ad-race", Name: "Initial", Kind: "traefik", NodeID: "node-1",
+		BaseURL: "https://ad.example.test", AuthScheme: "none", Enabled: true, Actor: "admin",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	badNode, newName, disabled := "../../bad", "Renamed", false
+	if _, err := env.svc.PatchAdapterTarget(ctx, AdapterTargetPatchInput{ID: "ad-race", NodeID: &badNode, Actor: "admin"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("patch invalid node_id = %v, want ErrInvalidInput", err)
+	}
+	var wg sync.WaitGroup
+	errCh := make(chan error, 2)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_, e := env.svc.PatchAdapterTarget(ctx, AdapterTargetPatchInput{ID: "ad-race", Name: &newName, Actor: "admin"})
+		errCh <- e
+	}()
+	go func() {
+		defer wg.Done()
+		_, e := env.svc.PatchAdapterTarget(ctx, AdapterTargetPatchInput{ID: "ad-race", Enabled: &disabled, Actor: "admin"})
+		errCh <- e
+	}()
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		if err != nil {
+			t.Fatalf("concurrent PatchAdapterTarget error: %v", err)
+		}
+	}
+	if got, err := env.svc.GetAdapterTarget(ctx, "ad-race"); err != nil || got.Name != "Renamed" || got.Enabled {
+		t.Fatalf("concurrent patch lost update: got=%+v err=%v", got, err)
 	}
 }

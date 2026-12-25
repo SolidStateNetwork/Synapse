@@ -39,7 +39,7 @@ func newRealEdgeCaller(t *testing.T, eng *edge.Engine) *fakeModuleCaller {
 	t.Cleanup(srv.Close)
 	return &fakeModuleCaller{
 		server:  srv,
-		status:  "running",
+		status:  "healthy",
 		circuit: "closed",
 		client:  srv.Client(),
 	}
@@ -104,7 +104,7 @@ func (f *fakeModuleCaller) setOffline(offline bool) {
 	if offline {
 		f.status = "stopped"
 	} else {
-		f.status = "running"
+		f.status = "healthy"
 	}
 }
 
@@ -394,6 +394,23 @@ func TestServiceValidatorsAndErrorPaths(t *testing.T) {
 		t.Fatal("expected false when GetModule fails")
 	}
 	env.caller.getErr = nil
+	for _, tc := range []struct {
+		status, circuit string
+		want            bool
+	}{
+		{"healthy", "closed", true},
+		{"degraded", "closed", true},
+		{"running", "closed", false},
+		{"stopped", "closed", false},
+		{"circuit_open", "closed", false},
+		{"healthy", "open", false},
+	} {
+		env.caller.status, env.caller.circuit = tc.status, tc.circuit
+		if got := env.svc.ModuleAvailable(ctx); got != tc.want {
+			t.Fatalf("ModuleAvailable(%q, %q) = %v, want %v", tc.status, tc.circuit, got, tc.want)
+		}
+	}
+	env.caller.status, env.caller.circuit = "healthy", "closed"
 	env.caller.callErr = errors.New("rpc timeout")
 	if err := env.svc.callModule(ctx, "/v1/plan-route", struct{}{}, nil, 0); !errors.Is(err, ErrModuleUnavailable) {
 		t.Fatalf("callModule err = %v, want ErrModuleUnavailable", err)

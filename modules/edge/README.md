@@ -1,6 +1,6 @@
 # Module: `edge`
 
-- **Status:** `IMPLEMENTED (P7 Slice 3a–3b, stateless engine + Core 0015_p7_edge.sql & internal/edgesvc; CLI/API and UI follow in Slice 3c–3d)`
+- **Status:** `IMPLEMENTED (P7 Slice 3a–3c, opt-in; stateless engine, Core 0015_p7_edge.sql, internal/edgesvc, CLI/supervisor, EdgeApplier & /api/v2/edge/* shadow API; UI follows in Slice 3d)`
 - **Phase:** `P7` (followed by Replacement Gate for legacy certificate monitoring)
 - **ADR:** [`ADR-036`](../../docs/adr/ADR-036-p7-edge-control-adapters-and-certificate-monitor.md)
 - **Replaces / Integrates:** Class `(c)` control/visibility adapters for `Traefik`, `NetBird`, `AdGuard Home`, and external DNS provider APIs (`[DO NOT BUILD]` engines) + Class `(a)` shadow sub-item for the legacy certificate-renewal monitor ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
@@ -19,11 +19,12 @@ Implements [`module.v1`](../../docs/contracts/module.v1.md) with `Cache-Control:
 - `POST /v1/adapter-status` — read-only `GET` status inspector (`traefik` `/api/overview`, `netbird` `/api/peers`, `adguard` `/control/status`, `dns_api` `/v1/zones`) guarded by `internal/probeguard` plus empty query/fragment/base-path checks (`Proxy: nil`, TLS `1.2+`, `DisableKeepAlives: true`, `dialer.Timeout = timeout`, `3xx` -> `"redirect_blocked"`, credentials rejected over non-loopback `http://` including dial-time loopback verification for `"localhost"`, `<= 1 MiB` cap, `[]byte` `defer clear` credentials, fixed `error_class`, zero secret/URL/IP/peer-key/raw-body echo).
 - `POST /v1/evaluate-certificates` — evaluates `0..500` certificates (`> 500` -> `400`) against required `now_utc` (echoed normalized RFC3339 UTC), `warn_days` (`0 -> 30`, `1..365`), and `critical_days` (`0 -> 7`, `1..warn_days`), accepting optional `monitor_id` (`internal/healthsvc.CertificatePayload`), using exact `notAfter.Sub(now)` thresholds and `math.Floor` `days_left`, clearing invalid `not_after`, and returning non-nil `results` and summary counts.
 
-## Core Integration & Planned CLI/UI (`Slice 3b–3d`)
+## Core Integration, CLI/API & Planned UI (`Slice 3b–3d`)
 
 - **Tables (`Slice 3b`, delivered, `0015_p7_edge.sql`):** Secret-free `edge_adapter_targets`, `edge_routes`, `edge_dns_records`, `edge_certificates` via taboo-safe `internal/edgesvc` (public Vault APIs with `scope = "edge"`, `purpose = "module:edge:adapters"`, `N4` production imports strictly stdlib + `internal/{audit,events,modulecontract,probeguard,store}`, and symlink-jailed read-only legacy `Domains.json` import).
-- **Events (`Slice 3b` delivered / `Slice 3c` consumer wiring):** Core `internal/edgesvc` exposes `ConsumeEnvelope` for `health.cert.expiring` (`internal/healthsvc`) in-process (keeping `modules/edge` `rights: []` with no `POST /v1/events`) and emits `edge.route.updated`, `edge.dns.changed`, `edge.cert.renewed` transactionally via `Outbox.PublishTx`.
-- **CLI/API & UI (`Slice 3c–3d`, planned):** Opt-in `synapse module edge` CLI/supervisor, closed-by-default `EdgeApplier`, authenticated `"mode": "shadow"` `/api/v2/edge/*` API, and bilingual embedded Edge shadow tab (`ui/` -> `internal/ui/static/`).
+- **Events (`Slice 3b–3c`, delivered):** Core `internal/edgesvc` registers the opt-in in-process `"module:edge"` outbox consumer for `health.cert.expiring` (`internal/healthsvc`) (keeping `modules/edge` `rights: []` with no `POST /v1/events`) and emits `edge.route.updated`, `edge.dns.changed`, `edge.cert.renewed` transactionally via `Outbox.PublishTx`.
+- **CLI/API (`Slice 3c`, delivered, opt-in):** `--modules ...,edge` registers `synapse module edge` (`default --modules` stays `echo`), closed-by-default `EdgeApplier` (`cmd/synapse/edge_runtime.go`, zero `os/exec`; opt-in loopback-only `SYNAPSE_EDGE_FAKE_RUNTIME_URL`, symlink-jailed `0700`/`0600` `SYNAPSE_EDGE_LOCAL_MANIFEST_DIR`, `SYNAPSE_EDGE_ALLOW_LOOPBACK_HTTP=1` for loopback HTTP adapter probing), and authenticated `"mode": "shadow"` `/api/v2/edge` + `/api/v2/edge/*` endpoints (`status`, `adapters` with atomic `PATCH` & `probe`, `routes` rejecting `node_id` change on applied rows, `dns`, `certificates` reserving `:id = "evaluate"` + `renew`, `import-legacy` omitting `source_file`).
+- **UI (`Slice 3d`, planned):** Bilingual (`de`/`en`, informal `"du"`) embedded Edge shadow tab (`ui/` -> `internal/ui/static/`).
 
 ## Verification
 

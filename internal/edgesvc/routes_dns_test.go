@@ -389,3 +389,36 @@ func TestRouteAndDNSGoldfishRegressions(t *testing.T) {
 		t.Fatalf("delete error not scrubbed/truncated: %v", err)
 	}
 }
+
+func TestRouteNodeChangeConflictAndDeleteApprovalValidation(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	if _, err := env.svc.UpsertRoute(ctx, RouteUpsertInput{
+		RouteID: "rt-pinned", ProjectID: "proj-1", NodeID: "node-1",
+		Domain: "pinned.example.test", UpstreamService: "web", UpstreamPort: 8080,
+		TLSMode: "internal_only", Actor: "admin",
+	}); err != nil {
+		t.Fatalf("seed pinned route: %v", err)
+	}
+	if _, err := env.svc.UpsertRoute(ctx, RouteUpsertInput{
+		RouteID: "rt-pinned", ProjectID: "proj-1", NodeID: "node-2",
+		Domain: "pinned.example.test", UpstreamService: "web", UpstreamPort: 8080,
+		TLSMode: "internal_only", ApprovalID: "apr-move", Actor: "admin",
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("node_id change on applied route = %v, want ErrConflict", err)
+	}
+
+	if err := env.svc.DeleteRoute(ctx, "rt-pinned", "bad\napr", "admin"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteRoute control char approvalID = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.DeleteRoute(ctx, "rt-pinned", strings.Repeat("a", 129), "admin"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteRoute long approvalID = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.DeleteDNSRecord(ctx, "dns-1", "bad\napr", "admin"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteDNSRecord control char approvalID = %v, want ErrInvalidInput", err)
+	}
+	if err := env.svc.DeleteDNSRecord(ctx, "dns-1", strings.Repeat("a", 129), "admin"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("DeleteDNSRecord long approvalID = %v, want ErrInvalidInput", err)
+	}
+}

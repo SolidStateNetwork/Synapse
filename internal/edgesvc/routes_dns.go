@@ -102,6 +102,9 @@ func (s *Service) UpsertRoute(ctx context.Context, in RouteUpsertInput) (store.E
 	if ex, gerr := s.store.GetEdgeRoute(ctx, strings.TrimSpace(in.RouteID)); gerr == nil {
 		existing, prev = &ex, routeToNormalized(ex)
 	}
+	if existing != nil && existing.CurrentStatus == "applied" && existing.NodeID != "" && existing.NodeID != nodeID {
+		return store.EdgeRouteRecord{}, ErrConflict
+	}
 	var plan RoutePlanResponse
 	if err := s.callModule(ctx, "/v1/plan-route", RoutePlanRequest{
 		Action: "upsert", RouteID: in.RouteID, ProjectID: in.ProjectID, Domain: in.Domain,
@@ -188,6 +191,10 @@ func (s *Service) DeleteRoute(ctx context.Context, id, approvalID, actor string)
 	if err != nil {
 		return err
 	}
+	cleanApproval, _, err := validateApprovalAndNode(approvalID, "local-node")
+	if err != nil {
+		return err
+	}
 	if !s.ModuleAvailable(ctx) {
 		return ErrModuleUnavailable
 	}
@@ -208,7 +215,6 @@ func (s *Service) DeleteRoute(ctx context.Context, id, approvalID, actor string)
 	if !plan.Valid {
 		return validationErr(plan.Violations)
 	}
-	cleanApproval := strings.TrimSpace(approvalID)
 	if plan.RequiredAutonomyTier == AutonomyTier3Supervised && cleanApproval == "" {
 		return ErrApprovalRequired
 	}
@@ -351,6 +357,10 @@ func (s *Service) DeleteDNSRecord(ctx context.Context, id, approvalID, actor str
 	if err != nil {
 		return err
 	}
+	cleanApproval, _, err := validateApprovalAndNode(approvalID, "local-node")
+	if err != nil {
+		return err
+	}
 	if !s.ModuleAvailable(ctx) {
 		return ErrModuleUnavailable
 	}
@@ -370,7 +380,6 @@ func (s *Service) DeleteDNSRecord(ctx context.Context, id, approvalID, actor str
 	if !plan.Valid {
 		return validationErr(plan.Violations)
 	}
-	cleanApproval := strings.TrimSpace(approvalID)
 	if plan.RequiredAutonomyTier == AutonomyTier3Supervised && cleanApproval == "" {
 		return ErrApprovalRequired
 	}

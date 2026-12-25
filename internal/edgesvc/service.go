@@ -133,7 +133,7 @@ func (s *Service) nowRFC3339() string {
 	return s.nowUTC().Format(time.RFC3339)
 }
 
-// ModuleAvailable reports whether modules/edge is running with a non-open circuit breaker.
+// ModuleAvailable reports whether modules/edge is healthy/degraded with a non-open circuit breaker.
 func (s *Service) ModuleAvailable(ctx context.Context) bool {
 	if s.caller == nil {
 		return false
@@ -142,7 +142,7 @@ func (s *Service) ModuleAvailable(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	return rec.Status == "running" && rec.CircuitState != "open"
+	return (rec.Status == "healthy" || rec.Status == "degraded") && rec.CircuitState != "open"
 }
 
 // ApplierAvailable reports whether the configured edge applier can reach nodeID.
