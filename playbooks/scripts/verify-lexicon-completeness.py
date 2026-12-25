@@ -38,7 +38,7 @@ REQUIRED_FILES = [
     ".agents/rules/reference/governance-details.md", "skills-lock.json",
     ".agents/skills/axon-safe-update/SKILL.md", ".agents/skills/blackbox-entry/SKILL.md",
     ".agents/skills/copywriting/SKILL.md", ".agents/skills/panic-runbook/SKILL.md",
-    ".agents/skills/synapse-goldfish/SKILL.md", ".agents/skills/synapse-module-contract/SKILL.md", ".agents/skills/synapse-readme/SKILL.md",
+    ".agents/skills/synapse-goldfish/SKILL.md", ".agents/skills/synapse-module-contract/SKILL.md", ".agents/skills/synapse-orchestrator/SKILL.md", ".agents/skills/synapse-readme/SKILL.md",
     ".agents/skills/synapse-release/SKILL.md", ".agents/skills/synapse-text/SKILL.md",
     ".agents/skills/synapse-ui/SKILL.md", ".prettierrc", ".prettierignore", ".githooks/pre-commit",
     "memory/PROJECT_STATE.md", "memory/MILESTONES.md", "memory/BLACKBOX.md",

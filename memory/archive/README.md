@@ -35,3 +35,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-036](./BLACKBOX-BB-036.md) — rotated unchanged during the P7 Slice 2a `ADR-035` and stateless `module.v1` canary application deploy engine (`modules/deploy`, `50`th first-party Go package) delivery.
 - [BB-037](./BLACKBOX-BB-037.md) — rotated unchanged during the P7 Slice 2b forward-only SQLite migration `0014_p7_deploy.sql` and taboo-safe `internal/deploysvc` (`51`st first-party Go package) delivery.
 - [BB-038](./BLACKBOX-BB-038.md) — rotated unchanged during the P7 Slice 2c opt-in `synapse module deploy` CLI/supervisor wiring, closed-by-default `TargetApplier`, authenticated `/api/v2/deploy/*` shadow API, and compiled-binary canary-pass + auto-rollback smoke test delivery.
+- [BB-039](./BLACKBOX-BB-039.md) — rotated unchanged during the first-party multi-slice roadmap orchestration skill (`synapse-orchestrator`) delivery.
