@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -51,6 +52,9 @@ type BridgeRequest struct {
 type MutationBridge interface {
 	Invoke(ctx context.Context, req BridgeRequest) (any, error)
 }
+
+// ErrBridgeUnavailable signals that a tool has no local Go handler and no remote Muscle bridge.
+var ErrBridgeUnavailable = errors.New("mcp: remote muscle bridge unavailable")
 
 var (
 	secretKeyPattern   = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
@@ -170,9 +174,9 @@ func (s *Server) toolCoreManageApprovals(ctx context.Context, caller Caller, arg
 			decErr error
 		)
 		if action == "approve" {
-			rec, decErr = s.approvals.Approve(aprID, actor)
+			rec, decErr = s.approvals.ApproveForProject(aprID, projID, actor)
 		} else {
-			rec, decErr = s.approvals.Reject(aprID, actor)
+			rec, decErr = s.approvals.RejectForProject(aprID, projID, actor)
 		}
 		if decErr != nil {
 			return map[string]any{"ok": false, "error": decErr.Error()}, true, nil

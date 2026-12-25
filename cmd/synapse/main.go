@@ -245,14 +245,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Security:  domain.security,
 		Stage6:    domain.stage6,
 		Secrets:   v,
+		MCPBridge: buildMCPBridge(nodeHub, domain, tokIssuer, nil),
 		Version:   version,
 		StartedAt: time.Now().UTC(),
 		DataDir:   dataDir,
 		Config: api.ServerConfig{
-			DataDir:       dataDir,
-			MetricsToken:  strings.TrimSpace(os.Getenv(api.MetricsTokenEnvVar)),
-			DebugEnabled:  strings.TrimSpace(os.Getenv(api.DebugEnvVar)) == "1",
-			MCPHMACSecret: strings.TrimSpace(os.Getenv(api.MCPHMACSecretEnvVar)),
+			DataDir:         dataDir,
+			MetricsToken:    strings.TrimSpace(os.Getenv(api.MetricsTokenEnvVar)),
+			DebugEnabled:    strings.TrimSpace(os.Getenv(api.DebugEnvVar)) == "1",
+			MCPHMACSecret:   strings.TrimSpace(os.Getenv(api.MCPHMACSecretEnvVar)),
+			MCPAutonomyTier: strings.TrimSpace(os.Getenv(api.MCPAutonomyTierEnvVar)),
 			GatewayDebug: api.NewHTTPGatewayDebugProber(api.HTTPGatewayDebugProberConfig{
 				BaseURL: fdFlags.gatewayControlURL,
 				TokenGetter: func() (string, error) {

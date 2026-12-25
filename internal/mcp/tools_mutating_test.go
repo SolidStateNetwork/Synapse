@@ -207,6 +207,13 @@ func TestNativeMutatingToolsAndEdgeCases(t *testing.T) {
 		t.Fatalf("expected bridge_error, got %+v", body)
 	}
 
+	unavailBridge := &stubMutationBridge{err: ErrBridgeUnavailable}
+	srvUnavailBridge, _ := New(Config{Bridge: unavailBridge})
+	_, body, isErr = callToolJSON(t, srvUnavailBridge, admin, "node_pty_exec", map[string]any{"node_id": "n1", "session_id": "s1", "command": "echo hi"})
+	if !isErr || body["status"] != "bridge_unavailable" || body["deferred_phase"] != "P6" || body["tool"] != "node_pty_exec" {
+		t.Fatalf("expected bridge_unavailable for ErrBridgeUnavailable, got isErr=%v body=%+v", isErr, body)
+	}
+
 	// 10. Unavailable optional services return structured errors.
 	bareSrv, _ := New(Config{})
 	for _, call := range []struct {

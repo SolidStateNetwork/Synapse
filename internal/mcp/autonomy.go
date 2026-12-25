@@ -81,6 +81,26 @@ func NormalizeTier(raw string) (string, error) {
 	return trimmed, nil
 }
 
+func tierRank(tier string) int {
+	switch tier {
+	case Tier1Unleashed:
+		return 1
+	case Tier2WorkspaceJail:
+		return 2
+	case Tier3Supervised:
+		return 3
+	default:
+		return 2
+	}
+}
+
+func strictestTier(a, b string) string {
+	if tierRank(b) > tierRank(a) {
+		return b
+	}
+	return a
+}
+
 // ValidateWorkspaceJailPath rejects traversal segments, control characters, and
 // absolute paths outside /workspace or dataDir under TIER_2_WORKSPACE_JAIL.
 func ValidateWorkspaceJailPath(rawPath, dataDir string) error {
@@ -265,20 +285,33 @@ func (a *ApprovalStore) List(projectID string) []ApprovalRecord {
 
 // Approve transitions a pending approval record to approved.
 func (a *ApprovalStore) Approve(id, actor string) (ApprovalRecord, error) {
-	return a.decide(id, actor, ApprovalStatusApproved)
+	return a.decide(id, "", actor, ApprovalStatusApproved)
 }
 
 // Reject transitions a pending approval record to rejected.
 func (a *ApprovalStore) Reject(id, actor string) (ApprovalRecord, error) {
-	return a.decide(id, actor, ApprovalStatusRejected)
+	return a.decide(id, "", actor, ApprovalStatusRejected)
 }
 
-func (a *ApprovalStore) decide(id, actor, targetStatus string) (ApprovalRecord, error) {
+// ApproveForProject transitions a pending approval record owned by projectID to approved.
+func (a *ApprovalStore) ApproveForProject(id, projectID, actor string) (ApprovalRecord, error) {
+	return a.decide(id, projectID, actor, ApprovalStatusApproved)
+}
+
+// RejectForProject transitions a pending approval record owned by projectID to rejected.
+func (a *ApprovalStore) RejectForProject(id, projectID, actor string) (ApprovalRecord, error) {
+	return a.decide(id, projectID, actor, ApprovalStatusRejected)
+}
+
+func (a *ApprovalStore) decide(id, projectID, actor, targetStatus string) (ApprovalRecord, error) {
 	cleanID := strings.TrimSpace(id)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	rec, ok := a.records[cleanID]
 	if !ok {
+		return ApprovalRecord{}, ErrApprovalNotFound
+	}
+	if projectID != "" && rec.ProjectID != projectID {
 		return ApprovalRecord{}, ErrApprovalNotFound
 	}
 	if rec.Status != ApprovalStatusPending {
@@ -293,6 +326,16 @@ func (a *ApprovalStore) decide(id, actor, targetStatus string) (ApprovalRecord, 
 // VerifyAndConsume atomically verifies that id is approved for (tool, args_hash)
 // and marks it consumed so it cannot be replayed.
 func (a *ApprovalStore) VerifyAndConsume(id, tool string, args map[string]any) error {
+	return a.verifyAndConsume(id, tool, "", args)
+}
+
+// VerifyAndConsumeForProject atomically verifies that id is approved for (tool, projectID, args_hash)
+// and marks it consumed so it cannot be replayed across tools, projects, or arguments.
+func (a *ApprovalStore) VerifyAndConsumeForProject(id, tool, projectID string, args map[string]any) error {
+	return a.verifyAndConsume(id, tool, projectID, args)
+}
+
+func (a *ApprovalStore) verifyAndConsume(id, tool, projectID string, args map[string]any) error {
 	cleanID := strings.TrimSpace(id)
 	if cleanID == "" {
 		return ErrApprovalMismatch
@@ -305,6 +348,9 @@ func (a *ApprovalStore) VerifyAndConsume(id, tool string, args map[string]any) e
 	defer a.mu.Unlock()
 	rec, ok := a.records[cleanID]
 	if !ok {
+		return ErrApprovalMismatch
+	}
+	if projectID != "" && rec.ProjectID != projectID {
 		return ErrApprovalMismatch
 	}
 	if rec.Status != ApprovalStatusApproved || rec.Tool != tool || rec.ArgsHash != argsHash {

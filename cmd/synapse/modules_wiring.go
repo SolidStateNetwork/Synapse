@@ -250,11 +250,19 @@ func initDomainServices(
 // health is enabled and both GatewayControlURL and an internal token (env or 0600 file) are available.
 func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig) (*domainServices, error) {
 	enabledSet := parseEnabledModules(cfg.rawEnabled)
-	wsvc, err := widgetsvc.New(widgetsvc.Config{Store: cfg.store, Audit: cfg.audit, Events: cfg.outbox, Runtime: cfg.sup})
+	var widgetsRuntime widgetsvc.ModuleRuntime
+	var statusRuntime statussvc.ModuleRuntime
+	var healthCaller healthsvc.ModuleCaller
+	if cfg.sup != nil {
+		widgetsRuntime = cfg.sup
+		statusRuntime = cfg.sup
+		healthCaller = cfg.sup
+	}
+	wsvc, err := widgetsvc.New(widgetsvc.Config{Store: cfg.store, Audit: cfg.audit, Events: cfg.outbox, Runtime: widgetsRuntime})
 	if err != nil {
 		return nil, fmt.Errorf("init widgets service: %w", err)
 	}
-	ssvc, err := statussvc.New(statussvc.Config{Store: cfg.store, Audit: cfg.audit, Events: cfg.outbox, Runtime: cfg.sup})
+	ssvc, err := statussvc.New(statussvc.Config{Store: cfg.store, Audit: cfg.audit, Events: cfg.outbox, Runtime: statusRuntime})
 	if err != nil {
 		return nil, fmt.Errorf("init status service: %w", err)
 	}
@@ -262,7 +270,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		Store:        cfg.store,
 		Audit:        cfg.audit,
 		Outbox:       cfg.outbox,
-		ModuleCaller: cfg.sup,
+		ModuleCaller: healthCaller,
 		HostSource:   resolveGatewayHostSource(enabledSet, cfg.gatewayControlURL, cfg.dataDir),
 	})
 	if err != nil {

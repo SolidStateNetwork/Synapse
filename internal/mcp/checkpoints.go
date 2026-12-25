@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -156,13 +157,26 @@ func (s *Server) prepareToolExecution(
 	if tool.Def.Annotations.ReadOnlyHint {
 		return ctx, "", nil, nil
 	}
+	if adminActs := opsToolAdminActions[tool.Def.Name]; len(adminActs) > 0 {
+		act, actErr := optionalStringArg(args, "action")
+		if actErr != nil {
+			return ctx, "", nil, &RPCError{Code: CodeInvalidParams, Message: "invalid action"}
+		}
+		if slices.Contains(adminActs, act) && !HasScope(caller.Scopes, ScopeAdmin) {
+			_ = s.appendAudit(ctx, actor, "mcp.tool.denied", tool.Def.Name, "denied", "Admin scope required for requested tool action", map[string]any{
+				"tool":   tool.Def.Name,
+				"action": act,
+			})
+			return ctx, "", nil, &RPCError{Code: CodeForbidden, Message: "requested tool action is forbidden for caller scope"}
+		}
+	}
 	tier := s.AutonomyTier()
 	if strings.TrimSpace(caller.AutonomyTier) != "" {
 		norm, err := NormalizeTier(caller.AutonomyTier)
 		if err != nil {
 			return ctx, "", nil, &RPCError{Code: CodeInvalidParams, Message: "invalid caller autonomy tier"}
 		}
-		tier = norm
+		tier = strictestTier(tier, norm)
 	}
 
 	if tier == Tier2WorkspaceJail {
@@ -175,12 +189,12 @@ func (s *Server) prepareToolExecution(
 		}
 	}
 
-	if tier == Tier3Supervised && tool.Def.Name != "core_manage_approvals" {
+	if tool.Def.Name != "core_manage_approvals" {
 		aprID, err := optionalStringArg(args, "approval_id")
 		if err != nil {
 			return ctx, "", nil, &RPCError{Code: CodeInvalidParams, Message: "invalid approval_id"}
 		}
-		if aprID == "" {
+		if tier == Tier3Supervised && aprID == "" {
 			knownSecrets, _ := s.resolveKnownSecrets(ctx)
 			rec, createErr := s.approvals.CreatePending(tool.Def.Name, projID, actor, args, knownSecrets)
 			if createErr != nil {
@@ -199,12 +213,14 @@ func (s *Server) prepareToolExecution(
 				"message":     "Execution paused pending admin approval under TIER_3_SUPERVISED",
 			}, nil
 		}
-		if err := s.approvals.VerifyAndConsume(aprID, tool.Def.Name, args); err != nil {
-			_ = s.appendAudit(ctx, actor, "mcp.tool.denied", tool.Def.Name, "denied", "Invalid or mismatched TIER_3 approval_id", map[string]any{
-				"tool":        tool.Def.Name,
-				"approval_id": aprID,
-			})
-			return ctx, "", nil, &RPCError{Code: CodeForbidden, Message: "approval_id is not approved, already used, or does not match tool/arguments"}
+		if aprID != "" {
+			if err := s.approvals.VerifyAndConsumeForProject(aprID, tool.Def.Name, projID, args); err != nil {
+				_ = s.appendAudit(ctx, actor, "mcp.tool.denied", tool.Def.Name, "denied", "Invalid or unverified approval_id rejected", map[string]any{
+					"tool":        tool.Def.Name,
+					"approval_id": aprID,
+				})
+				return ctx, "", nil, &RPCError{Code: CodeForbidden, Message: "approval_id is not approved, already used, or does not match tool/project/arguments"}
+			}
 		}
 	}
 
