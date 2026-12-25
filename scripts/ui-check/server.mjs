@@ -379,6 +379,48 @@ export async function startFakeDeployRuntimeServer() {
   };
 }
 
+/** Loopback-only fake edge applier and Class (c) adapter probe server (127.0.0.1:0). */
+export async function startFakeEdgeRuntimeServer() {
+  const validBearer = (req) => {
+    const auth = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+    return typeof auth === "string" && auth.startsWith("Bearer ") && auth.slice(7).trim().length > 0;
+  };
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "GET" && pathname === "/applier-available") {
+      res.writeHead(200);
+      res.end(JSON.stringify({ available: true }));
+      return;
+    }
+    if (req.method === "POST" && (pathname === "/routes/apply" || pathname === "/routes/remove" || pathname === "/dns/apply" || pathname === "/dns/remove")) {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === "GET" && (pathname === "/api/overview" || pathname === "/control/status" || pathname === "/api/peers" || pathname === "/v1/zones")) {
+      if (!validBearer(req)) {
+        res.writeHead(401);
+        res.end(JSON.stringify({ ok: false, error: "unauthorized" }));
+        return;
+      }
+      res.writeHead(200);
+      if (pathname === "/api/overview") res.end(JSON.stringify({ routers: { total: 4 }, services: { total: 3 } }));
+      else if (pathname === "/control/status") res.end(JSON.stringify({ protection_enabled: true, running: true }));
+      else if (pathname === "/api/peers") res.end(JSON.stringify([{ connected: true }, { connected: true }]));
+      else res.end(JSON.stringify({ zones: [{ id: "z1" }] }));
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -465,6 +507,7 @@ export function startServer({
   internalToken = "",
   stacksFakeRuntimeUrl = "",
   deployFakeRuntimeUrl = "",
+  edgeFakeRuntimeUrl = "",
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
@@ -478,6 +521,8 @@ export function startServer({
       SYNAPSE_STACKS_FAKE_RUNTIME_URL: stacksFakeRuntimeUrl || "",
       SYNAPSE_STACKS_ENABLE_LOCAL_DOCKER: "",
       SYNAPSE_DEPLOY_FAKE_RUNTIME_URL: deployFakeRuntimeUrl || "",
+      SYNAPSE_EDGE_FAKE_RUNTIME_URL: edgeFakeRuntimeUrl || "",
+      SYNAPSE_EDGE_ALLOW_LOOPBACK_HTTP: edgeFakeRuntimeUrl ? "1" : "",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {

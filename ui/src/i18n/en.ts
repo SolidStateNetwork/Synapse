@@ -2,6 +2,7 @@ import { aiEn } from "./aiEn.ts";
 import { alertsEn } from "./alertsEn.ts";
 import { backupsEn } from "./backupsEn.ts";
 import { deployEn } from "./deployEn.ts";
+import { edgeEn } from "./edgeEn.ts";
 import { logsEn } from "./logsEn.ts";
 import { panicEn } from "./panicEn.ts";
 import { stacksEn } from "./stacksEn.ts";
@@ -11,6 +12,7 @@ export const en = {
   ...alertsEn,
   ...backupsEn,
   ...deployEn,
+  ...edgeEn,
   ...logsEn,
   ...panicEn,
   ...stacksEn,

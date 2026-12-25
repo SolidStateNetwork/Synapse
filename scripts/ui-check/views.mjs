@@ -19,6 +19,7 @@ export const TAB_LABELS = {
   panic: "tabs.panic",
   stacks: "tabs.stacks",
   deploy: "tabs.deploy",
+  edge: "tabs.edge",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -1537,6 +1538,117 @@ export const VIEWS = [
       const val = await h.page.locator("#deploy-rollback-approval-id").inputValue();
       if (val !== "") {
         throw new Error("Closing deploy ConfirmModal must clear #deploy-rollback-approval-id");
+      }
+    },
+  },
+  {
+    id: "edge",
+    phase: "session",
+    roles: BOTH,
+    tab: "edge",
+    seeded: true,
+    description: "Edge Control & TLS shadow tab with adapters, routes, DNS records, certificates, and strict admin/operator RBAC",
+    labels: [
+      "edge.title",
+      "edge.adapters_title",
+      "edge.routes_title",
+      "edge.dns_title",
+      "edge.certs_title",
+      "edge.adapter_new",
+      "edge.adapter_probe",
+      "edge.action_edit",
+      "edge.action_delete",
+      "edge.certs_evaluate",
+      "edge.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("edge");
+      await heading(h, "edge.title");
+      await heading(h, "edge.adapters_title");
+      await heading(h, "edge.routes_title");
+      await heading(h, "edge.dns_title");
+      await heading(h, "edge.certs_title");
+      if (h.seeded && h.edgeSeeded !== false) {
+        await h.page.locator("section[aria-labelledby=edge-adapters-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=edge-routes-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=edge-dns-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=edge-certs-heading] tbody tr td[data-label]").first().waitFor();
+        if (await h.hasEdgeSecretLeak()) {
+          throw new Error("Seeded edge adapter token or fake URL leaked into Edge DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const aSec = h.page.locator("section[aria-labelledby=edge-adapters-heading]");
+      const rSec = h.page.locator("section[aria-labelledby=edge-routes-heading]");
+      const dSec = h.page.locator("section[aria-labelledby=edge-dns-heading]");
+      const cSec = h.page.locator("section[aria-labelledby=edge-certs-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      return {
+        adapters: await countRows(aSec),
+        routes: await countRows(rSec),
+        dnsRecords: await countRows(dSec),
+        certificates: await countRows(cSec),
+        rawSecretLeaks: Number(await h.hasEdgeSecretLeak()),
+        newAdapterButtons: await h.page.locator("#edge-adapter-new-btn").count(),
+        probeButtons: await aSec.getByRole("button", { name: h.re("edge.adapter_probe") }).count(),
+        editButtons: await aSec.getByRole("button", { name: h.re("edge.action_edit") }).count(),
+        deleteButtons: await h.page.getByRole("button", { name: h.re("edge.action_delete") }).count(),
+        evalCertButtons: await h.page.locator("#edge-cert-eval-btn").count(),
+        operatorHint: await h.page.getByText(h.re("edge.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "edge-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "edge",
+    seeded: true,
+    description: "Edge adapter edit form opened from the adapters table (Escape closes cleanly without exposing Vault URL/token)",
+    labels: ["edge.action_edit", "edge.adapter_form_edit_title"],
+    prepare: async (h) => {
+      await h.tab("edge");
+      const aSec = h.page.locator("section[aria-labelledby=edge-adapters-heading]");
+      await aSec.getByRole("button", { name: h.re("edge.action_edit") }).first().click();
+      await h.page.locator("#edge-adapter-form-name").waitFor();
+      await heading(h, "edge.adapter_form_edit_title", { exact: false });
+      if (await h.hasEdgeSecretLeak()) {
+        throw new Error("Seeded edge adapter token or fake URL leaked into edge-edit DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await h.page.locator("#edge-adapter-form-name").press("Escape");
+      await h.page.locator("#edge-adapter-form-name").waitFor({ state: "hidden" });
+    },
+  },
+  {
+    id: "edge-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "edge",
+    seeded: true,
+    description: "Edge route delete ConfirmModal (clears #edge-delete-approval-id on Escape without echoing)",
+    labels: ["edge.action_delete"],
+    prepare: async (h) => {
+      await h.tab("edge");
+      await h.page.locator("#edge-delete-approval-id").fill("apr-check-edge-01");
+      const rSec = h.page.locator("section[aria-labelledby=edge-routes-heading]");
+      await openDialog(h, rSec.getByRole("button", { name: h.re("edge.action_delete") }).first());
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (dialogText.includes("apr-check-edge-01")) {
+        throw new Error("ConfirmModal must never echo the entered edge delete approval ID");
+      }
+      if (await h.hasEdgeSecretLeak()) {
+        throw new Error("Seeded edge adapter token or fake URL leaked into edge-confirm DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await closeDialog(h);
+      const val = await h.page.locator("#edge-delete-approval-id").inputValue();
+      if (val !== "") {
+        throw new Error("Closing edge ConfirmModal must clear #edge-delete-approval-id");
       }
     },
   },

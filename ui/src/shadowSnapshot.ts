@@ -16,6 +16,11 @@ import {
   listDeployPipelines,
 } from "./deployApi.ts";
 import {
+  type EdgeRouteRecord,
+  getEdgeStatus,
+  listEdgeRoutes,
+} from "./edgeApi.ts";
+import {
   type LogBookmark,
   type LogSavedQuery,
   listLogBookmarks,
@@ -50,6 +55,9 @@ export interface ShadowModuleSnapshot {
   deployPipelines?: DeployPipelineRecord[];
   deployModuleAvailable?: boolean;
   deployTargetsAvailable?: boolean;
+  edgeRoutes?: EdgeRouteRecord[];
+  edgeModuleAvailable?: boolean;
+  edgeApplierAvailable?: boolean;
   firstError: unknown;
 }
 
@@ -75,6 +83,8 @@ export async function fetchShadowModuleSnapshot(
     stacksListRes,
     deployStatusRes,
     deployListRes,
+    edgeStatusRes,
+    edgeRoutesRes,
   ] = await Promise.allSettled([
     requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets", {
       fetchImpl,
@@ -97,6 +107,8 @@ export async function fetchShadowModuleSnapshot(
     listStacks({ fetchImpl }),
     getDeployStatus({ fetchImpl }),
     listDeployPipelines({ fetchImpl }),
+    getEdgeStatus({ fetchImpl }),
+    listEdgeRoutes({ fetchImpl }),
   ]);
 
   const snap: ShadowModuleSnapshot = { firstError: null };
@@ -180,6 +192,23 @@ export async function fetchShadowModuleSnapshot(
     }
   } else if (!isModuleNotRunningError(deployListRes.reason)) {
     recordErr(deployListRes.reason);
+  }
+
+  if (edgeStatusRes.status === "fulfilled") {
+    snap.edgeModuleAvailable = Boolean(edgeStatusRes.value.module_available);
+    snap.edgeApplierAvailable = Boolean(edgeStatusRes.value.applier_available);
+  } else if (isModuleNotRunningError(edgeStatusRes.reason)) {
+    snap.edgeModuleAvailable = false;
+    snap.edgeApplierAvailable = false;
+  } else recordErr(edgeStatusRes.reason);
+
+  if (edgeRoutesRes.status === "fulfilled") {
+    snap.edgeRoutes = edgeRoutesRes.value.routes || [];
+    if (edgeStatusRes.status !== "fulfilled") {
+      snap.edgeModuleAvailable = Boolean(edgeRoutesRes.value.module_available);
+    }
+  } else if (!isModuleNotRunningError(edgeRoutesRes.reason)) {
+    recordErr(edgeRoutesRes.reason);
   }
 
   return snap;

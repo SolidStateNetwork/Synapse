@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeTOTPAtStep, decodeBase32 } from "./bootstrap.mjs";
-import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, deployRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -416,4 +416,65 @@ test("deployRoleCheck verifies admin CRUD/rollout/rollback/topology controls vs 
   );
   assert.equal(leakedSecret?.ok, false);
   assert.equal(deployRoleCheck([], seed), null);
+});
+
+test("edgeRoleCheck verifies admin CRUD/probe/eval controls vs operator read-only and zero leaked secrets", () => {
+  const adminFacts = {
+    adapters: 2,
+    routes: 2,
+    dnsRecords: 2,
+    certificates: 2,
+    rawSecretLeaks: 0,
+    newAdapterButtons: 1,
+    probeButtons: 2,
+    editButtons: 2,
+    deleteButtons: 8,
+    evalCertButtons: 1,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    adapters: 2,
+    routes: 2,
+    dnsRecords: 2,
+    certificates: 2,
+    rawSecretLeaks: 0,
+    newAdapterButtons: 0,
+    probeButtons: 0,
+    editButtons: 0,
+    deleteButtons: 0,
+    evalCertButtons: 0,
+    operatorHint: 1,
+  };
+  const seed = { edgeAdapters: 2, edgeRoutes: 2, edgeDnsRecords: 2, edgeCertificates: 2 };
+  const okRes = edgeRoleCheck(
+    [
+      { id: "edge", role: "admin", facts: adminFacts },
+      { id: "edge", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "edge-role-rbac");
+  assert.equal(okRes.ok, true);
+  assert.equal(
+    edgeRoleCheck(
+      [
+        { id: "edge", role: "admin", facts: adminFacts },
+        { id: "edge", role: "operator", facts: { ...operatorFacts, probeButtons: 1 } },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(
+    edgeRoleCheck(
+      [
+        { id: "edge", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+        { id: "edge", role: "operator", facts: operatorFacts },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(edgeRoleCheck([], seed), null);
 });
