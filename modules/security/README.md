@@ -1,6 +1,6 @@
 # Module: `security`
 
-- **Status:** `IN PROGRESS (P7 Slice 4a: stateless module.v1 engine per ADR-037; Slice 4b–4d Core persistence, opt-in CLI/API & embedded SecOps UI pending)`
+- **Status:** `IN PROGRESS (P7 Slice 4a–4b: stateless module.v1 engine, Core 0016_p7_security.sql & taboo-safe internal/securitysvc per ADR-037; Slice 4c–4d opt-in CLI/API & embedded SecOps UI pending)`
 - **Phase:** `P7` (building alongside the delivered `P6c` / Stage 5 declarative firewall port)
 - **Replaces / Integrates:** Class `(c)` read-only LAPI adapter for `CrowdSec` (`[DO NOT BUILD]`, `ADR-018`) + Class `(a)` shadow evaluators/planners for legacy security-audit posture scoring, SHA-256 file-integrity monitoring (FIM), SSH/anomaly intrusion bursts, and `ADR-002`-guarded threat blocklists ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md), [`ADR-037`](../../docs/adr/ADR-037-p7-security-posture-fim-and-crowdsec-lapi-boundary.md)).
 
@@ -21,8 +21,8 @@ Implements [`module.v1`](../../docs/contracts/module.v1.md) with `package securi
 
 ## Data / Events
 
-- **Tables (`Slice 4b`, planned, `0016_p7_security.sql`):** Secret-free `security_lapi_targets`, `security_fim_baselines`, `security_findings`, `security_blocklist_entries`, `security_audit_scores`.
-- **Events (`Slice 4b–4c`, planned):** Core `internal/securitysvc` consumes both `core.node.anomaly` and the existing `health.node.anomaly` topic in-process (keeping `modules/security` `rights: []`) and emits `security.intrusion.detected`, `security.blocklist.updated`, and `security.score.changed` (`alertsvc`-compatible `info`/`warning`/`critical` severity and IP/URL-free summaries).
+- **Tables (`Slice 4b`, delivered, `0016_p7_security.sql`):** Secret-free `security_lapi_targets`, `security_fim_baselines`, `security_findings` (`ON DELETE CASCADE`), `security_blocklist_entries`, `security_audit_scores` via taboo-safe `internal/securitysvc` (public Vault APIs with `scope = "security"`, `purpose = "module:security:crowdsec"`, `N4` production imports strictly stdlib + `internal/{audit,events,modulecontract,probeguard,store}`).
+- **Events (`Slice 4b`, delivered; CLI wiring in `Slice 4c`):** Core `internal/securitysvc` consumes both `core.node.anomaly` and the existing `health.node.anomaly` topic in-process (keeping `modules/security` `rights: []`, `security.*` loop guard) and emits `security.intrusion.detected`, `security.blocklist.updated`, and `security.score.changed` (`alertsvc`-compatible `info`/`warning`/`critical` severity and IP/URL-free summaries).
 
 ## Verification
 

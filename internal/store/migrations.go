@@ -23,8 +23,8 @@ var embeddedMigrationsFS embed.FS
 // 0001_p2a_core, 0002_p2b_modules_events_jobs, 0003_p2c_projects,
 // 0004_p3a_widgets_status, 0005_p3b_health, 0006_p3b_host_metrics,
 // 0007_p4_alerts, 0008_p4_logs, 0009_p5_ai, 0010_p6_backup, 0011_p6c_checkpoints_firewall,
-// 0012_p6_panic, 0013_p7_stacks, 0014_p7_deploy, 0015_p7_edge.
-const LatestSchemaVersion = 15
+// 0012_p6_panic, 0013_p7_stacks, 0014_p7_deploy, 0015_p7_edge, 0016_p7_security.
+const LatestSchemaVersion = 16
 
 var (
 	// ErrMigrationChecksumMismatch indicates an already-applied migration SQL was altered.
