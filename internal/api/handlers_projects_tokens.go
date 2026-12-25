@@ -24,12 +24,16 @@ func (s *Server) handleProjectsRoute(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleProjectsSubpath(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/api/v2/projects/")
-	if id == "" || strings.Contains(id, "/") {
+	if id == "" {
 		if _, err := s.authenticateRequest(r); err != nil {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 		writeError(w, http.StatusNotFound, "endpoint not found")
+		return
+	}
+	if strings.Contains(id, "/") {
+		s.handleStage6ProjectSubpath(w, r, id)
 		return
 	}
 

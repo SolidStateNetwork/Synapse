@@ -80,11 +80,18 @@ func (s *Server) handlePanicSubpath(w http.ResponseWriter, r *http.Request) {
 }
 
 func hasMCPOrBearerAuthHeader(r *http.Request) bool {
-	if strings.TrimSpace(r.Header.Get("X-Synapse-MCP-Key")) != "" {
-		return true
+	for _, v := range r.Header.Values("X-Synapse-MCP-Key") {
+		if strings.TrimSpace(v) != "" {
+			return true
+		}
 	}
-	authz := strings.ToLower(strings.TrimSpace(r.Header.Get("Authorization")))
-	return strings.HasPrefix(authz, "bearer ")
+	for _, v := range r.Header.Values("Authorization") {
+		authz := strings.ToLower(strings.TrimSpace(v))
+		if authz == "bearer" || strings.HasPrefix(authz, "bearer ") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) servePanicSubpath(

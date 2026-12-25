@@ -27,6 +27,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/securitysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/stackssvc"
+	"github.com/SolidStateNetwork/Synapse/internal/stage6svc"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/ui"
@@ -82,6 +83,7 @@ type Dependencies struct {
 	Deploy       *deploysvc.Service
 	Edge         *edgesvc.Service
 	Security     *securitysvc.Service
+	Stage6       *stage6svc.Service
 	Secrets      mcp.SecretStore
 	MCP          *mcp.Server
 	UI           http.Handler
@@ -104,6 +106,7 @@ type Server struct {
 	deployMutationTimeoutOverride   time.Duration
 	edgeMutationTimeoutOverride     time.Duration
 	securityMutationTimeoutOverride time.Duration
+	stage6MutationTimeoutOverride   time.Duration
 }
 
 // NewServer constructs a hardened Server with strict CSP, zero wildcard CORS, and RBAC/CSRF gates.
@@ -180,151 +183,6 @@ func NewServer(deps Dependencies) (*Server, error) {
 // Handler returns the root http.Handler for Server.
 func (s *Server) Handler() http.Handler {
 	return s.handler
-}
-
-func (s *Server) buildRouter() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/healthz":
-			s.handleHealthz(w, r)
-		case "/api/v2/auth/status":
-			s.handleAuthStatus(w, r)
-		case "/api/v2/auth/setup":
-			s.handleAuthSetup(w, r)
-		case "/api/v2/auth/login":
-			s.handleAuthLogin(w, r)
-		case "/api/v2/auth/logout":
-			s.requireAuthenticated(w, r, "", s.handleAuthLogout)
-		case "/api/v2/auth/me":
-			s.requireAuthenticated(w, r, "", s.handleAuthMe)
-		case "/api/v2/auth/totp":
-			s.requireAuthenticated(w, r, "", func(rw http.ResponseWriter, req *http.Request, sess *auth.AuthenticatedSession) {
-				s.handleAuthTOTP(rw, req, sess, "")
-			})
-		case "/api/v2/auth/totp/enroll":
-			s.requireAuthenticated(w, r, "", func(rw http.ResponseWriter, req *http.Request, sess *auth.AuthenticatedSession) {
-				s.handleAuthTOTP(rw, req, sess, "enroll")
-			})
-		case "/api/v2/auth/totp/verify":
-			s.requireAuthenticated(w, r, "", func(rw http.ResponseWriter, req *http.Request, sess *auth.AuthenticatedSession) {
-				s.handleAuthTOTP(rw, req, sess, "verify")
-			})
-		case "/api/v2/auth/totp/disable":
-			s.requireAuthenticated(w, r, "", func(rw http.ResponseWriter, req *http.Request, sess *auth.AuthenticatedSession) {
-				s.handleAuthTOTP(rw, req, sess, "disable")
-			})
-		case "/api/v2/auth/users":
-			s.requireAuthenticated(w, r, auth.RoleAdmin, s.handleAuthCreateUser)
-		case "/api/v2/audit":
-			s.requireAuthenticated(w, r, auth.RoleAdmin, s.handleAuditListAndVerify)
-		case "/api/v2/nodes":
-			s.requireAuthenticated(w, r, "", s.handleNodesReadOnly)
-		case "/api/v2/modules":
-			s.handleModulesRoute(w, r)
-		case "/api/v2/jobs":
-			s.requireAuthenticated(w, r, auth.RoleAdmin, s.handleJobsReadOnly)
-		case "/api/v2/projects":
-			s.handleProjectsRoute(w, r)
-		case "/api/v2/tokens":
-			s.handleTokensRoute(w, r)
-		case "/api/v2/widgets":
-			s.handleWidgetsRoute(w, r)
-		case "/api/v2/health":
-			s.handleHealthRoute(w, r)
-		case "/api/v2/metrics":
-			s.handleMetricsRoute(w, r)
-		case "/api/v2/alerts":
-			s.handleAlertsRoute(w, r)
-		case "/api/v2/debug":
-			s.handleDebugRoute(w, r)
-		case "/api/v2/service-ops":
-			s.handleServiceOpsRoute(w, r)
-		case "/api/v2/mcp":
-			s.handleMCPRoute(w, r)
-		case "/api/v2/checkpoints":
-			s.handleCheckpointsRoute(w, r)
-		case "/api/v2/firewall":
-			s.handleFirewallRoute(w, r)
-		case "/api/v2/stacks":
-			s.handleStacksRoute(w, r)
-		case "/api/v2/deploy":
-			s.handleDeployRoute(w, r)
-		case "/api/v2/edge":
-			s.handleEdgeRoute(w, r)
-		case "/api/v2/security":
-			s.handleSecurityRoute(w, r)
-		default:
-			if strings.HasPrefix(r.URL.Path, "/api/v2/security/") {
-				s.handleSecuritySubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/edge/") {
-				s.handleEdgeSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/deploy/") {
-				s.handleDeploySubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/stacks/") {
-				s.handleStacksSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/panic/") {
-				s.handlePanicSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/checkpoints/") {
-				s.handleCheckpointsSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/backups/") {
-				s.handleBackupsSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/ai/") {
-				s.handleAISubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/logs/") {
-				s.handleLogsSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/alerts/") {
-				s.handleAlertsSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/health/") {
-				s.handleHealthRoute(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/widgets/") {
-				s.handleWidgetsSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/status/") {
-				s.handleStatusSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/modules/") {
-				s.handleModulesSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/v2/projects/") {
-				s.handleProjectsSubpath(w, r)
-				return
-			}
-			if strings.HasPrefix(r.URL.Path, "/api/") {
-				if _, err := s.authenticateRequest(r); err != nil {
-					writeError(w, http.StatusUnauthorized, "authentication required")
-					return
-				}
-				writeError(w, http.StatusNotFound, "endpoint not found")
-				return
-			}
-			s.uiHandler.ServeHTTP(w, r)
-		}
-	})
 }
 
 func (s *Server) withSecurityMiddleware(next http.Handler) http.Handler {

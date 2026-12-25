@@ -25,6 +25,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/securitysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/stackssvc"
+	"github.com/SolidStateNetwork/Synapse/internal/stage6svc"
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
@@ -167,6 +168,7 @@ type domainServices struct {
 	deploy   *deploysvc.Service
 	edge     *edgesvc.Service
 	security *securitysvc.Service
+	stage6   *stage6svc.Service
 	stop     func()
 }
 
@@ -394,6 +396,10 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init security service: %w", err)
 	}
+	stage6Svc, err := initStage6Service(cfg, ogSvc)
+	if err != nil {
+		return nil, fmt.Errorf("init stage6 service: %w", err)
+	}
 	if enabledSet[health.ModuleName] {
 		if err := hsvc.Start(ctx); err != nil {
 			return nil, err
@@ -428,6 +434,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		deploy:   depSvc,
 		edge:     edgeSvc,
 		security: secSvc,
+		stage6:   stage6Svc,
 		stop:     stopStarted,
 	}, nil
 }
