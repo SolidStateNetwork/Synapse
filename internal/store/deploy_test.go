@@ -43,8 +43,8 @@ func TestMigration0014FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations: %v", err)
 		}
-		if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 14 {
-			t.Fatalf("applied=%d LatestSchemaVersion=%d, want 14", len(applied), LatestSchemaVersion)
+		if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 14 {
+			t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 14", len(applied), LatestSchemaVersion)
 		}
 		if applied[13].Version != 14 || applied[13].Name != "p7_deploy" {
 			t.Fatalf("unexpected v14 migration metadata: %+v", applied[13])
@@ -132,8 +132,8 @@ func TestMigration0014FreshUpgradeChecksumsAndForbiddenColumns(t *testing.T) {
 			t.Fatalf("upgrade v13->v14: %v", err)
 		}
 		applied, err := st.AppliedMigrations(ctx)
-		if err != nil || len(applied) != 14 || applied[13].Version != 14 {
-			t.Fatalf("expected 14 migrations after upgrade, got len=%d err=%v", len(applied), err)
+		if err != nil || len(applied) != LatestSchemaVersion || applied[13].Version != 14 {
+			t.Fatalf("expected %d migrations after upgrade, got len=%d err=%v", LatestSchemaVersion, len(applied), err)
 		}
 		var projCnt, stackCnt int
 		if err := st.ReaderDB().QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE id='proj-keep'`).Scan(&projCnt); err != nil || projCnt != 1 {
