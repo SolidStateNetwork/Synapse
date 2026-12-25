@@ -293,11 +293,13 @@ export async function seedInstance(
     fakeDeployUrl = "",
     fakeEdgeUrl = "",
     fakeSecurityUrl = "",
+    fakeStage6Url = "",
     onPanicSecrets = null,
     onStacksSecrets = null,
     onDeploySecrets = null,
     onEdgeSecrets = null,
     onSecuritySecrets = null,
+    onStage6Secrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -840,6 +842,79 @@ export async function seedInstance(
     }
   }
 
+  let stage6 = null;
+  if (fakeStage6Url) {
+    let rotatedWebhookSecret = "";
+    try {
+      await api.call("POST", "/api/v2/blueprints/health-beacon-4060/deploy", {
+        project_id: "edge-lab",
+        node_id: "local-node",
+        port: 4060,
+        bind_address: "127.0.0.1",
+        cors_policy: "same-origin",
+      });
+      await api.call("POST", "/api/v2/playbooks", {
+        id: "pb-nightly-audit",
+        project_id: "edge-lab",
+        name: "Nightly Audit Check",
+        cron_expr: "0 3 * * *",
+        enabled: true,
+        steps: [
+          { id: "step-note", action: "audit_note", note: "Start nightly check", on_success: "step-lex" },
+          { id: "step-lex", action: "verify_lexicon", note: "Verify clean-room lexicon" },
+        ],
+      });
+      const rot = await api.call("POST", "/api/v2/playbooks/pb-nightly-audit/webhook/rotate", {});
+      rotatedWebhookSecret = rot?.secret || "";
+      if (!rotatedWebhookSecret) throw new SeedError("playbook webhook rotate response lacks secret");
+      await api.call("POST", "/api/v2/playbooks/pb-nightly-audit/run", {});
+      await api.call("POST", "/api/v2/system-update", {
+        action: "plan",
+        id: "upd-edge-canary-01",
+        project_id: "edge-lab",
+        target_kind: "axon",
+        target_version: "2.5.2",
+        target_nodes: ["edge-node-01", "worker-node-02"],
+        canary_node_id: "edge-node-01",
+        artifact_url: "https://releases.example.com/axon-2.5.2.tar.gz",
+        artifact_sha256: "a".repeat(64),
+      });
+      await api.call("POST", "/api/v2/projects/edge-lab/nodes", {
+        node_id: "edge-node-01",
+        autonomy_tier: "TIER_2_WORKSPACE_JAIL",
+      });
+      await api.call("POST", "/api/v2/projects/edge-lab/cartridges", {
+        action: "create",
+        id: "edge-cleanroom",
+        content: "# Edge Cleanroom\n\nBaseline guardrails for staging hosts.\n",
+      });
+      await api.call("POST", "/api/v2/projects/edge-lab/cartridges", {
+        action: "toggle",
+        id: "edge-cleanroom",
+        active: true,
+      });
+      await api.call("PUT", "/api/v2/projects/edge-lab/lexicon", {
+        name: "Architecture.md",
+        mode: "overwrite",
+        content: "# Architecture\n\nClean-room topology for edge-lab.\n",
+      });
+      const cartsRes = await api.call("GET", "/api/v2/projects/edge-lab/cartridges");
+      const lexRes = await api.call("GET", "/api/v2/projects/edge-lab/lexicon");
+      onStage6Secrets?.([rotatedWebhookSecret]);
+      stage6 = {
+        blueprints: 1,
+        playbooks: 1,
+        updatePlans: 1,
+        projectNodes: 1,
+        customCartridges: 1,
+        cartridges: (cartsRes?.cartridges || []).length,
+        lexiconDocs: (lexRes?.docs || []).length,
+      };
+    } catch (err) {
+      throw new SeedError(redact(err.message, [rotatedWebhookSecret, fakeStage6Url]));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -897,5 +972,6 @@ export async function seedInstance(
     securityFindings,
     securityOpenFindings,
     securityScores,
+    stage6,
   };
 }

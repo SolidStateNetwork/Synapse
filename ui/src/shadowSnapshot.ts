@@ -1,5 +1,6 @@
 // Non-blocking loader aggregating all opt-in shadow modules (extracted from App.tsx to keep headroom < 600 lines).
 import {
+  ApiV2Error,
   type FetchLike,
   type HealthMonitor,
   type StatusPage,
@@ -29,6 +30,7 @@ import {
 import { type PanicStateRecord, getPanicStatus } from "./panicApi.ts";
 import { getSecurityStatus } from "./securityApi.ts";
 import { type StackDefinitionRecord, getStacksStatus, listStacks } from "./stacksApi.ts";
+import { getStage6Blueprints, getStage6UpdateStatus, listStage6Playbooks } from "./stage6Api.ts";
 
 export interface ShadowModuleSnapshot {
   widgets?: WidgetItem[];
@@ -62,6 +64,10 @@ export interface ShadowModuleSnapshot {
   securityModuleAvailable?: boolean;
   securityApplierAvailable?: boolean;
   securityOpenFindings?: number;
+  stage6ApplierAvailable?: boolean;
+  stage6PlaybookCount?: number;
+  stage6BlueprintCount?: number;
+  stage6UpdatePlanCount?: number;
   firstError: unknown;
 }
 
@@ -90,6 +96,9 @@ export async function fetchShadowModuleSnapshot(
     edgeStatusRes,
     edgeRoutesRes,
     securityStatusRes,
+    stage6BlueprintsRes,
+    stage6PlaybooksRes,
+    stage6UpdatesRes,
   ] = await Promise.allSettled([
     requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets", {
       fetchImpl,
@@ -115,6 +124,9 @@ export async function fetchShadowModuleSnapshot(
     getEdgeStatus({ fetchImpl }),
     listEdgeRoutes({ fetchImpl }),
     getSecurityStatus({ fetchImpl }),
+    getStage6Blueprints({ limit: 50 }, { fetchImpl }),
+    listStage6Playbooks({ limit: 50 }, { fetchImpl }),
+    getStage6UpdateStatus({ limit: 50 }, { fetchImpl }),
   ]);
 
   const snap: ShadowModuleSnapshot = { firstError: null };
@@ -226,6 +238,29 @@ export async function fetchShadowModuleSnapshot(
     snap.securityApplierAvailable = false;
     snap.securityOpenFindings = 0;
   } else recordErr(securityStatusRes.reason);
+
+  const isStage6Unavailable = (err: unknown): boolean =>
+    isModuleNotRunningError(err) || (err instanceof ApiV2Error && err.status === 503);
+
+  if (stage6BlueprintsRes.status === "fulfilled") {
+    snap.stage6ApplierAvailable = Boolean(stage6BlueprintsRes.value.status?.applier_available);
+    snap.stage6BlueprintCount = stage6BlueprintsRes.value.catalog?.length ?? 0;
+  } else if (isStage6Unavailable(stage6BlueprintsRes.reason)) {
+    snap.stage6ApplierAvailable = false;
+    snap.stage6BlueprintCount = 0;
+  } else recordErr(stage6BlueprintsRes.reason);
+
+  if (stage6PlaybooksRes.status === "fulfilled") {
+    snap.stage6PlaybookCount = stage6PlaybooksRes.value.playbooks?.length ?? 0;
+  } else if (isStage6Unavailable(stage6PlaybooksRes.reason)) {
+    snap.stage6PlaybookCount = 0;
+  } else recordErr(stage6PlaybooksRes.reason);
+
+  if (stage6UpdatesRes.status === "fulfilled") {
+    snap.stage6UpdatePlanCount = stage6UpdatesRes.value.status?.plan_count ?? 0;
+  } else if (isStage6Unavailable(stage6UpdatesRes.reason)) {
+    snap.stage6UpdatePlanCount = 0;
+  } else recordErr(stage6UpdatesRes.reason);
 
   return snap;
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeTOTPAtStep, decodeBase32 } from "./bootstrap.mjs";
-import { aiRoleCheck, alertsRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, secopsRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, automationRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, secopsRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -549,5 +549,68 @@ test("secopsRoleCheck verifies admin CRUD/probe/eval/resolve controls vs operato
     false
   );
   assert.equal(secopsRoleCheck([], seed), null);
+});
+
+test("automationRoleCheck verifies admin CRUD/run/rotate controls vs operator read-only and zero leaked secrets", () => {
+  const adminFacts = {
+    blueprints: 7,
+    playbooks: 1,
+    updatePlans: 1,
+    projectRows: 14,
+    rawSecretLeaks: 0,
+    newPlaybookButtons: 1,
+    runButtons: 1,
+    rotateButtons: 1,
+    editButtons: 1,
+    deleteButtons: 2,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    blueprints: 7,
+    playbooks: 1,
+    updatePlans: 1,
+    projectRows: 14,
+    rawSecretLeaks: 0,
+    newPlaybookButtons: 0,
+    runButtons: 0,
+    rotateButtons: 0,
+    editButtons: 0,
+    deleteButtons: 0,
+    operatorHint: 1,
+  };
+  const seed = {
+    stage6: { blueprints: 1, playbooks: 1, updatePlans: 1, projectNodes: 1, cartridges: 8, lexiconDocs: 4 },
+  };
+  const okRes = automationRoleCheck(
+    [
+      { id: "automation", role: "admin", facts: adminFacts },
+      { id: "automation", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "automation-role-rbac");
+  assert.equal(okRes.ok, true);
+  assert.equal(
+    automationRoleCheck(
+      [
+        { id: "automation", role: "admin", facts: adminFacts },
+        { id: "automation", role: "operator", facts: { ...operatorFacts, rotateButtons: 1 } },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(
+    automationRoleCheck(
+      [
+        { id: "automation", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+        { id: "automation", role: "operator", facts: operatorFacts },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(automationRoleCheck([], seed), null);
 });
 
