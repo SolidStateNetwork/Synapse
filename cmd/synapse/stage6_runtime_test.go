@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/SolidStateNetwork/Synapse/internal/minisign"
@@ -459,5 +460,25 @@ func TestStage6RuntimeInitAndLocalDirBranches(t *testing.T) {
 		if _, err := loadStage6MinisignVerifier(filepath.Join(realDir, "missing.pub")); !errors.Is(err, errStage6InvalidMinisignPb) {
 			t.Fatalf("missing .pub path = %v, want errStage6InvalidMinisignPb", err)
 		}
+	}
+
+	// Regression: inline standard base64 minisign public keys may legitimately contain '/'.
+	var slashKey stage6TestKey
+	for i := 0; i < 1000; i++ {
+		cand := newStage6TestKey(t)
+		if strings.Contains(cand.pubB64, "/") {
+			slashKey = cand
+			break
+		}
+	}
+	if slashKey.pubB64 == "" {
+		t.Fatal("failed to generate base64 minisign public key containing '/'")
+	}
+	v, err := loadStage6MinisignVerifier(slashKey.pubB64)
+	if err != nil {
+		t.Fatalf("loadStage6MinisignVerifier(base64 with '/') failed: %v", err)
+	}
+	if alg, vErr := v.VerifyDetached([]byte("ok"), slashKey.sign(minisign.AlgED, []byte("ok"))); vErr != nil || alg != minisign.AlgED {
+		t.Fatalf("VerifyDetached with '/' key = (%q, %v), want (\"ED\", nil)", alg, vErr)
 	}
 }

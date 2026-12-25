@@ -137,21 +137,15 @@ func loadStage6MinisignVerifier(raw string) (stage6svc.SignatureVerifier, error)
 		}
 		return stage6MinisignVerifier{pub: pk}, nil
 	}
+	// Try inline base64 parsing first because valid standard base64 keys ("RW...") may contain '/'.
+	if pk, err := minisign.ParsePublicKey(trimmed); err == nil {
+		return stage6MinisignVerifier{pub: pk}, nil
+	}
 	absPath, err := filepath.Abs(filepath.Clean(trimmed))
 	if err != nil {
 		return nil, errStage6InvalidMinisignPb
 	}
 	lstatInfo, lerr := os.Lstat(absPath)
-	if errors.Is(lerr, os.ErrNotExist) {
-		if strings.ContainsAny(trimmed, `/\`) || strings.HasSuffix(strings.ToLower(trimmed), ".pub") {
-			return nil, errStage6InvalidMinisignPb
-		}
-		pk, perr := minisign.ParsePublicKey(trimmed)
-		if perr != nil {
-			return nil, errStage6InvalidMinisignPb
-		}
-		return stage6MinisignVerifier{pub: pk}, nil
-	}
 	if lerr != nil || checkDeployAncestorsNoSymlink(absPath) != nil || lstatInfo.Mode()&os.ModeSymlink != 0 || !lstatInfo.Mode().IsRegular() {
 		return nil, errStage6InvalidMinisignPb
 	}
