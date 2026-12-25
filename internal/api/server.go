@@ -14,6 +14,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
+	"github.com/SolidStateNetwork/Synapse/internal/edgesvc"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/healthsvc"
@@ -78,6 +79,7 @@ type Dependencies struct {
 	Panic        *panicsvc.Service
 	Stacks       *stackssvc.Service
 	Deploy       *deploysvc.Service
+	Edge         *edgesvc.Service
 	Secrets      mcp.SecretStore
 	MCP          *mcp.Server
 	UI           http.Handler
@@ -98,6 +100,7 @@ type Server struct {
 	uiHandler                     http.Handler
 	handler                       http.Handler
 	deployMutationTimeoutOverride time.Duration
+	edgeMutationTimeoutOverride   time.Duration
 }
 
 // NewServer constructs a hardened Server with strict CSP, zero wildcard CORS, and RBAC/CSRF gates.
@@ -243,7 +246,13 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleStacksRoute(w, r)
 		case "/api/v2/deploy":
 			s.handleDeployRoute(w, r)
+		case "/api/v2/edge":
+			s.handleEdgeRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/edge/") {
+				s.handleEdgeSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/deploy/") {
 				s.handleDeploySubpath(w, r)
 				return

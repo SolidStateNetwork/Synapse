@@ -19,12 +19,8 @@ const (
 )
 
 var (
-	validAdapterKinds = map[string]bool{
-		"traefik": true, "netbird": true, "adguard": true, "dns_api": true,
-	}
-	validAuthSchemes = map[string]bool{
-		"none": true, "bearer": true, "basic": true,
-	}
+	validAdapterKinds          = map[string]bool{"traefik": true, "netbird": true, "adguard": true, "dns_api": true}
+	validAuthSchemes           = map[string]bool{"none": true, "bearer": true, "basic": true}
 	allowedAdapterErrorClasses = map[string]bool{
 		"": true, "invalid_target": true, "blocked_address": true, "auth_error": true,
 		"redirect_blocked": true, "timeout": true, "dns": true, "tls": true,
@@ -164,18 +160,10 @@ func (s *Service) writeAdapterVault(ctx context.Context, id string, p adapterVau
 
 func (s *Service) toAdapterView(ctx context.Context, rec store.EdgeAdapterTargetRecord) AdapterTargetView {
 	view := AdapterTargetView{
-		ID:             rec.ID,
-		TenantID:       rec.TenantID,
-		Name:           rec.Name,
-		Kind:           rec.Kind,
-		NodeID:         rec.NodeID,
-		AuthScheme:     rec.AuthScheme,
-		Enabled:        rec.Enabled,
-		LastReachable:  rec.LastReachable,
-		LastErrorClass: rec.LastErrorClass,
-		LastCheckedAt:  rec.LastCheckedAt,
-		CreatedAt:      rec.CreatedAt,
-		UpdatedAt:      rec.UpdatedAt,
+		ID: rec.ID, TenantID: rec.TenantID, Name: rec.Name, Kind: rec.Kind,
+		NodeID: rec.NodeID, AuthScheme: rec.AuthScheme, Enabled: rec.Enabled,
+		LastReachable: rec.LastReachable, LastErrorClass: rec.LastErrorClass,
+		LastCheckedAt: rec.LastCheckedAt, CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
 	}
 	if rawSum := strings.TrimSpace(rec.LastSummaryJSON); rawSum != "" && rawSum != "{}" {
 		var sum AdapterSummary
@@ -206,9 +194,13 @@ func validateAdapterMeta(in AdapterTargetInput) (id, name, kind, scheme, tenantI
 		return "", "", "", "", "", "", "", ErrInvalidInput
 	}
 	tenantID = defaultStr(strings.TrimSpace(in.TenantID), "default")
-	nodeID = defaultStr(strings.TrimSpace(in.NodeID), "local-node")
-	actor, err = validateActor(in.Actor)
-	if err != nil {
+	if hasControl(in.NodeID) {
+		return "", "", "", "", "", "", "", ErrInvalidInput
+	}
+	if nodeID, err = validateSlug(defaultStr(strings.TrimSpace(in.NodeID), "local-node")); err != nil {
+		return "", "", "", "", "", "", "", ErrInvalidInput
+	}
+	if actor, err = validateActor(in.Actor); err != nil {
 		return "", "", "", "", "", "", "", err
 	}
 	return id, name, kind, scheme, tenantID, nodeID, actor, nil
@@ -227,12 +219,7 @@ func (s *Service) CreateAdapterTarget(ctx context.Context, in AdapterTargetInput
 	if err != nil {
 		return AdapterTargetView{}, err
 	}
-	payload := adapterVaultPayload{
-		BaseURL:      baseURL,
-		AuthToken:    in.AuthToken,
-		AuthUser:     in.AuthUser,
-		AuthPassword: in.AuthPassword,
-	}
+	payload := adapterVaultPayload{BaseURL: baseURL, AuthToken: in.AuthToken, AuthUser: in.AuthUser, AuthPassword: in.AuthPassword}
 	if err := validateAdapterCreds(scheme, payload); err != nil {
 		return AdapterTargetView{}, err
 	}
@@ -279,7 +266,55 @@ func (s *Service) UpdateAdapterTarget(ctx context.Context, in AdapterTargetInput
 	if err != nil {
 		return AdapterTargetView{}, err
 	}
-	oldPayload, ok, err := s.readAdapterVault(ctx, id)
+	return s.updateAdapterTargetLocked(ctx, existing, in, name, kind, scheme, tenantID, nodeID, actor)
+}
+
+func mergeOptString(dst *string, src *string) {
+	if src != nil {
+		*dst = *src
+	}
+}
+
+// PatchAdapterTarget atomically reads, merges non-nil fields, and updates an adapter target under adapterMu.
+func (s *Service) PatchAdapterTarget(ctx context.Context, in AdapterTargetPatchInput) (AdapterTargetView, error) {
+	cleanID, err := validateSlug(in.ID)
+	if err != nil {
+		return AdapterTargetView{}, err
+	}
+	cleanActor, err := validateActor(in.Actor)
+	if err != nil {
+		return AdapterTargetView{}, err
+	}
+	s.adapterMu.Lock()
+	defer s.adapterMu.Unlock()
+	existing, err := s.store.GetEdgeAdapterTarget(ctx, cleanID)
+	if err != nil {
+		return AdapterTargetView{}, err
+	}
+	merged := AdapterTargetInput{
+		ID: existing.ID, TenantID: existing.TenantID, Name: existing.Name, Kind: existing.Kind,
+		NodeID: existing.NodeID, AuthScheme: existing.AuthScheme, ClearCredentials: in.ClearCredentials,
+		Enabled: existing.Enabled, Actor: cleanActor,
+	}
+	mergeOptString(&merged.Name, in.Name)
+	mergeOptString(&merged.NodeID, in.NodeID)
+	mergeOptString(&merged.AuthScheme, in.AuthScheme)
+	mergeOptString(&merged.BaseURL, in.BaseURL)
+	mergeOptString(&merged.AuthToken, in.AuthToken)
+	mergeOptString(&merged.AuthUser, in.AuthUser)
+	mergeOptString(&merged.AuthPassword, in.AuthPassword)
+	if in.Enabled != nil {
+		merged.Enabled = *in.Enabled
+	}
+	_, name, kind, scheme, tenantID, nodeID, actor, err := validateAdapterMeta(merged)
+	if err != nil {
+		return AdapterTargetView{}, err
+	}
+	return s.updateAdapterTargetLocked(ctx, existing, merged, name, kind, scheme, tenantID, nodeID, actor)
+}
+
+func (s *Service) updateAdapterTargetLocked(ctx context.Context, existing store.EdgeAdapterTargetRecord, in AdapterTargetInput, name, kind, scheme, tenantID, nodeID, actor string) (AdapterTargetView, error) {
+	oldPayload, ok, err := s.readAdapterVault(ctx, existing.ID)
 	if err != nil {
 		return AdapterTargetView{}, err
 	}
@@ -309,7 +344,7 @@ func (s *Service) UpdateAdapterTarget(ctx context.Context, in AdapterTargetInput
 	if err := validateAdapterCreds(scheme, newPayload); err != nil {
 		return AdapterTargetView{}, err
 	}
-	if err := s.writeAdapterVault(ctx, id, newPayload); err != nil {
+	if err := s.writeAdapterVault(ctx, existing.ID, newPayload); err != nil {
 		return AdapterTargetView{}, err
 	}
 	updated := existing
@@ -317,12 +352,12 @@ func (s *Service) UpdateAdapterTarget(ctx context.Context, in AdapterTargetInput
 	updated.NodeID, updated.AuthScheme, updated.Enabled = nodeID, scheme, in.Enabled
 	updated.UpdatedAt = s.nowRFC3339()
 	if err := s.store.UpdateEdgeAdapterTarget(ctx, updated); err != nil {
-		if rerr := s.writeAdapterVault(ctx, id, oldPayload); rerr != nil {
-			s.appendAudit(ctx, actor, "edge.adapter.vault_restore_failed", id, "error", "", "failed restoring vault secret after DB update error", map[string]any{"kind": kind})
+		if rerr := s.writeAdapterVault(ctx, existing.ID, oldPayload); rerr != nil {
+			s.appendAudit(ctx, actor, "edge.adapter.vault_restore_failed", existing.ID, "error", "", "failed restoring vault secret after DB update error", map[string]any{"kind": kind})
 		}
 		return AdapterTargetView{}, err
 	}
-	s.appendAudit(ctx, actor, "edge.adapter.updated", id, "success", "", "edge adapter target updated", map[string]any{
+	s.appendAudit(ctx, actor, "edge.adapter.updated", existing.ID, "success", "", "edge adapter target updated", map[string]any{
 		"kind": kind, "auth_scheme": scheme, "enabled": in.Enabled,
 	})
 	return s.toAdapterView(ctx, updated), nil
@@ -405,13 +440,8 @@ func (s *Service) ProbeAdapterTarget(ctx context.Context, id, actor string) (Ada
 		return AdapterTargetView{}, ErrVaultUnavailable
 	}
 	req := AdapterStatusRequest{
-		Kind:         rec.Kind,
-		BaseURL:      creds.BaseURL,
-		AuthScheme:   rec.AuthScheme,
-		AuthToken:    creds.AuthToken,
-		AuthUser:     creds.AuthUser,
-		AuthPassword: creds.AuthPassword,
-		TimeoutMS:    5000,
+		Kind: rec.Kind, BaseURL: creds.BaseURL, AuthScheme: rec.AuthScheme,
+		AuthToken: creds.AuthToken, AuthUser: creds.AuthUser, AuthPassword: creds.AuthPassword, TimeoutMS: 5000,
 	}
 	creds.BaseURL, creds.AuthToken, creds.AuthUser, creds.AuthPassword = "", "", "", ""
 	var resp AdapterStatusResponse
@@ -420,8 +450,7 @@ func (s *Service) ProbeAdapterTarget(ctx context.Context, id, actor string) (Ada
 		s.appendAudit(ctx, cleanActor, "edge.adapter.probed", cleanID, "error", "", "edge module call failed during adapter probe", map[string]any{"error_class": "module_unavailable"})
 		return AdapterTargetView{}, err
 	}
-	errClass := clampAdapterErrorClass(resp.ErrorClass)
-	reachable := resp.Reachable
+	errClass, reachable := clampAdapterErrorClass(resp.ErrorClass), resp.Reachable
 	if !resp.OK {
 		reachable, errClass = false, "bad_response"
 	}
@@ -438,8 +467,6 @@ func (s *Service) ProbeAdapterTarget(ctx context.Context, id, actor string) (Ada
 	if !reachable {
 		status = "error"
 	}
-	s.appendAudit(ctx, cleanActor, "edge.adapter.probed", cleanID, status, "", "edge adapter probed", map[string]any{
-		"kind": rec.Kind, "reachable": reachable, "error_class": errClass,
-	})
+	s.appendAudit(ctx, cleanActor, "edge.adapter.probed", cleanID, status, "", "edge adapter probed", map[string]any{"kind": rec.Kind, "reachable": reachable, "error_class": errClass})
 	return s.GetAdapterTarget(ctx, cleanID)
 }

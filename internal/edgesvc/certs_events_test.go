@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,5 +241,26 @@ func TestCertificateExtraEdgeCases(t *testing.T) {
 	ext, err := env.store.GetEdgeCertificateByMonitorID(ctx, "mon-extra")
 	if err != nil || ext.NotAfter != "0001-01-01T00:00:00Z" || ext.State != "expired" {
 		t.Fatalf("mon-extra cert = %+v %v", ext, err)
+	}
+}
+
+func TestUpsertCertificateReservedIDAndBounds(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	exp := env.now.Add(60 * 24 * time.Hour).Format(time.RFC3339)
+
+	for _, tc := range []struct {
+		name string
+		in   CertificateUpsertInput
+	}{
+		{"reserved evaluate id", CertificateUpsertInput{ID: "evaluate", Domain: "a.example.test", NotAfter: exp}},
+		{"65-char project_id", CertificateUpsertInput{ID: "c1", ProjectID: strings.Repeat("p", 65), Domain: "a.example.test", NotAfter: exp}},
+		{"bad project_id slug", CertificateUpsertInput{ID: "c1", ProjectID: "../bad", Domain: "a.example.test", NotAfter: exp}},
+		{"65-char monitor_id", CertificateUpsertInput{ID: "c1", MonitorID: strings.Repeat("m", 65), Domain: "a.example.test", NotAfter: exp}},
+		{"control char monitor_id", CertificateUpsertInput{ID: "c1", MonitorID: "mon\n1", Domain: "a.example.test", NotAfter: exp}},
+	} {
+		if _, err := env.svc.UpsertCertificate(ctx, tc.in); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("%s: err = %v, want ErrInvalidInput", tc.name, err)
+		}
 	}
 }

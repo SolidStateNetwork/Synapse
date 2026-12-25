@@ -234,6 +234,21 @@ type AdapterTargetInput struct {
 	Actor            string `json:"actor,omitempty"`
 }
 
+// AdapterTargetPatchInput carries atomic partial-update parameters for an adapter target.
+type AdapterTargetPatchInput struct {
+	ID               string  `json:"id"`
+	Name             *string `json:"name,omitempty"`
+	NodeID           *string `json:"node_id,omitempty"`
+	AuthScheme       *string `json:"auth_scheme,omitempty"`
+	BaseURL          *string `json:"base_url,omitempty"`
+	AuthToken        *string `json:"auth_token,omitempty"`
+	AuthUser         *string `json:"auth_user,omitempty"`
+	AuthPassword     *string `json:"auth_password,omitempty"`
+	ClearCredentials bool    `json:"clear_credentials,omitempty"`
+	Enabled          *bool   `json:"enabled,omitempty"`
+	Actor            string  `json:"actor,omitempty"`
+}
+
 // AdapterTargetView is the secret-free, URL-free projection returned by read/probe APIs.
 type AdapterTargetView struct {
 	ID                    string          `json:"id"`

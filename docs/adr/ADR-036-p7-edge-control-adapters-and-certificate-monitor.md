@@ -1,6 +1,6 @@
 # ADR-036: P7 Edge Control Adapters and Certificate Monitor (`modules/edge`)
 
-- **Status:** Accepted (`Slice 3a–3b`: stateless `modules/edge` engine, Core `0015_p7_edge.sql`, and taboo-safe `internal/edgesvc`; CLI/API and embedded UI follow in `Slice 3c–3d`)
+- **Status:** Accepted (`Slice 3a–3c`: stateless `modules/edge` engine, Core `0015_p7_edge.sql`, taboo-safe `internal/edgesvc`, opt-in CLI/supervisor, closed-by-default `EdgeApplier`, and `/api/v2/edge/*` shadow API; embedded UI follows in `Slice 3d`)
 - **Date:** 2026-12-25
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `N1`, `N4`, `N7`, `ADR-002`, `ADR-004`, `ADR-013`, `ADR-017`, `ADR-018`, `ADR-024`, `ADR-027`, `ADR-034`, `ADR-035`, `docs/contracts/module.v1.md`
@@ -22,7 +22,7 @@ Phase `P7` consolidates operational visibility and guarded control planning for 
 3. **4-slice `P7` delivery plan & coexistence:**
    - **`Slice 3a`:** `ADR-036` + stateless `modules/edge` (`52`nd first-party Go package at time of delivery; default `--modules` stays `echo`).
    - **`Slice 3b`:** Forward-only SQLite migration `0015_p7_edge.sql` (`edge_adapter_targets`, `edge_routes`, `edge_dns_records`, `edge_certificates`; `last_error_class` adds Core-only `'module_unavailable'` and `'vault_unavailable'` to the 10-value module enum) + taboo-safe `internal/edgesvc` (`53`rd first-party Go package) consuming `health.cert.expiring` **in-process** (so `modules/edge` keeps `rights: []` with no `POST /v1/events`), emitting `edge.{route.updated,dns.changed,cert.renewed}`, using existing public Vault APIs (`scope = "edge"`, `purpose = "module:edge:adapters"`, zero edits to taboo Vault files), and importing legacy `Domains.json` read-only with symlink-jail guards.
-   - **`Slice 3c`:** Opt-in `synapse module edge` CLI/supervisor & in-process `"module:edge"` outbox consumer, closed-by-default `EdgeApplier`, authenticated `"mode": "shadow"` `/api/v2/edge/*` API, and compiled-binary smoke test.
+   - **`Slice 3c`:** Opt-in `synapse module edge` CLI/supervisor & in-process `"module:edge"` outbox consumer (`default --modules` stays `echo`), closed-by-default `EdgeApplier` (`cmd/synapse/edge_runtime.go`, zero `os/exec`; opt-in loopback-only `SYNAPSE_EDGE_FAKE_RUNTIME_URL`, symlink-jailed `0700`/`0600` `SYNAPSE_EDGE_LOCAL_MANIFEST_DIR`, and `SYNAPSE_EDGE_ALLOW_LOOPBACK_HTTP=1` for loopback HTTP adapter probing), authenticated `"mode": "shadow"` `/api/v2/edge` & `/api/v2/edge/*` HTTP API (`status`, `adapters` with atomic locked `PATCH` preserving omitted fields/`enabled: false`/Vault creds and `POST /:id/probe`, `routes` rejecting `node_id` changes on `"applied"` rows with `409`, `dns`, `certificates` reserving `:id = "evaluate"` for batch evaluation capped at `500` rows + `/:id/renew`, `import-legacy` omitting `source_file` per `R19`; `30s+5s` `http.ResponseController` deadlines; non-applied shadow upserts skip Pre-Flight Checkpoint creation while deletions always record a checkpoint), `ModuleAvailable` aligned to `"healthy" || "degraded"` && `CircuitState != "open"`, and compiled `CGO_ENABLED=0` binary smoke test.
    - **`Slice 3d`:** Bilingual (`de`/`en`, informal `"du"`) embedded Edge shadow tab (`ui/` -> `internal/ui/static/`, `292/292` `scripts/ui-check/` snapshot target).
 
 ## Consequences

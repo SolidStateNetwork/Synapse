@@ -47,12 +47,25 @@ func classifyCertExpiryFallback(now time.Time, notAfter string, warnDays, critic
 // UpsertCertificate stores tracked TLS certificate expiry metadata without private keys.
 func (s *Service) UpsertCertificate(ctx context.Context, in CertificateUpsertInput) (store.EdgeCertificateRecord, error) {
 	id, err := validateSlug(in.ID)
-	if err != nil {
-		return store.EdgeCertificateRecord{}, err
+	if err != nil || id == "evaluate" {
+		return store.EdgeCertificateRecord{}, ErrInvalidInput
 	}
 	actor, err := validateActor(in.Actor)
 	if err != nil {
 		return store.EdgeCertificateRecord{}, err
+	}
+	if hasControl(in.ProjectID) || hasControl(in.MonitorID) {
+		return store.EdgeCertificateRecord{}, ErrInvalidInput
+	}
+	projectID := strings.TrimSpace(in.ProjectID)
+	if projectID != "" {
+		if projectID, err = validateSlug(projectID); err != nil {
+			return store.EdgeCertificateRecord{}, ErrInvalidInput
+		}
+	}
+	monitorID := strings.TrimSpace(in.MonitorID)
+	if len(monitorID) > 64 {
+		return store.EdgeCertificateRecord{}, ErrInvalidInput
 	}
 	domain, ok := validateFQDN(in.Domain)
 	if !ok || hasControl(in.NotAfter) {
@@ -73,8 +86,8 @@ func (s *Service) UpsertCertificate(ctx context.Context, in CertificateUpsertInp
 	now := s.nowRFC3339()
 	rec := store.EdgeCertificateRecord{
 		ID: id, TenantID: defaultStr(strings.TrimSpace(in.TenantID), "default"),
-		ProjectID: strings.TrimSpace(in.ProjectID), Domain: domain,
-		MonitorID: strings.TrimSpace(in.MonitorID), NotAfter: notAfter,
+		ProjectID: projectID, Domain: domain,
+		MonitorID: monitorID, NotAfter: notAfter,
 		AutoRenew: in.AutoRenew, State: state, DaysLeft: daysLeft,
 		RenewRecommended: renewRec, LastEvaluatedAt: now, Source: source,
 		CreatedAt: now, UpdatedAt: now,
