@@ -463,6 +463,32 @@ export async function startFakeSecurityRuntimeServer() {
   };
 }
 
+/** Loopback-only fake Stage 6 applier and strict approval verifier server (127.0.0.1:0). */
+export async function startFakeStage6ApplierServer() {
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "POST" && (pathname === "/blueprints/apply" || pathname === "/blueprints/undeploy" || pathname === "/updates/apply")) {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === "POST" && pathname === "/approval/verify") {
+      res.writeHead(200);
+      // decodeStrictApprovedJSON requires {"approved": <bool>} with no extra keys.
+      res.end(JSON.stringify({ approved: true }));
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -551,6 +577,7 @@ export function startServer({
   deployFakeRuntimeUrl = "",
   edgeFakeRuntimeUrl = "",
   securityFakeRuntimeUrl = "",
+  stage6FakeApplierUrl = "",
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
@@ -568,6 +595,8 @@ export function startServer({
       SYNAPSE_EDGE_ALLOW_LOOPBACK_HTTP: edgeFakeRuntimeUrl ? "1" : "",
       SYNAPSE_SECURITY_FAKE_RUNTIME_URL: securityFakeRuntimeUrl || "",
       SYNAPSE_SECURITY_ALLOW_LOOPBACK_HTTP: securityFakeRuntimeUrl ? "1" : "",
+      SYNAPSE_STAGE6_FAKE_APPLIER_URL: stage6FakeApplierUrl || "",
+      SYNAPSE_STAGE6_LOCAL_MANIFEST_DIR: "",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {

@@ -26,6 +26,7 @@ import {
   startFakePBSServer,
   startFakeSecurityRuntimeServer,
   startFakeStacksRuntimeServer,
+  startFakeStage6ApplierServer,
 } from "./server.mjs";
 
 test("parseListenLine extracts the loopback base URL from the synapse stderr banner", () => {
@@ -450,6 +451,25 @@ test("startFakeSecurityRuntimeServer handles applier, blocklist ops, API-key/Bea
     const alerts = await (await fetch(`${rt.url}/v1/alerts`, { headers: bearerHeaders })).json();
     assert.deepEqual(alerts, [{ remediation: true }, { remediation: false }]);
 
+    assert.equal((await fetch(`${rt.url}/unknown`)).status, 404);
+  } finally {
+    await rt.close();
+  }
+});
+
+test("startFakeStage6ApplierServer handles blueprint/update apply endpoints, strict /approval/verify, and 404", async () => {
+  const rt = await startFakeStage6ApplierServer();
+  try {
+    assert.match(rt.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    for (const p of ["/blueprints/apply", "/blueprints/undeploy", "/updates/apply"]) {
+      const res = await fetch(`${rt.url}${p}`, { method: "POST" });
+      assert.equal(res.status, 200, p);
+      assert.deepEqual(await res.json(), { ok: true }, p);
+    }
+    const aprRes = await fetch(`${rt.url}/approval/verify`, { method: "POST" });
+    assert.equal(aprRes.status, 200);
+    // Must contain only "approved" key to satisfy decodeStrictApprovedJSON.
+    assert.deepEqual(await aprRes.json(), { approved: true });
     assert.equal((await fetch(`${rt.url}/unknown`)).status, 404);
   } finally {
     await rt.close();

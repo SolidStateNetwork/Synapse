@@ -35,6 +35,9 @@ const edgeActionsForms = readFileSync(new URL("../components/EdgeActionsForms.ts
 const secViews = readFileSync(new URL("../components/SecurityViews.tsx", import.meta.url), "utf8");
 const secForms = readFileSync(new URL("../components/SecurityForms.tsx", import.meta.url), "utf8");
 const secActionsForms = readFileSync(new URL("../components/SecurityActionsForms.tsx", import.meta.url), "utf8");
+const automationViews = readFileSync(new URL("../components/AutomationViews.tsx", import.meta.url), "utf8");
+const automationForms = readFileSync(new URL("../components/AutomationForms.tsx", import.meta.url), "utf8");
+const automationProjects = readFileSync(new URL("../components/AutomationProjectsSection.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -50,6 +53,7 @@ const tableSources: Record<string, string> = {
   "DeployViews.tsx": deployViews,
   "EdgeViews.tsx": edgeViews,
   "SecurityViews.tsx": secViews,
+  "AutomationViews.tsx": automationViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -482,6 +486,33 @@ test("SecurityViews, SecurityForms, and SecurityActionsForms enforce 4 stacked t
   assert.match(secViews, /id="secops-delete-approval-id"/);
   assert.match(secForms, /pattern=\{SECURITY_SLUG_PATTERN\}/);
   assert.match(secActionsForms, /pattern=\{SECURITY_SLUG_PATTERN\}/);
+});
+
+test("AutomationViews, AutomationForms, and AutomationProjectsSection enforce 4 stacked tables, focusable regions, prefixed stage6_ names, patterns, ConfirmModal, zero hex, and zero window.confirm", () => {
+  for (const [name, src] of [
+    ["AutomationViews.tsx", automationViews],
+    ["AutomationForms.tsx", automationForms],
+    ["AutomationProjectsSection.tsx", automationProjects],
+  ] as const) {
+    assert.doesNotMatch(src, /\bconfirm\s*\(/, `${name}: window.confirm forbidden`);
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${name}: raw hex forbidden`);
+    assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${name}: raw HTML injection forbidden`);
+    const names = [...src.matchAll(/\bname="([^"]+)"/g)].map((m) => m[1]);
+    for (const inputName of names) {
+      assert.match(inputName, /^stage6_/, `${name}: input name ${inputName} must be prefixed stage6_`);
+    }
+  }
+  assert.doesNotMatch(automationProjects, /<table\b/, "AutomationProjectsSection must not add extra tables");
+  const tables = automationViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 4);
+  for (const table of tables) assert.match(table, /syn-table\s+syn-table-stack/);
+  const wraps = automationViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 4);
+  for (const wrap of wraps) assert.match(wrap, /role="region" tabIndex=\{0\} aria-label=/);
+  assert.match(automationViews, /<ConfirmModal\b/);
+  assert.match(automationViews, /id="automation-delete-approval-id"/);
+  assert.match(automationForms, /pattern=\{STAGE6_SLUG_PATTERN\}/);
+  assert.match(automationForms, /pattern=\{STAGE6_SHA256_PATTERN\}/);
 });
 
 test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {

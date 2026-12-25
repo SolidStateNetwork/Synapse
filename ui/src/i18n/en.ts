@@ -7,6 +7,7 @@ import { logsEn } from "./logsEn.ts";
 import { panicEn } from "./panicEn.ts";
 import { securityEn } from "./securityEn.ts";
 import { stacksEn } from "./stacksEn.ts";
+import { stage6En } from "./stage6En.ts";
 
 export const en = {
   ...aiEn,
@@ -18,6 +19,7 @@ export const en = {
   ...panicEn,
   ...securityEn,
   ...stacksEn,
+  ...stage6En,
   "lang.group_label": "Choose language",
   "lang.switch_de": "DE — German",
   "lang.switch_en": "EN — English",
@@ -39,6 +41,7 @@ export const en = {
   "tabs.widgets": "Widgets ({count})",
   "tabs.status": "Status ({count})",
   "tabs.health": "Health ({count})",
+  "tabs.automation": "Automation",
 
   "setup.title": "Synapse Core — First-Start Setup",
   "setup.subtitle":

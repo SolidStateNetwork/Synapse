@@ -21,6 +21,7 @@ export const TAB_LABELS = {
   deploy: "tabs.deploy",
   edge: "tabs.edge",
   secops: "tabs.secops",
+  automation: "tabs.automation",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -1415,8 +1416,9 @@ export const VIEWS = [
     },
     cleanup: async (h) => {
       await closeDialog(h);
-      const val = await h.page.locator("#stacks-remove-approval-id").inputValue();
-      if (val !== "") {
+      try {
+        await h.page.waitForFunction(() => document.querySelector("#stacks-remove-approval-id")?.value === "", undefined, { timeout: 2000 });
+      } catch {
         throw new Error("Closing stacks ConfirmModal must clear #stacks-remove-approval-id");
       }
     },
@@ -1768,6 +1770,122 @@ export const VIEWS = [
       const val = await h.page.locator("#secops-delete-approval-id").inputValue();
       if (val !== "") {
         throw new Error("Closing secops ConfirmModal must clear #secops-delete-approval-id");
+      }
+    },
+  },
+  {
+    id: "automation",
+    phase: "session",
+    roles: BOTH,
+    tab: "automation",
+    seeded: true,
+    description: "Stage 6 Automation tab with blueprints, playbooks & webhook status, system-update plans, project governance, and strict admin/operator RBAC",
+    labels: [
+      "stage6.title",
+      "stage6.blueprints_title",
+      "stage6.playbooks_title",
+      "stage6.updates_title",
+      "stage6.projects_title",
+      "stage6.action_new_playbook",
+      "stage6.action_run",
+      "stage6.action_rotate_webhook",
+      "stage6.action_edit",
+      "stage6.action_delete",
+      "stage6.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("automation");
+      await heading(h, "stage6.title");
+      if (h.seeded && h.stage6Seeded !== false) {
+        await h.page.locator("#automation-project-select").selectOption("edge-lab");
+      }
+      await heading(h, "stage6.blueprints_title");
+      await heading(h, "stage6.playbooks_title");
+      await heading(h, "stage6.updates_title");
+      await heading(h, "stage6.projects_title");
+      if (h.seeded && h.stage6Seeded !== false) {
+        await h.page.locator("section[aria-labelledby=automation-blueprints-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=automation-playbooks-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=automation-updates-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=automation-projects-heading] tbody tr td[data-label]").first().waitFor();
+        if (await h.hasStage6SecretLeak()) {
+          throw new Error("Seeded Stage 6 webhook secret or fake applier URL leaked into Automation DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const bpSec = h.page.locator("section[aria-labelledby=automation-blueprints-heading]");
+      const pbSec = h.page.locator("section[aria-labelledby=automation-playbooks-heading]");
+      const updSec = h.page.locator("section[aria-labelledby=automation-updates-heading]");
+      const projSec = h.page.locator("section[aria-labelledby=automation-projects-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      return {
+        blueprints: await countRows(bpSec),
+        playbooks: await countRows(pbSec),
+        updatePlans: await countRows(updSec),
+        projectRows: await countRows(projSec),
+        rawSecretLeaks: Number(await h.hasStage6SecretLeak()),
+        newPlaybookButtons: await h.page.locator("#automation-playbook-new-btn").count(),
+        runButtons: await pbSec.getByRole("button", { name: h.re("stage6.action_run") }).count(),
+        rotateButtons: await pbSec.getByRole("button", { name: h.re("stage6.action_rotate_webhook") }).count(),
+        editButtons: await pbSec.getByRole("button", { name: h.re("stage6.action_edit") }).count(),
+        deleteButtons: await h.page.getByRole("button", { name: h.re("stage6.action_delete") }).count(),
+        operatorHint: await h.page.getByText(h.re("stage6.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "automation-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "automation",
+    seeded: true,
+    description: "Automation playbook edit form opened from the playbooks table (Escape closes cleanly and restores focus)",
+    labels: ["stage6.action_edit", "stage6.pb_form_edit_title"],
+    prepare: async (h) => {
+      await h.tab("automation");
+      await h.page.locator("#automation-project-select").selectOption("edge-lab");
+      const pbSec = h.page.locator("section[aria-labelledby=automation-playbooks-heading]");
+      await pbSec.getByRole("button", { name: h.re("stage6.action_edit") }).first().click();
+      await h.page.locator("#automation-playbook-form-name").waitFor();
+      await heading(h, "stage6.pb_form_edit_title", { exact: false });
+      if (await h.hasStage6SecretLeak()) {
+        throw new Error("Seeded Stage 6 secret leaked into automation-edit DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await h.page.locator("#automation-playbook-form-name").press("Escape");
+      await h.page.locator("#automation-playbook-form-name").waitFor({ state: "hidden" });
+    },
+  },
+  {
+    id: "automation-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "automation",
+    seeded: true,
+    description: "Automation playbook delete ConfirmModal (clears #automation-delete-approval-id on Escape without echoing)",
+    labels: ["stage6.action_delete"],
+    prepare: async (h) => {
+      await h.tab("automation");
+      await h.page.locator("#automation-project-select").selectOption("edge-lab");
+      await h.page.locator("#automation-delete-approval-id").fill("apr-check-stage6-01");
+      const pbSec = h.page.locator("section[aria-labelledby=automation-playbooks-heading]");
+      await openDialog(h, pbSec.getByRole("button", { name: h.re("stage6.action_delete") }).first());
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (dialogText.includes("apr-check-stage6-01")) {
+        throw new Error("ConfirmModal must never echo the entered automation delete approval ID");
+      }
+      if (await h.hasStage6SecretLeak()) {
+        throw new Error("Seeded Stage 6 secret leaked into automation-confirm DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await closeDialog(h);
+      const val = await h.page.locator("#automation-delete-approval-id").inputValue();
+      if (val !== "") {
+        throw new Error("Closing automation ConfirmModal must clear #automation-delete-approval-id");
       }
     },
   },

@@ -8,6 +8,7 @@ import { logsDe } from "./logsDe.ts";
 import { panicDe } from "./panicDe.ts";
 import { securityDe } from "./securityDe.ts";
 import { stacksDe } from "./stacksDe.ts";
+import { stage6De } from "./stage6De.ts";
 
 export const de: TranslationCatalog = {
   ...aiDe,
@@ -19,6 +20,7 @@ export const de: TranslationCatalog = {
   ...panicDe,
   ...securityDe,
   ...stacksDe,
+  ...stage6De,
   "lang.group_label": "Sprache wählen",
   "lang.switch_de": "DE — Deutsch",
   "lang.switch_en": "EN — Englisch",
@@ -40,6 +42,7 @@ export const de: TranslationCatalog = {
   "tabs.widgets": "Widgets ({count})",
   "tabs.status": "Status ({count})",
   "tabs.health": "Health ({count})",
+  "tabs.automation": "Automatisierung",
 
   "setup.title": "Synapse Core — Ersteinrichtung",
   "setup.subtitle":

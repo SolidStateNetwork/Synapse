@@ -158,6 +158,21 @@ export function localizeApiError(
       if (serverMsg.includes("security validation failed")) {
         return tFn("secops.err_validation_failed");
       }
+      if (serverMsg.includes("public clean-room policy violation")) {
+        return tFn("stage6.err_clean_room");
+      }
+      if (serverMsg.includes("signature verification failed")) {
+        return tFn("stage6.err_signature_invalid");
+      }
+      if (serverMsg.includes("cycle detected in playbook DAG")) {
+        return tFn("stage6.err_cycle_detected");
+      }
+      if (serverMsg.includes("invalid system update input")) {
+        return tFn("stage6.err_update_invalid_input");
+      }
+      if (serverMsg.includes("invalid system update plan")) {
+        return tFn("stage6.err_update_invalid_plan");
+      }
     }
     if (err.status === 409) {
       if (serverMsg.includes("replayed break-glass TOTP code")) {
@@ -208,6 +223,21 @@ export function localizeApiError(
       if (serverMsg.includes("security resource limit reached")) {
         return tFn("secops.err_capacity");
       }
+      if (serverMsg.includes("approval required for TIER_3_SUPERVISED operation")) {
+        return tFn("stage6.err_approval_required");
+      }
+      if (serverMsg.includes("stage6 resource conflict")) {
+        return tFn("stage6.err_conflict");
+      }
+      if (serverMsg.includes("stage6 resource limit reached")) {
+        return tFn("stage6.err_capacity");
+      }
+      if (serverMsg.includes("built-in cartridge is read-only")) {
+        return tFn("stage6.err_protected_cartridge");
+      }
+      if (serverMsg.includes("canary verification required before fleet apply")) {
+        return tFn("stage6.err_canary_required");
+      }
     }
     if (err.status === 400) {
       if (serverMsg.includes("protected break-glass port cannot be shielded")) {
@@ -225,6 +255,15 @@ export function localizeApiError(
       if (serverMsg.includes("invalid security request input")) {
         return tFn("secops.err_invalid_input");
       }
+      if (serverMsg.includes("invalid stage6 request input")) {
+        return tFn("stage6.err_invalid_input");
+      }
+      if (serverMsg.includes("reserved playbook id")) {
+        return tFn("stage6.err_reserved_playbook_id");
+      }
+      if (serverMsg.includes("conflicting id and plan_id")) {
+        return tFn("stage6.err_conflicting_plan_id");
+      }
     }
     if (err.status === 404 && serverMsg.includes("deploy resource not found")) {
       return tFn("deploy.err_not_found");
@@ -234,6 +273,9 @@ export function localizeApiError(
     }
     if (err.status === 404 && serverMsg.includes("security resource not found")) {
       return tFn("secops.err_not_found");
+    }
+    if (err.status === 404 && serverMsg.includes("stage6 resource not found")) {
+      return tFn("stage6.err_not_found");
     }
     if (err.status === 413 && serverMsg.includes("backup archive exceeds size limit")) {
       return tFn("backups.err_archive_too_large");
@@ -274,6 +316,12 @@ export function localizeApiError(
       }
       if (serverMsg.includes("security vault credentials unavailable")) {
         return tFn("secops.err_vault_unavailable");
+      }
+      if (serverMsg.includes("stage6 applier unavailable")) {
+        return tFn("stage6.err_applier_unavailable");
+      }
+      if (serverMsg.includes("stage6 vault unavailable")) {
+        return tFn("stage6.err_vault_unavailable");
       }
     }
     if (err.status === 502) {

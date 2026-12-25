@@ -17,25 +17,8 @@ import {
 import type { AIProviderStatus } from "./aiApi";
 import type { AlertRule } from "./alertsApi";
 import type { BackupPolicyView } from "./backupsApi";
-import { AIPanel } from "./components/AIViews";
-import { AlertsPanel } from "./components/AlertsViews";
-import { FirstStartSetupWizard, LoginView, TOTPManagementCard } from "./components/AuthViews";
-import { BackupsPanel } from "./components/BackupsViews";
-import {
-  AuditAndJobsAdminPanel,
-  ModulesPanel,
-  NodesReadOnlyPanel,
-} from "./components/DashboardViews";
-import { DeployPanel } from "./components/DeployViews";
-import { EdgePanel } from "./components/EdgeViews";
-import { HealthPanel } from "./components/HealthViews";
-import { LogsPanel } from "./components/LogsViews";
-import { PanicPanel } from "./components/PanicViews";
-import { ConnectServerPanel, ProjectsPanel } from "./components/ProjectsAndTokensViews";
-import { SecurityPanel } from "./components/SecurityViews";
-import { StacksPanel } from "./components/StacksViews";
-import { StatusPanel } from "./components/StatusViews";
-import { WidgetsPanel } from "./components/WidgetsViews";
+import { AppTabPanels } from "./components/AppTabPanels";
+import { FirstStartSetupWizard, LoginView } from "./components/AuthViews";
 import type { DeployPipelineRecord } from "./deployApi";
 import type { EdgeRouteRecord } from "./edgeApi";
 import { useI18n } from "./i18n";
@@ -45,7 +28,7 @@ import type { PanicStateRecord } from "./panicApi";
 import { fetchShadowModuleSnapshot } from "./shadowSnapshot";
 import type { StackDefinitionRecord } from "./stacksApi";
 
-type TabID =
+export type TabID =
   | "modules"
   | "projects"
   | "nodes"
@@ -61,12 +44,13 @@ type TabID =
   | "deploy"
   | "edge"
   | "secops"
+  | "automation"
   | "enroll"
   | "audit"
   | "security";
 
 export default function App(): React.ReactElement {
-  const { t, formatNumber, localizeError } = useI18n();
+  const { t, localizeError } = useI18n();
   const [loading, setLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -111,6 +95,10 @@ export default function App(): React.ReactElement {
   const [secOpenFindings, setSecOpenFindings] = useState(0);
   const [secModuleAvailable, setSecModuleAvailable] = useState(false);
   const [secApplierAvailable, setSecApplierAvailable] = useState(false);
+  const [stage6ApplierAvailable, setStage6ApplierAvailable] = useState(false);
+  const [, setStage6PlaybookCount] = useState(0);
+  const [, setStage6BlueprintCount] = useState(0);
+  const [, setStage6UpdatePlanCount] = useState(0);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
@@ -147,6 +135,10 @@ export default function App(): React.ReactElement {
     if (snap.securityOpenFindings !== undefined) setSecOpenFindings(snap.securityOpenFindings);
     if (snap.securityModuleAvailable !== undefined) setSecModuleAvailable(snap.securityModuleAvailable);
     if (snap.securityApplierAvailable !== undefined) setSecApplierAvailable(snap.securityApplierAvailable);
+    if (snap.stage6ApplierAvailable !== undefined) setStage6ApplierAvailable(snap.stage6ApplierAvailable);
+    if (snap.stage6PlaybookCount !== undefined) setStage6PlaybookCount(snap.stage6PlaybookCount);
+    if (snap.stage6BlueprintCount !== undefined) setStage6BlueprintCount(snap.stage6BlueprintCount);
+    if (snap.stage6UpdatePlanCount !== undefined) setStage6UpdatePlanCount(snap.stage6UpdatePlanCount);
     if (snap.firstError !== null) setRawError(snap.firstError);
   }, []);
 
@@ -164,9 +156,7 @@ export default function App(): React.ReactElement {
 
       if (currentUser.role === "admin") {
         const [audRes, jobRes] = await Promise.all([
-          requestApiV2<{ ok: boolean; integrity: AuditIntegrityReport; entries: AuditEntry[] }>(
-            "/audit?limit=30"
-          ),
+          requestApiV2<{ ok: boolean; integrity: AuditIntegrityReport; entries: AuditEntry[] }>("/audit?limit=30"),
           requestApiV2<{ ok: boolean; jobs: JobRecord[]; stats: JobStats }>("/jobs?limit=30"),
         ]);
         setAuditIntegrity(audRes.integrity);
@@ -213,10 +203,7 @@ export default function App(): React.ReactElement {
 
   async function handleLogout(): Promise<void> {
     try {
-      await requestApiV2<{ ok: boolean }>("/auth/logout", {
-        method: "POST",
-        csrfToken,
-      });
+      await requestApiV2<{ ok: boolean }>("/auth/logout", { method: "POST", csrfToken });
     } catch {
       // Clear local session state regardless of transport error.
     }
@@ -225,19 +212,12 @@ export default function App(): React.ReactElement {
     await refreshAuthState();
   }
 
-  async function handleModuleAction(
-    name: string,
-    action: "start" | "stop" | "restart"
-  ): Promise<void> {
+  async function handleModuleAction(name: string, action: "start" | "stop" | "restart"): Promise<void> {
     if (!user) return;
     setBusyModule(name);
     setRawError(null);
     try {
-      await requestApiV2<{ ok: boolean }>("/modules", {
-        method: "POST",
-        csrfToken,
-        body: { name, action },
-      });
+      await requestApiV2<{ ok: boolean }>("/modules", { method: "POST", csrfToken, body: { name, action } });
       await loadDashboardData(user);
     } catch (err) {
       setRawError(err);
@@ -253,25 +233,11 @@ export default function App(): React.ReactElement {
       </div>
     );
   }
-
   if (setupRequired) {
-    return (
-      <FirstStartSetupWizard
-        onSuccess={(u, tok) => {
-          void handleAuthenticated(u, tok);
-        }}
-      />
-    );
+    return <FirstStartSetupWizard onSuccess={(u, tok) => { void handleAuthenticated(u, tok); }} />;
   }
-
   if (!user) {
-    return (
-      <LoginView
-        onSuccess={(u, tok) => {
-          void handleAuthenticated(u, tok);
-        }}
-      />
-    );
+    return <LoginView onSuccess={(u, tok) => { void handleAuthenticated(u, tok); }} />;
   }
 
   const isAdmin = user.role === "admin";
@@ -292,11 +258,7 @@ export default function App(): React.ReactElement {
         </div>
         <div className="syn-actions">
           <LanguageSwitcher />
-          <button
-            className="syn-btn"
-            type="button"
-            onClick={() => void loadDashboardData(user)}
-          >
+          <button className="syn-btn" type="button" onClick={() => void loadDashboardData(user)}>
             {t("app.refresh")}
           </button>
           <button className="syn-btn" type="button" onClick={() => void handleLogout()}>
@@ -305,203 +267,60 @@ export default function App(): React.ReactElement {
         </div>
       </header>
 
-      <nav className="syn-tabs" aria-label={t("app.nav_label")}>
-        {([
-          ["modules", t("tabs.modules", { count: formatNumber(modules.length) })],
-          ["projects", t("tabs.projects", { count: formatNumber(projects.length) })],
-          ["nodes", t("tabs.nodes", { count: formatNumber(nodes.length) })],
-          ["widgets", t("tabs.widgets", { count: formatNumber(widgets.length) })],
-          ["status", t("tabs.status", { count: formatNumber(statusPages.length) })],
-          ["health", t("tabs.health", { count: formatNumber(healthMonitors.length) })],
-          ["alerts", t("tabs.alerts", { count: formatNumber(alertRules.length) })],
-          ["logs", t("tabs.logs")],
-          ["ai", t("tabs.ai", { count: formatNumber(aiProviders.length) })],
-          ["backups", t("tabs.backups", { count: formatNumber(backupPolicies.length) })],
-          ["panic", t("tabs.panic", { count: formatNumber(panicStates.length) })],
-          ["stacks", t("tabs.stacks", { count: formatNumber(stacks.length) })],
-          ["deploy", t("tabs.deploy", { count: formatNumber(deployPipelines.length) })],
-          ["edge", t("tabs.edge", { count: formatNumber(edgeRoutes.length) })],
-          ["secops", t("tabs.secops")],
-          ...(isAdmin ? [["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] : []),
-          ["security", t("tabs.security_totp")],
-        ] as Array<[TabID, string]>).map(([id, label]) => (
-          <button key={id} type="button" className={activeTab === id ? "syn-btn syn-btn-active" : "syn-btn"} onClick={() => setActiveTab(id)}>
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      {errorMessage ? <div className="syn-alert syn-alert-err">{errorMessage}</div> : null}
-
-      {activeTab === "modules" ? (
-        <ModulesPanel
-          modules={modules}
-          isAdmin={isAdmin}
-          busyModule={busyModule}
-          onAction={handleModuleAction}
-        />
-      ) : null}
-      {activeTab === "projects" ? (
-        <ProjectsPanel
-          projects={projects}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onRefresh={() => loadDashboardData(user)}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "nodes" ? <NodesReadOnlyPanel nodes={nodes} /> : null}
-      {activeTab === "widgets" ? (
-        <WidgetsPanel
-          items={widgets}
-          moduleAvailable={widgetsModuleAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onItemsChanged={setWidgets}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "status" ? (
-        <StatusPanel
-          pages={statusPages}
-          moduleAvailable={statusModuleAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "health" ? (
-        <HealthPanel
-          monitors={healthMonitors}
-          moduleAvailable={healthModuleAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "alerts" ? (
-        <AlertsPanel
-          rules={alertRules}
-          moduleAvailable={alertsModuleAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "logs" ? (
-        <LogsPanel
-          queries={logQueries}
-          bookmarks={logBookmarks}
-          moduleAvailable={logsModuleAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "ai" ? (
-        <AIPanel
-          providers={aiProviders}
-          projects={projects}
-          moduleAvailable={aiModuleAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "backups" ? (
-        <BackupsPanel
-          policies={backupPolicies}
-          moduleAvailable={backupsModuleAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "panic" ? (
-        <PanicPanel
-          states={panicStates}
-          moduleAvailable={panicModuleAvailable}
-          actionChainValid={panicChainValid}
-          actionCount={panicActionCount}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "stacks" ? (
-        <StacksPanel
-          stacks={stacks}
-          moduleAvailable={stacksModuleAvailable}
-          dockerAvailable={stacksDockerAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "deploy" ? (
-        <DeployPanel
-          pipelines={deployPipelines}
-          moduleAvailable={deployModuleAvailable}
-          targetsAvailable={deployTargetsAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "edge" ? (
-        <EdgePanel
-          routes={edgeRoutes}
-          moduleAvailable={edgeModuleAvailable}
-          applierAvailable={edgeApplierAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "secops" ? (
-        <SecurityPanel
-          openFindingCount={secOpenFindings}
-          moduleAvailable={secModuleAvailable}
-          applierAvailable={secApplierAvailable}
-          isAdmin={isAdmin}
-          csrfToken={csrfToken}
-          onReload={loadShadowModuleData}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "enroll" && isAdmin ? (
-        <ConnectServerPanel
-          projects={projects}
-          csrfToken={csrfToken}
-          onError={setRawError}
-        />
-      ) : null}
-      {activeTab === "audit" && isAdmin ? (
-        <AuditAndJobsAdminPanel
-          integrity={auditIntegrity}
-          entries={auditEntries}
-          jobs={jobs}
-          jobStats={jobStats}
-        />
-      ) : null}
-      {activeTab === "security" ? (
-        <TOTPManagementCard
-          user={user}
-          csrfToken={csrfToken}
-          onRefreshAuth={refreshAuthState}
-        />
-      ) : null}
+      <AppTabPanels
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        user={user}
+        isAdmin={isAdmin}
+        csrfToken={csrfToken}
+        busyModule={busyModule}
+        errorMessage={errorMessage}
+        modules={modules}
+        projects={projects}
+        nodes={nodes}
+        auditIntegrity={auditIntegrity}
+        auditEntries={auditEntries}
+        jobs={jobs}
+        jobStats={jobStats}
+        widgets={widgets}
+        widgetsModuleAvailable={widgetsModuleAvailable}
+        statusPages={statusPages}
+        statusModuleAvailable={statusModuleAvailable}
+        healthMonitors={healthMonitors}
+        healthModuleAvailable={healthModuleAvailable}
+        alertRules={alertRules}
+        alertsModuleAvailable={alertsModuleAvailable}
+        logQueries={logQueries}
+        logBookmarks={logBookmarks}
+        logsModuleAvailable={logsModuleAvailable}
+        aiProviders={aiProviders}
+        aiModuleAvailable={aiModuleAvailable}
+        backupPolicies={backupPolicies}
+        backupsModuleAvailable={backupsModuleAvailable}
+        panicStates={panicStates}
+        panicModuleAvailable={panicModuleAvailable}
+        panicChainValid={panicChainValid}
+        panicActionCount={panicActionCount}
+        stacks={stacks}
+        stacksModuleAvailable={stacksModuleAvailable}
+        stacksDockerAvailable={stacksDockerAvailable}
+        deployPipelines={deployPipelines}
+        deployModuleAvailable={deployModuleAvailable}
+        deployTargetsAvailable={deployTargetsAvailable}
+        edgeRoutes={edgeRoutes}
+        edgeModuleAvailable={edgeModuleAvailable}
+        edgeApplierAvailable={edgeApplierAvailable}
+        secOpenFindings={secOpenFindings}
+        secModuleAvailable={secModuleAvailable}
+        secApplierAvailable={secApplierAvailable}
+        stage6ApplierAvailable={stage6ApplierAvailable}
+        onWidgetsChanged={setWidgets}
+        onModuleAction={handleModuleAction}
+        onRefreshDashboard={() => loadDashboardData(user)}
+        onReloadShadow={loadShadowModuleData}
+        onRefreshAuth={refreshAuthState}
+        onError={setRawError}
+      />
     </div>
   );
 }

@@ -31,12 +31,14 @@ function makeHelpers({
   deploySeeded,
   edgeSeeded,
   securitySeeded,
+  stage6Seeded,
   checkBackupSecretLeak,
   checkPanicSecretLeak,
   checkStacksSecretLeak,
   checkDeploySecretLeak,
   checkEdgeSecretLeak,
   checkSecuritySecretLeak,
+  checkStage6SecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -53,6 +55,7 @@ function makeHelpers({
     deploySeeded,
     edgeSeeded,
     securitySeeded,
+    stage6Seeded,
     hasBackupSecretLeak: async () =>
       Boolean(
         checkBackupSecretLeak?.(
@@ -86,6 +89,12 @@ function makeHelpers({
     hasSecuritySecretLeak: async () =>
       Boolean(
         checkSecuritySecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasStage6SecretLeak: async () =>
+      Boolean(
+        checkStage6SecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -169,12 +178,14 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     deploySeeded: ctx.deploySeeded,
     edgeSeeded: ctx.edgeSeeded,
     securitySeeded: ctx.securitySeeded,
+    stage6Seeded: ctx.stage6Seeded,
     checkBackupSecretLeak: ctx.checkBackupSecretLeak,
     checkPanicSecretLeak: ctx.checkPanicSecretLeak,
     checkStacksSecretLeak: ctx.checkStacksSecretLeak,
     checkDeploySecretLeak: ctx.checkDeploySecretLeak,
     checkEdgeSecretLeak: ctx.checkEdgeSecretLeak,
     checkSecuritySecretLeak: ctx.checkSecuritySecretLeak,
+    checkStage6SecretLeak: ctx.checkStage6SecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -671,6 +682,50 @@ export function secopsRoleCheck(rows, seedFacts) {
     id: "secops-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectScores} score(s), ${expectTargets} LAPI target(s), ${expectFim} FIM baseline(s), ${expectBlocklist} blocklist, ${expectFindings} finding(s) + CRUD/probe/eval/resolve controls and 0 leaked secrets/URLs (${adminOk ? "ok" : "mismatch"}); operator sees identical tables/scores read-only with 0 mutating controls and 0 leaked secrets/URLs (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees Automation CRUD/run/rotate/deploy/apply/governance controls; operator sees identical tables read-only with 0 mutating controls or webhook/blueprint secret leaks. */
+export function automationRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "automation" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  const s6 = seedFacts?.stage6;
+  if (!s6?.playbooks || admin.length === 0 || operator.length === 0) return null;
+  const expectDeps = s6.blueprints ?? 1;
+  const expectPbs = s6.playbooks;
+  const expectUpds = s6.updatePlans ?? 0;
+  const expectProjRows = 1 + (s6.projectNodes ?? 0) + (s6.cartridges ?? 0) + (s6.lexiconDocs ?? 0);
+  const sharedOk = (f) =>
+    f.blueprints >= expectDeps &&
+    f.playbooks === expectPbs &&
+    f.updatePlans === expectUpds &&
+    f.projectRows >= expectProjRows &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newPlaybookButtons === 1 &&
+      f.runButtons === expectPbs &&
+      f.rotateButtons === expectPbs &&
+      f.editButtons === expectPbs &&
+      f.deleteButtons >= expectPbs &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newPlaybookButtons === 0 &&
+      f.runButtons === 0 &&
+      f.rotateButtons === 0 &&
+      f.editButtons === 0 &&
+      f.deleteButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "automation-role-rbac",
+    ok: adminOk && operatorOk,
+    detail: `admin sees ${expectDeps} blueprint dep(s), ${expectPbs} playbook(s), ${expectUpds} update plan(s), >=${expectProjRows} project governance row(s) + CRUD/run/rotate/apply controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked secrets (${operatorOk ? "ok" : "mismatch"})`,
   };
 }
 
