@@ -243,6 +243,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Deploy:    domain.deploy,
 		Edge:      domain.edge,
 		Security:  domain.security,
+		Stage6:    domain.stage6,
 		Secrets:   v,
 		Version:   version,
 		StartedAt: time.Now().UTC(),
