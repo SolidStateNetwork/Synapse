@@ -37,3 +37,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-038](./BLACKBOX-BB-038.md) — rotated unchanged during the P7 Slice 2c opt-in `synapse module deploy` CLI/supervisor wiring, closed-by-default `TargetApplier`, authenticated `/api/v2/deploy/*` shadow API, and compiled-binary canary-pass + auto-rollback smoke test delivery.
 - [BB-039](./BLACKBOX-BB-039.md) — rotated unchanged during the first-party multi-slice roadmap orchestration skill (`synapse-orchestrator`) delivery.
 - [BB-040 to BB-041](./BLACKBOX-BB-040-to-BB-041.md) — rotated unchanged during the P7 Slice 2d bilingual embedded Deploy shadow tab and `276/276` `ui-check` delivery.
+- [BB-042 to BB-045](./BLACKBOX-BB-042-to-BB-045.md) — rotated unchanged during the P7 Slice 3a `ADR-036` and stateless `module.v1` edge control engine (`modules/edge`, `52`nd Go package) delivery.
