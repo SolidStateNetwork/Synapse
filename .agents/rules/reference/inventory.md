@@ -43,7 +43,7 @@ Total: 38 pinned skills.
 
 ## Decisions
 
-Rebuild ADR files: 31.
+Rebuild ADR files: 32.
 Canonical decisions and acceptance status: [docs/DECISIONS.md](../../../docs/DECISIONS.md).
 Foundational decisions remain in memory/BLACKBOX.md.
 
@@ -78,6 +78,7 @@ Foundational decisions remain in memory/BLACKBOX.md.
 - [ADR-035-p7-canary-application-deploy-module-and-rollback-contract](../../../docs/adr/ADR-035-p7-canary-application-deploy-module-and-rollback-contract.md)
 - [ADR-036-p7-edge-control-adapters-and-certificate-monitor](../../../docs/adr/ADR-036-p7-edge-control-adapters-and-certificate-monitor.md)
 - [ADR-037-p7-security-posture-fim-and-crowdsec-lapi-boundary](../../../docs/adr/ADR-037-p7-security-posture-fim-and-crowdsec-lapi-boundary.md)
+- [ADR-038-p7c-stage6-blueprints-playbooks-update-and-mcp-bridge](../../../docs/adr/ADR-038-p7c-stage6-blueprints-playbooks-update-and-mcp-bridge.md)
 
 ## Verification evidence
 
