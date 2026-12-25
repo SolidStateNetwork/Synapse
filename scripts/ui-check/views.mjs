@@ -18,6 +18,7 @@ export const TAB_LABELS = {
   backups: "tabs.backups",
   panic: "tabs.panic",
   stacks: "tabs.stacks",
+  deploy: "tabs.deploy",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -1415,6 +1416,127 @@ export const VIEWS = [
       const val = await h.page.locator("#stacks-remove-approval-id").inputValue();
       if (val !== "") {
         throw new Error("Closing stacks ConfirmModal must clear #stacks-remove-approval-id");
+      }
+    },
+  },
+  {
+    id: "deploy",
+    phase: "session",
+    roles: BOTH,
+    tab: "deploy",
+    seeded: true,
+    description: "Canary Deploy shadow tab with pipelines, releases, canary checks, rollbacks, and strict admin/operator RBAC",
+    labels: [
+      "deploy.title",
+      "deploy.pipelines_title",
+      "deploy.releases_title",
+      "deploy.canary_title",
+      "deploy.rollbacks_title",
+      "deploy.action_create_new",
+      "deploy.action_edit",
+      "deploy.action_delete",
+      "deploy.rollout_submit",
+      "deploy.rollback_submit",
+      "deploy.topology_sign_button",
+      "deploy.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("deploy");
+      await heading(h, "deploy.title");
+      await heading(h, "deploy.pipelines_title");
+      await heading(h, "deploy.releases_title", { exact: false });
+      await heading(h, "deploy.canary_title", { exact: false });
+      await heading(h, "deploy.rollbacks_title", { exact: false });
+      if (h.seeded && h.deploySeeded !== false) {
+        const sel = h.page.locator("#deploy-select");
+        if ((await sel.inputValue()) !== "core-portal-prod") {
+          await sel.selectOption("core-portal-prod");
+        }
+        await h.page.locator("section[aria-labelledby=deploy-pipelines-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=deploy-releases-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=deploy-canary-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=deploy-rollbacks-heading] tbody tr td[data-label]").first().waitFor();
+        const relText = (await h.page.locator("section[aria-labelledby=deploy-releases-heading]").textContent()) ?? "";
+        if (!relText.includes("[REDACTED_SECRET]")) {
+          throw new Error("Expected [REDACTED_SECRET] in deploy releases summary");
+        }
+        if (await h.hasDeploySecretLeak()) {
+          throw new Error("Seeded deploy secret leaked into Deploy DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const pipeSection = h.page.locator("section[aria-labelledby=deploy-pipelines-heading]");
+      const relSection = h.page.locator("section[aria-labelledby=deploy-releases-heading]");
+      const chkSection = h.page.locator("section[aria-labelledby=deploy-canary-heading]");
+      const rbSection = h.page.locator("section[aria-labelledby=deploy-rollbacks-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      return {
+        pipelines: await countRows(pipeSection),
+        releases: await countRows(relSection),
+        canaryChecks: await countRows(chkSection),
+        rollbacks: await countRows(rbSection),
+        rawSecretLeaks: Number(await h.hasDeploySecretLeak()),
+        newButtons: await h.page.locator("#deploy-new-btn").count(),
+        editButtons: await pipeSection.getByRole("button", { name: h.re("deploy.action_edit") }).count(),
+        deleteButtons: await pipeSection.getByRole("button", { name: h.re("deploy.action_delete") }).count(),
+        rolloutButtons: await h.page.getByRole("button", { name: h.re("deploy.rollout_submit") }).count(),
+        rollbackButtons: await h.page.locator("#deploy-rollback-btn").count(),
+        topologySignButtons: await h.page.getByRole("button", { name: h.re("deploy.topology_sign_button") }).count(),
+        operatorHint: await h.page.getByText(h.re("deploy.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "deploy-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "deploy",
+    seeded: true,
+    description: "Deploy pipeline edit form opened from the pipelines table (Escape closes cleanly)",
+    labels: ["deploy.action_edit", "deploy.form_edit_title"],
+    prepare: async (h) => {
+      await h.tab("deploy");
+      const pipeSection = h.page.locator("section[aria-labelledby=deploy-pipelines-heading]");
+      await pipeSection.getByRole("button", { name: h.re("deploy.action_edit") }).first().click();
+      await h.page.locator("#deploy-form-name").waitFor();
+      await heading(h, "deploy.form_edit_title", { exact: false });
+      if (await h.hasDeploySecretLeak()) {
+        throw new Error("Seeded deploy secret leaked into deploy-edit DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await h.page.locator("#deploy-form-name").press("Escape");
+      await h.page.locator("#deploy-form-name").waitFor({ state: "hidden" });
+    },
+  },
+  {
+    id: "deploy-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "deploy",
+    seeded: true,
+    description: "Manual rollback ConfirmModal for core-portal-prod (clears approval ID on Escape without echoing)",
+    labels: ["deploy.rollback_submit"],
+    prepare: async (h) => {
+      await h.tab("deploy");
+      await h.page.locator("#deploy-select").selectOption("core-portal-prod");
+      await h.page.locator("#deploy-rollback-approval-id").fill("apr-check-rb-01");
+      await openDialog(h, h.page.locator("#deploy-rollback-btn"));
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (dialogText.includes("apr-check-rb-01")) {
+        throw new Error("ConfirmModal must never echo the entered rollback approval ID");
+      }
+      if (await h.hasDeploySecretLeak()) {
+        throw new Error("Seeded deploy secret leaked into deploy-confirm DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await closeDialog(h);
+      const val = await h.page.locator("#deploy-rollback-approval-id").inputValue();
+      if (val !== "") {
+        throw new Error("Closing deploy ConfirmModal must clear #deploy-rollback-approval-id");
       }
     },
   },

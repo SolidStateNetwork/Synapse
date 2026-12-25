@@ -143,6 +143,12 @@ export function localizeApiError(
       if (serverMsg.includes("missing required stack environment variable")) {
         return tFn("stacks.err_missing_env_var");
       }
+      if (serverMsg.includes("deploy rollout validation failed")) {
+        return tFn("deploy.err_validation_failed");
+      }
+      if (serverMsg.includes("invalid topology bundle signature")) {
+        return tFn("deploy.err_topology_signature_invalid");
+      }
     }
     if (err.status === 409) {
       if (serverMsg.includes("replayed break-glass TOTP code")) {
@@ -163,6 +169,18 @@ export function localizeApiError(
       if (serverMsg.includes("stack resource limit reached")) {
         return tFn("stacks.err_capacity");
       }
+      if (serverMsg.includes("approval required for TIER_3_SUPERVISED deploy operation")) {
+        return tFn("deploy.err_approval_required");
+      }
+      if (serverMsg.includes("deploy resource conflict")) {
+        return tFn("deploy.err_conflict");
+      }
+      if (serverMsg.includes("deploy resource limit reached")) {
+        return tFn("deploy.err_capacity");
+      }
+      if (serverMsg.includes("no rollback baseline available")) {
+        return tFn("deploy.err_no_rollback_baseline");
+      }
     }
     if (err.status === 400) {
       if (serverMsg.includes("protected break-glass port cannot be shielded")) {
@@ -171,6 +189,12 @@ export function localizeApiError(
       if (serverMsg.includes("break-glass TOTP code required")) {
         return tFn("panic.err_totp_required");
       }
+      if (serverMsg.includes("invalid deploy request input")) {
+        return tFn("deploy.err_invalid_input");
+      }
+    }
+    if (err.status === 404 && serverMsg.includes("deploy resource not found")) {
+      return tFn("deploy.err_not_found");
     }
     if (err.status === 413 && serverMsg.includes("backup archive exceeds size limit")) {
       return tFn("backups.err_archive_too_large");
@@ -191,9 +215,23 @@ export function localizeApiError(
       if (serverMsg.includes("stack secret store unavailable")) {
         return tFn("stacks.err_secret_store_unavailable");
       }
+      if (serverMsg.includes("deploy target nodes unavailable")) {
+        return tFn("deploy.err_targets_unavailable");
+      }
+      if (serverMsg.includes("deploy signing key unavailable")) {
+        return tFn("deploy.err_signing_key_unavailable");
+      }
     }
-    if (err.status === 502 && serverMsg.includes("stack runtime operation failed")) {
-      return tFn("stacks.err_runtime_failed");
+    if (err.status === 502) {
+      if (serverMsg.includes("stack runtime operation failed")) {
+        return tFn("stacks.err_runtime_failed");
+      }
+      if (serverMsg.includes("deploy target rollback failed")) {
+        return tFn("deploy.err_rollback_failed");
+      }
+      if (serverMsg.includes("deploy target operation failed")) {
+        return tFn("deploy.err_target_failed");
+      }
     }
     return err.serverError || err.message;
   }

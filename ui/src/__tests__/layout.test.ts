@@ -26,6 +26,9 @@ const panicViews = readFileSync(new URL("../components/PanicViews.tsx", import.m
 const panicForms = readFileSync(new URL("../components/PanicForms.tsx", import.meta.url), "utf8");
 const stacksViews = readFileSync(new URL("../components/StacksViews.tsx", import.meta.url), "utf8");
 const stacksForms = readFileSync(new URL("../components/StacksForms.tsx", import.meta.url), "utf8");
+const deployViews = readFileSync(new URL("../components/DeployViews.tsx", import.meta.url), "utf8");
+const deployForms = readFileSync(new URL("../components/DeployForms.tsx", import.meta.url), "utf8");
+const deployActionsForms = readFileSync(new URL("../components/DeployActionsForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -38,6 +41,7 @@ const tableSources: Record<string, string> = {
   "BackupsViews.tsx": backupsViews,
   "PanicViews.tsx": panicViews,
   "StacksViews.tsx": stacksViews,
+  "DeployViews.tsx": deployViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -388,6 +392,37 @@ test("StacksViews and StacksForms enforce stacked tables, focusable regions, /v-
   assert.match(stacksViews, /<ConfirmModal\b/);
   assert.match(stacksForms, /pattern=\{STACK_SLUG_PATTERN\}/);
   assert.match(stacksForms, /pattern=\{STACK_ENV_KEY_PATTERN\}/);
+});
+
+test("DeployViews, DeployForms, and DeployActionsForms enforce 4 stacked tables, focusable regions, /v-valid patterns, prefixed names, ConfirmModal, zero hex, and zero window.confirm", () => {
+  for (const [name, src] of [
+    ["DeployViews.tsx", deployViews],
+    ["DeployForms.tsx", deployForms],
+    ["DeployActionsForms.tsx", deployActionsForms],
+  ] as const) {
+    assert.doesNotMatch(src, /\bconfirm\s*\(/, `${name}: window.confirm forbidden`);
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${name}: raw hex forbidden`);
+    assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${name}: raw HTML injection forbidden`);
+    assert.doesNotMatch(
+      src,
+      /\bname="(?:contains|id|name|target|action|method|elements|submit|reset)"/,
+      `${name}: inputs must use prefixed deploy_* names`
+    );
+  }
+  const tables = deployViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 4, "expected pipelines, releases, canary checks, and rollbacks tables in DeployViews");
+  for (const table of tables) assert.match(table, /syn-table\s+syn-table-stack/);
+  const wraps = deployViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 4, "expected four focusable scroll wrappers in DeployViews");
+  for (const wrap of wraps) {
+    assert.match(wrap, /role="region"/);
+    assert.match(wrap, /tabIndex=\{0\}/);
+    assert.match(wrap, /aria-label=/);
+  }
+  assert.match(deployViews, /syn-mono syn-ref syn-project-id/);
+  assert.match(deployViews, /<ConfirmModal\b/);
+  assert.match(deployForms, /pattern=\{DEPLOY_SLUG_PATTERN\}/);
+  assert.match(deployActionsForms, /pattern=\{DEPLOY_SHA256_PATTERN\}/);
 });
 
 test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {

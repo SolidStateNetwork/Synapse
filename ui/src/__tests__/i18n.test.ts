@@ -532,3 +532,42 @@ test("P7 Slice 1d Stacks catalog: bilingual stacks.* keys, shadow copy, and exac
     }
   }
 });
+
+test("P7 Slice 2d Deploy catalog: bilingual keys, shadow copy, no modal secret leak, and error map", () => {
+  const tDe = (k: string, p?: Record<string, string | number>) => translate("de", k, p);
+  const tEn = (k: string, p?: Record<string, string | number>) => translate("en", k, p);
+  for (const key of ["tabs.deploy", "deploy.title", "deploy.shadow_banner", "deploy.module_unavailable", "deploy.targets_unavailable", "deploy.operator_hint", "deploy.pipelines_title", "deploy.releases_title", "deploy.canary_title", "deploy.rollbacks_title", "deploy.confirm_rollback_body", "deploy.confirm_delete_body"]) {
+    assert.ok(key in en && key in de, `missing deploy key ${key}`);
+  }
+  for (const token of [/ADR-013/, /ADR-018/, /ADR-035/, /P7/, /\[REDACTED_SECRET\]/]) {
+    assert.match(en["deploy.shadow_banner"], token);
+    assert.match(de["deploy.shadow_banner"], token);
+  }
+  for (const ph of extractPlaceholders(en["deploy.confirm_rollback_body"])) {
+    assert.ok(!/approval|secret|token|key/i.test(ph), `forbidden modal placeholder: ${ph}`);
+  }
+  const cases: Array<[number, string, keyof typeof en]> = [
+    [400, "invalid deploy request input", "deploy.err_invalid_input"],
+    [404, "deploy resource not found", "deploy.err_not_found"],
+    [409, "approval required for TIER_3_SUPERVISED deploy operation", "deploy.err_approval_required"],
+    [409, "deploy resource conflict", "deploy.err_conflict"],
+    [409, "deploy resource limit reached", "deploy.err_capacity"],
+    [409, "no rollback baseline available", "deploy.err_no_rollback_baseline"],
+    [422, "deploy rollout validation failed", "deploy.err_validation_failed"],
+    [422, "invalid topology bundle signature", "deploy.err_topology_signature_invalid"],
+    [503, "deploy module unavailable", "error.module_not_running"],
+    [503, "deploy target nodes unavailable", "deploy.err_targets_unavailable"],
+    [503, "deploy signing key unavailable", "deploy.err_signing_key_unavailable"],
+    [502, "deploy target rollback failed", "deploy.err_rollback_failed"],
+    [502, "deploy target operation failed", "deploy.err_target_failed"],
+  ];
+  for (const [status, serverError, expectedKey] of cases) {
+    const err = new ApiV2Error(serverError, { status, serverError });
+    assert.equal(localizeApiError(err, tDe), de[expectedKey]);
+    assert.equal(localizeApiError(err, tEn), en[expectedKey]);
+    if (status === 422) {
+      assert.notEqual(localizeApiError(err, tEn), en["error.http_401"]);
+      assert.notEqual(localizeApiError(err, tDe), de["error.http_401"]);
+    }
+  }
+});

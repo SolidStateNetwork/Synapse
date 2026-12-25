@@ -20,6 +20,7 @@ import {
   parseSetupTokenPath,
   randomInternalToken,
   startFakeAIServer,
+  startFakeDeployRuntimeServer,
   startFakeGatewayServer,
   startFakePBSServer,
   startFakeStacksRuntimeServer,
@@ -365,6 +366,32 @@ test("startFakeStacksRuntimeServer handles /docker-available, /apply, /container
 
     const after = await (await fetch(`${rt.url}/containers?node_id=local-node&stack_id=edge-cache`)).json();
     assert.deepEqual(after.containers, []);
+  } finally {
+    await rt.close();
+  }
+});
+
+test("startFakeDeployRuntimeServer handles /targets-available, /apply, /canary-ok, /canary-fail, and 404", async () => {
+  const rt = await startFakeDeployRuntimeServer();
+  try {
+    assert.match(rt.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    const avail = await (await fetch(`${rt.url}/targets-available`)).json();
+    assert.equal(avail.available, true);
+
+    const applyRes = await fetch(`${rt.url}/apply`, { method: "POST" });
+    assert.equal(applyRes.status, 200);
+    assert.equal((await applyRes.json()).ok, true);
+
+    const okRes = await fetch(`${rt.url}/canary-ok`);
+    assert.equal(okRes.status, 200);
+    assert.equal((await okRes.json()).status, "ok");
+
+    const failRes = await fetch(`${rt.url}/canary-fail`);
+    assert.equal(failRes.status, 503);
+    assert.equal((await failRes.json()).status, "unhealthy");
+
+    const missing = await fetch(`${rt.url}/unknown`);
+    assert.equal(missing.status, 404);
   } finally {
     await rt.close();
   }

@@ -1,6 +1,6 @@
 # ADR-035: P7 Stateless Canary Application Deploy Module and Automatic Rollback Contract
 
-- **Status:** Accepted (`Slice 2a–2c`: stateless `modules/deploy`, Core `0014_p7_deploy.sql` + `internal/deploysvc`, opt-in `synapse module deploy`, closed-by-default `TargetApplier`, authenticated `"mode": "shadow"` `/api/v2/deploy/*` API & compiled-binary smoke test; embedded UI follows in `Slice 2d`)
+- **Status:** Accepted (`Slice 2a–2d`: stateless `modules/deploy`, Core `0014_p7_deploy.sql` + `internal/deploysvc`, opt-in `synapse module deploy`, closed-by-default `TargetApplier`, authenticated `"mode": "shadow"` `/api/v2/deploy/*` API, compiled-binary smoke test & bilingual embedded Deploy shadow tab)
 - **Date:** 2026-12-22
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `N4`, `N7`, `ADR-002`, `ADR-004`, `ADR-013`, `ADR-018`, `ADR-027`, `ADR-033`, `ADR-034`, `docs/contracts/module.v1.md`
@@ -21,7 +21,7 @@ Phase `P7` replaces legacy application deploy CLIs for customer web applications
    - **`Slice 2a`:** `ADR-035` and stateless `modules/deploy` (`50`th first-party Go package; default `--modules` stays `echo`).
    - **`Slice 2b`:** Forward-only SQLite migration `0014_p7_deploy.sql` (`deploy_pipelines`, `deploy_releases`, `deploy_canary_checks`, `deploy_rollbacks`) and taboo-safe `internal/deploysvc` emitting `deploy.{started,canary.passed,failed,rolled_back}`.
    - **`Slice 2c`:** Opt-in `synapse module deploy` CLI/supervisor wiring, authenticated `"mode": "shadow"` `/api/v2/deploy/*` shadow API, and compiled-binary canary-pass + auto-rollback smoke test.
-   - **`Slice 2d`:** Bilingual (`de`/`en`, informal `"du"`) embedded Deploy shadow tab (`ui/` -> `internal/ui/static/`).
+   - **`Slice 2d`:** Bilingual (`de`/`en`, informal `"du"`, `165` new keys / `1509` total) embedded Deploy shadow tab (`ui/` -> `internal/ui/static/`, `276/276 clean` `scripts/ui-check/` Playwright + WCAG 2.1 AA `axe` checks).
    - **Coexistence:** `ADR-034` (`modules/stacks`) governs single-host/node declarative Compose stack definitions, `ADR-035` (`modules/deploy`) orchestrates staged multi-node application release rollouts, canary health checks, signed topology drift verification, and automatic/1-click rollbacks, and post-`P10` `ADR-033` (`P11` `modules/workloads`) adds top-down DMZ hypervisor/LXC/ZFS orchestration without conflict.
 
 ## Consequences

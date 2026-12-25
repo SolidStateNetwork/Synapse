@@ -290,8 +290,10 @@ export async function seedInstance(
     pbsBaseUrl = "",
     pbsAuthId = "",
     pbsAuthSecret = "",
+    fakeDeployUrl = "",
     onPanicSecrets = null,
     onStacksSecrets = null,
+    onDeploySecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -306,6 +308,7 @@ export async function seedInstance(
   const backupEnabled = !modules || modules.includes("backup");
   const panicEnabled = !modules || modules.includes("panic");
   const stacksEnabled = !modules || modules.includes("stacks");
+  const deployEnabled = !modules || modules.includes("deploy");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
@@ -325,6 +328,10 @@ export async function seedInstance(
   let stacks = 0;
   let stackRevisions = 0;
   let stackDeployments = 0;
+  let deployPipelines = 0;
+  let deployReleases = 0;
+  let deployCanaryChecks = 0;
+  let deployRollbacks = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -580,6 +587,74 @@ export async function seedInstance(
     }
   }
 
+  if (deployEnabled && fakeDeployUrl) {
+    const edgeDeploySecret = randomPassword();
+    const prodDeploySecret = randomPassword();
+    try {
+      await api.call("POST", "/api/v2/deploy/pipelines", {
+        id: "edge-web-stage",
+        project_id: "edge-lab",
+        name: "Edge Web Stage",
+        environment: "staging",
+        strategy: "canary",
+        target_nodes: ["edge-node-01"],
+        canary_probe: { url: `${fakeDeployUrl}/canary-ok`, method: "GET", expected_status: 200 },
+        auto_rollback: true,
+      });
+      const edgeRel = await api.call("POST", "/api/v2/deploy/pipelines/edge-web-stage/rollout", {
+        artifact_ref: `ghcr.io/example/edge-web@sha256:${"1".repeat(64)}`,
+        artifact_sha256: "1".repeat(64),
+        summary: `deploy v1 token=${edgeDeploySecret}`,
+      });
+      const edgeSummary = String(edgeRel?.release?.summary ?? "");
+      if (!edgeSummary.includes("[REDACTED_SECRET]") || edgeSummary.includes(edgeDeploySecret)) {
+        throw new SeedError("edge-web-stage release summary was not scrubbed");
+      }
+
+      await api.call("POST", "/api/v2/deploy/pipelines", {
+        id: "core-portal-prod",
+        project_id: "observability",
+        name: "Core Portal Prod",
+        environment: "prod",
+        strategy: "canary",
+        target_nodes: ["edge-node-01", "app-node-02"],
+        canary_nodes: ["edge-node-01"],
+        canary_count: 1,
+        canary_probe: { url: `${fakeDeployUrl}/canary-ok`, method: "GET", expected_status: 200 },
+        auto_rollback: true,
+      });
+      const prodRel1 = await api.call("POST", "/api/v2/deploy/pipelines/core-portal-prod/rollout", {
+        artifact_ref: `ghcr.io/example/core-portal@sha256:${"2".repeat(64)}`,
+        artifact_sha256: "2".repeat(64),
+        autonomy_tier: "TIER_3_SUPERVISED",
+        approval_id: "apr-seed-deploy-01",
+        summary: `deploy prod v1 token=${prodDeploySecret}`,
+      });
+      const prodSummary = String(prodRel1?.release?.summary ?? "");
+      if (!prodSummary.includes("[REDACTED_SECRET]") || prodSummary.includes(prodDeploySecret)) {
+        throw new SeedError("core-portal-prod release summary was not scrubbed");
+      }
+      await api.call("PATCH", "/api/v2/deploy/pipelines/core-portal-prod", {
+        canary_probe: { url: `${fakeDeployUrl}/canary-fail`, method: "GET", expected_status: 200 },
+      });
+      await api.call("POST", "/api/v2/deploy/pipelines/core-portal-prod/rollout", {
+        artifact_ref: `ghcr.io/example/core-portal@sha256:${"3".repeat(64)}`,
+        artifact_sha256: "3".repeat(64),
+        autonomy_tier: "TIER_3_SUPERVISED",
+        approval_id: "apr-seed-deploy-02",
+        summary: "deploy prod v2 canary failure drill",
+      });
+
+      onDeploySecrets?.([edgeDeploySecret, prodDeploySecret]);
+      deployPipelines = 2;
+      deployReleases = 2;
+      deployCanaryChecks = 2;
+      deployRollbacks = 1;
+    } catch (err) {
+      throw new SeedError(redact(err.message, [edgeDeploySecret, prodDeploySecret]));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -623,5 +698,9 @@ export async function seedInstance(
     stacks,
     stackRevisions,
     stackDeployments,
+    deployPipelines,
+    deployReleases,
+    deployCanaryChecks,
+    deployRollbacks,
   };
 }
