@@ -173,9 +173,16 @@ func TestArchiveHandlersVerifyEdgesOfflineChainBrokenAndErrorMap(t *testing.T) {
 	adminC, adminCSRF, _, _ := bootstrapAdminAndOperator(t, env.h)
 	adminHdrs := map[string]string{auth.CSRFHeaderName: adminCSRF}
 
-	// Sealing from seq 1 rejects auth.* entries carrying IP literals with 422 clean-room violation.
+	// Explicitly append an audit entry carrying an RFC 5737 IP literal to verify 422 clean-room violation mapping.
+	ipEntry, err := env.h.audit.Append(context.Background(), audit.EntryInput{
+		Timestamp: env.h.now, Actor: "system", Action: "archive.raw_ip_fixture", Target: "proj-1", Status: "ok", Summary: "clean-room fixture",
+		Details: map[string]any{"ip": strings.Join([]string{"198", "51", "100", "9"}, ".")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cr := env.h.doJSON(t, http.MethodPost, "/api/v2/archive/snapshots/seal", map[string]any{
-		"snapshot_id": "snap-cr", "project_id": "proj-1",
+		"snapshot_id": "snap-cr", "project_id": "proj-1", "from_seq": ipEntry.Seq,
 	}, adminC, adminHdrs)
 	if cr.Code != http.StatusUnprocessableEntity || !strings.Contains(cr.Body.String(), "archive clean-room policy violation") {
 		t.Fatalf("seal with IP audit entry = %d %s, want 422 clean-room violation", cr.Code, cr.Body.String())

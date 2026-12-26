@@ -35,10 +35,10 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*AuthResult, err
 		_, _ = s.audit.Append(ctx, audit.EntryInput{
 			Actor:   "anonymous",
 			Action:  "auth.login_rate_limited",
-			Target:  "users/" + username,
+			Target:  auditUserTarget(username),
 			Status:  "denied",
 			Summary: "Throttled excessive failed login attempts",
-			Details: map[string]any{"ip": req.IPAddress, "retry_after_sec": retrySec},
+			Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress), "retry_after_sec": retrySec},
 		})
 		return nil, &RateLimitError{RetryAfterSec: retrySec}
 	}
@@ -51,10 +51,10 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*AuthResult, err
 			_, _ = s.audit.Append(ctx, audit.EntryInput{
 				Actor:   "anonymous",
 				Action:  "auth.login",
-				Target:  "users/" + username,
+				Target:  auditUserTarget(username),
 				Status:  "denied",
 				Summary: "Login failed (unknown username)",
-				Details: map[string]any{"ip": req.IPAddress},
+				Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress)},
 			})
 			return nil, ErrInvalidCredentials
 		}
@@ -70,7 +70,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*AuthResult, err
 			Target:  "users/" + user.Username,
 			Status:  "denied",
 			Summary: "Login failed (invalid password)",
-			Details: map[string]any{"ip": req.IPAddress},
+			Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress)},
 		})
 		return nil, ErrInvalidCredentials
 	}
@@ -84,7 +84,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*AuthResult, err
 				Target:  "users/" + user.Username,
 				Status:  "denied",
 				Summary: "Login failed (invalid or missing second factor)",
-				Details: map[string]any{"ip": req.IPAddress},
+				Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress)},
 			})
 			return nil, err
 		}
@@ -101,7 +101,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*AuthResult, err
 		Target:  "users/" + user.Username,
 		Status:  "ok",
 		Summary: "User authenticated",
-		Details: map[string]any{"ip": req.IPAddress, "role": user.Role, "mfa": user.TOTPEnabled},
+		Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress), "role": user.Role, "mfa": user.TOTPEnabled},
 	})
 	return res, nil
 }
