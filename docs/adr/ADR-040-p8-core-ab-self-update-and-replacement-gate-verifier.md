@@ -1,6 +1,6 @@
 # ADR-040: P8 Core A/B Self-Updater (`internal/coreupdate`) and Read-Only Replacement-Gate Readiness Suite (`internal/gatecheck`)
 
-- **Status:** Accepted (Slice 2a–2b; Slice 2c–2d scheduled)
+- **Status:** Accepted (Slice 2a–2c; Slice 2d scheduled)
 - **Date:** 2026-12-26
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `D1`, `D7`, `E16`, `E17`, `N4`, `R7`, `R21`, `ADR-002`, `ADR-004`, `ADR-018`, `ADR-020`, `ADR-021`, `ADR-026`–`ADR-039`, `docs/ROADMAP.md` §4, `docs/OPEN-QUESTIONS.md`
@@ -30,15 +30,16 @@ Deliver Wave 2C (`P8 Slice 2a–2d`) with zero `go.mod`/`go.sum` changes and zer
 
 ### 3. Slice 2c — CLI, HTTP API (`0` Diff in `modules_wiring.go`) & Binary Smoke Test
 
-- **CLI (`cmd/synapse/{main,update_cmd,gate_cmd}.go`):** Repeatable `--pubkey`/`--pubkey-file` combine into a `minisign.KeyRing`; URL rules match HTTP API; CLI `update` mutations persist to `core_update_events` + `audit_logs` when DB exists. `synapse gate evaluate` exits `0` on valid report (including `overall_verdict:"blocked"`) and `1` on runtime/input error. `/api/v2/core-update` manages the Core binary itself (distinct from Stage 6 `/api/v2/system-update` multi-node plans).
+- **CLI (`cmd/synapse/{main,update_cmd,update_cmd_helpers,gate_cmd}.go`):** Repeatable `--pubkey`/`--pubkey-file` (plus optional `SYNAPSE_COREUPDATE_MINISIGN_PUB`, `_FILE`, `_ALLOW_LOOPBACK_HTTP`, `_CHANNEL`) combine into a `minisign.KeyRing`; URL, pre-trim rollback reason, and error-classification rules (`ErrUpstreamHTTP` + all 20 sentinels) match the HTTP API; CLI `update` mutations persist to `core_update_events` + `audit_logs` via detached 5s context when `synapse.db` exists. `synapse update status` avoids creating missing `--data-dir`; `synapse update confirm --healthz-url` caps `--timeout` at `60s`. `synapse gate {status,evaluate,export}` exits `0` on valid report (including `overall_verdict:"blocked"`) and `1` on runtime/input error. `/api/v2/core-update` manages the Core binary itself (distinct from Stage 6 `/api/v2/system-update` multi-node plans) and sets `Cache-Control: no-store` directly without `healthResponseWriter` `"mode":"shadow"` wrapping. Smoke test: `cmd/synapse/update_gate_smoke_test.go`.
 
 | Route | Methods | Role | Status Codes |
 | :--- | :--- | :--- | :--- |
-| `/api/v2/core-update`, `/api/v2/core-update/status`, `/events` | `GET` | `operator`/`admin` | `200`, `400`, `401`, `405`, `503` |
-| `/api/v2/core-update/{check,stage,apply,confirm,rollback}` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `405`, `409`, `413`, `422` (never `401`), `503` |
-| `/api/v2/gates`, `/api/v2/gates/status` | `GET` | `operator`/`admin` | `200`, `400`, `401`, `405`, `503` |
-| `/api/v2/gates/evaluate` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `405`, `413`, `422`, `503` |
-| `/api/v2/gates/export?format=json\|markdown` | `GET` | `operator`/`admin` | `200` (raw attachment, `nosniff`, `no-store`), `400`, `401`, `405`, `503` |
+| `/api/v2/core-update`, `/api/v2/core-update/status` (`?limit=1..200`) | `GET` | `operator`/`admin` | `200`, `400`, `401`, `405`, `422`, `500`, `503` |
+| `/api/v2/core-update/events` (`?action=&outcome=&limit=1..200`) | `GET` | `operator`/`admin` | `200`, `400`, `401`, `405`, `500`, `503` |
+| `/api/v2/core-update/{check,stage,apply,confirm,rollback}` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `405`, `409`, `413`, `422` (never `401`), `500`, `503` |
+| `/api/v2/gates`, `/api/v2/gates/status` (`?verdict=&limit=1..200`) | `GET` | `operator`/`admin` | `200`, `400`, `401`, `405`, `500` |
+| `/api/v2/gates/evaluate` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `405`, `413`, `422`, `500` |
+| `/api/v2/gates/export?format=json\|markdown[&evaluation_id=<id>]` | `GET` | `operator`/`admin` | `200` (raw attachment, `nosniff`, `no-store`), `400`, `401`, `404`, `405`, `500` |
 
 ### 4. Slice 2d — Bilingual Embedded `Readiness` Tab (`TabID = "readiness"`)
 

@@ -99,19 +99,19 @@ func FetchChannelManifest(ctx context.Context, manifestURL string, opts FetchOpt
 func fetchBoundedBytes(ctx context.Context, client *http.Client, targetURL string, maxBytes int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
-		return nil, sanitizeHTTPError(err, nil)
+		return nil, sanitizeHTTPError(err, ErrUpstreamHTTP)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, sanitizeHTTPError(err, nil)
+		return nil, sanitizeHTTPError(err, ErrUpstreamHTTP)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("coreupdate: unexpected HTTP status %d", resp.StatusCode)
+		return nil, fmt.Errorf("%w: unexpected HTTP status %d", ErrUpstreamHTTP, resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return nil, sanitizeHTTPError(err, nil)
+		return nil, sanitizeHTTPError(err, ErrUpstreamHTTP)
 	}
 	if int64(len(data)) > maxBytes {
 		return nil, fmt.Errorf("%w: response exceeds %d bytes", ErrDownloadTooLarge, maxBytes)
@@ -242,20 +242,20 @@ func DownloadAndVerifyToTemp(
 	artClient := newFetchHTTPClient(opts.Timeout, opts.AllowLoopbackHTTP, artU.Scheme, false, opts.LookupIP)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, artU.String(), nil)
 	if err != nil {
-		return "", "", "", sanitizeHTTPError(err, nil)
+		return "", "", "", sanitizeHTTPError(err, ErrUpstreamHTTP)
 	}
 	resp, err := artClient.Do(req)
 	if err != nil {
-		return "", "", "", sanitizeHTTPError(err, nil)
+		return "", "", "", sanitizeHTTPError(err, ErrUpstreamHTTP)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", "", "", fmt.Errorf("coreupdate: artifact HTTP status %d", resp.StatusCode)
+		return "", "", "", fmt.Errorf("%w: artifact HTTP status %d", ErrUpstreamHTTP, resp.StatusCode)
 	}
 
 	written, err := io.Copy(f, io.LimitReader(resp.Body, maxDownload+1))
 	if err != nil {
-		return "", "", "", sanitizeHTTPError(err, nil)
+		return "", "", "", sanitizeHTTPError(err, ErrUpstreamHTTP)
 	}
 	if written > maxDownload {
 		return "", "", "", fmt.Errorf("%w: candidate exceeds %d bytes", ErrDownloadTooLarge, maxDownload)

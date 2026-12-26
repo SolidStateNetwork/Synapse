@@ -84,6 +84,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "panic" {
 		return runPanicSubcommand(ctx, args[1:], os.Stdin, stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "update" {
+		return runUpdateSubcommand(ctx, args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "gate" {
+		return runGateSubcommand(ctx, args[1:], stdout, stderr)
+	}
 
 	fs := flag.NewFlagSet("synapse", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -221,42 +227,51 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("init token issuer: %w", err)
 	}
 
+	coreUpdateMgr, coreUpdateCfg, err := initCoreUpdateFromEnv(dataDir)
+	if err != nil {
+		return fmt.Errorf("init core update manager: %w", err)
+	}
+
 	srvAPI, err := api.NewServer(api.Dependencies{
-		Store:     st,
-		Audit:     aud,
-		Auth:      authSvc,
-		NodeHub:   nodeHub,
-		Modules:   sup,
-		Events:    outbox,
-		Jobs:      jobQueue,
-		Projects:  projSvc,
-		Tokens:    tokIssuer,
-		Widgets:   domain.widgets,
-		Health:    domain.health,
-		Status:    domain.status,
-		Alerts:    domain.alerts,
-		Logs:      domain.logs,
-		AI:        domain.ai,
-		Backups:   domain.backups,
-		OpsGuard:  domain.opsGuard,
-		Panic:     domain.panicSvc,
-		Stacks:    domain.stacks,
-		Deploy:    domain.deploy,
-		Edge:      domain.edge,
-		Security:  domain.security,
-		Archive:   domain.archive,
-		Stage6:    domain.stage6,
-		Secrets:   v,
-		MCPBridge: buildMCPBridge(nodeHub, domain, tokIssuer, nil),
-		Version:   version,
-		StartedAt: time.Now().UTC(),
-		DataDir:   dataDir,
+		Store:      st,
+		Audit:      aud,
+		Auth:       authSvc,
+		NodeHub:    nodeHub,
+		Modules:    sup,
+		Events:     outbox,
+		Jobs:       jobQueue,
+		Projects:   projSvc,
+		Tokens:     tokIssuer,
+		Widgets:    domain.widgets,
+		Health:     domain.health,
+		Status:     domain.status,
+		Alerts:     domain.alerts,
+		Logs:       domain.logs,
+		AI:         domain.ai,
+		Backups:    domain.backups,
+		OpsGuard:   domain.opsGuard,
+		Panic:      domain.panicSvc,
+		Stacks:     domain.stacks,
+		Deploy:     domain.deploy,
+		Edge:       domain.edge,
+		Security:   domain.security,
+		Archive:    domain.archive,
+		Stage6:     domain.stage6,
+		CoreUpdate: coreUpdateMgr,
+		Secrets:    v,
+		MCPBridge:  buildMCPBridge(nodeHub, domain, tokIssuer, nil),
+		Version:    version,
+		StartedAt:  time.Now().UTC(),
+		DataDir:    dataDir,
 		Config: api.ServerConfig{
-			DataDir:         dataDir,
-			MetricsToken:    strings.TrimSpace(os.Getenv(api.MetricsTokenEnvVar)),
-			DebugEnabled:    strings.TrimSpace(os.Getenv(api.DebugEnvVar)) == "1",
-			MCPHMACSecret:   strings.TrimSpace(os.Getenv(api.MCPHMACSecretEnvVar)),
-			MCPAutonomyTier: strings.TrimSpace(os.Getenv(api.MCPAutonomyTierEnvVar)),
+			DataDir:                     dataDir,
+			MetricsToken:                strings.TrimSpace(os.Getenv(api.MetricsTokenEnvVar)),
+			DebugEnabled:                strings.TrimSpace(os.Getenv(api.DebugEnvVar)) == "1",
+			MCPHMACSecret:               strings.TrimSpace(os.Getenv(api.MCPHMACSecretEnvVar)),
+			MCPAutonomyTier:             strings.TrimSpace(os.Getenv(api.MCPAutonomyTierEnvVar)),
+			CoreUpdateKeysConfigured:    coreUpdateCfg.CoreUpdateKeysConfigured,
+			CoreUpdateAllowLoopbackHTTP: coreUpdateCfg.CoreUpdateAllowLoopbackHTTP,
+			CoreUpdateChannel:           coreUpdateCfg.CoreUpdateChannel,
 			GatewayDebug: api.NewHTTPGatewayDebugProber(api.HTTPGatewayDebugProberConfig{
 				BaseURL: fdFlags.gatewayControlURL,
 				TokenGetter: func() (string, error) {

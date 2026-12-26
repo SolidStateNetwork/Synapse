@@ -14,6 +14,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/coreupdate"
 	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/edgesvc"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
@@ -54,13 +55,16 @@ const (
 
 // ServerConfig holds runtime configuration options for the Go Core HTTP server.
 type ServerConfig struct {
-	DataDir         string
-	MetricsToken    string
-	DebugEnabled    bool
-	GatewayDebug    GatewayDebugProber
-	MCPHMACSecret   string
-	MCPHMACRequired bool
-	MCPAutonomyTier string
+	DataDir                     string
+	MetricsToken                string
+	DebugEnabled                bool
+	GatewayDebug                GatewayDebugProber
+	MCPHMACSecret               string
+	MCPHMACRequired             bool
+	MCPAutonomyTier             string
+	CoreUpdateKeysConfigured    bool
+	CoreUpdateAllowLoopbackHTTP bool
+	CoreUpdateChannel           string
 }
 
 // Dependencies groups all initialized subsystems wired into the v2 HTTP server.
@@ -89,6 +93,7 @@ type Dependencies struct {
 	Security     *securitysvc.Service
 	Archive      *archivesvc.Service
 	Stage6       *stage6svc.Service
+	CoreUpdate   *coreupdate.Manager
 	Secrets      mcp.SecretStore
 	MCPBridge    mcp.MutationBridge
 	MCP          *mcp.Server
@@ -104,16 +109,17 @@ type Dependencies struct {
 
 // Server serves the Synapse P2a/P2b Go Core HTTP API and embedded minimal cockpit UI.
 type Server struct {
-	deps                            Dependencies
-	mcpServer                       *mcp.Server
-	mcpHMAC                         *mcp.HMACVerifier
-	uiHandler                       http.Handler
-	handler                         http.Handler
-	deployMutationTimeoutOverride   time.Duration
-	edgeMutationTimeoutOverride     time.Duration
-	securityMutationTimeoutOverride time.Duration
-	archiveMutationTimeoutOverride  time.Duration
-	stage6MutationTimeoutOverride   time.Duration
+	deps                              Dependencies
+	mcpServer                         *mcp.Server
+	mcpHMAC                           *mcp.HMACVerifier
+	uiHandler                         http.Handler
+	handler                           http.Handler
+	deployMutationTimeoutOverride     time.Duration
+	edgeMutationTimeoutOverride       time.Duration
+	securityMutationTimeoutOverride   time.Duration
+	archiveMutationTimeoutOverride    time.Duration
+	stage6MutationTimeoutOverride     time.Duration
+	coreUpdateMutationTimeoutOverride time.Duration
 }
 
 // NewServer constructs a hardened Server with strict CSP, zero wildcard CORS, and RBAC/CSRF gates.
