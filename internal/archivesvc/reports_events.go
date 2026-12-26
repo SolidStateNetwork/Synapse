@@ -161,6 +161,9 @@ func (s *Service) generateComplianceReportInternal(ctx context.Context, in Gener
 		if policyID, err = validateSlug(policyID); err != nil {
 			return store.ArchiveComplianceReportRecord{}, err
 		}
+		if err = s.validatePolicyTenant(ctx, policyID, tenantID); err != nil {
+			return store.ArchiveComplianceReportRecord{}, err
+		}
 	}
 	periodLabel := strings.TrimSpace(in.PeriodLabel)
 	if periodLabel == "" {

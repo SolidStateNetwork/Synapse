@@ -78,6 +78,8 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleEdgeRoute(w, r)
 		case "/api/v2/security":
 			s.handleSecurityRoute(w, r)
+		case "/api/v2/archive":
+			s.handleArchiveRoute(w, r)
 		case "/api/v2/blueprints":
 			s.handleBlueprintsRoute(w, r)
 		case "/api/v2/playbooks":
@@ -95,6 +97,10 @@ func (s *Server) buildRouter() http.Handler {
 			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/security/") {
 				s.handleSecuritySubpath(w, r)
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/api/v2/archive/") {
+				s.handleArchiveSubpath(w, r)
 				return
 			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/edge/") {

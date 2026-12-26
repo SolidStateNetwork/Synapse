@@ -29,6 +29,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/vault"
 	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
+	"github.com/SolidStateNetwork/Synapse/modules/archive"
 	"github.com/SolidStateNetwork/Synapse/modules/backup"
 	"github.com/SolidStateNetwork/Synapse/modules/deploy"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
@@ -243,6 +244,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Deploy:    domain.deploy,
 		Edge:      domain.edge,
 		Security:  domain.security,
+		Archive:   domain.archive,
 		Stage6:    domain.stage6,
 		Secrets:   v,
 		MCPBridge: buildMCPBridge(nodeHub, domain, tokIssuer, nil),
@@ -352,6 +354,8 @@ func runModuleSubcommand(ctx context.Context, args []string, stdout, stderr io.W
 		return edge.RunProcess(ctx, args[1:], stdout, stderr)
 	case security.ModuleName:
 		return security.RunProcess(ctx, args[1:], stdout, stderr)
+	case archive.ModuleName:
+		return archive.RunProcess(ctx, args[1:], stdout, stderr)
 	default:
 		return fmt.Errorf("unknown built-in module.v1 target %q", name)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/archivesvc"
 	"github.com/SolidStateNetwork/Synapse/internal/edgesvc"
 	"github.com/SolidStateNetwork/Synapse/internal/modulecontract"
 	"github.com/SolidStateNetwork/Synapse/internal/opsguard"
@@ -17,6 +18,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/statussvc"
 	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
+	"github.com/SolidStateNetwork/Synapse/modules/archive"
 	"github.com/SolidStateNetwork/Synapse/modules/edge"
 	"github.com/SolidStateNetwork/Synapse/modules/security"
 	"github.com/SolidStateNetwork/Synapse/modules/status"
@@ -117,6 +119,22 @@ func (c *opsguardCheckpointCoordinator) CreatePreFlightCheckpoint(
 	return cp.ID, nil
 }
 
+func initArchiveService(cfg domainServicesConfig, enabledSet map[string]bool) (*archivesvc.Service, error) {
+	var caller archivesvc.ModuleCaller
+	if enabledSet[archive.ModuleName] && cfg.sup != nil {
+		caller = cfg.sup
+	}
+	return archivesvc.New(archivesvc.Config{
+		Store:        cfg.store,
+		Audit:        cfg.audit,
+		Outbox:       cfg.outbox,
+		ModuleCaller: caller,
+		Secrets:      cfg.vault,
+		Subkeys:      cfg.vault,
+		DataDir:      cfg.dataDir,
+	})
+}
+
 func registerDomainOutboxConsumers(
 	ctx context.Context,
 	cfg domainServicesConfig,
@@ -126,6 +144,7 @@ func registerDomainOutboxConsumers(
 	aisvcInst *aisvc.Service,
 	edgeSvc *edgesvc.Service,
 	secSvc *securitysvc.Service,
+	archSvc *archivesvc.Service,
 ) error {
 	if enabledSet[status.ModuleName] {
 		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+status.ModuleName, ssvc.HandleEvent); err != nil {
@@ -156,6 +175,11 @@ func registerDomainOutboxConsumers(
 	if enabledSet[security.ModuleName] {
 		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+security.ModuleName, secSvc.ConsumeEnvelope); err != nil {
 			return fmt.Errorf("register security consumer: %w", err)
+		}
+	}
+	if enabledSet[archive.ModuleName] {
+		if err := cfg.outbox.RegisterConsumer(ctx, "module:"+archive.ModuleName, archSvc.ConsumeEnvelope); err != nil {
+			return fmt.Errorf("register archive consumer: %w", err)
 		}
 	}
 	return nil

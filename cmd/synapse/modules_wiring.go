@@ -11,6 +11,7 @@ import (
 
 	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/archivesvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
@@ -32,6 +33,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/widgetsvc"
 	"github.com/SolidStateNetwork/Synapse/modules/ai"
 	"github.com/SolidStateNetwork/Synapse/modules/alerts"
+	"github.com/SolidStateNetwork/Synapse/modules/archive"
 	"github.com/SolidStateNetwork/Synapse/modules/backup"
 	"github.com/SolidStateNetwork/Synapse/modules/deploy"
 	"github.com/SolidStateNetwork/Synapse/modules/echo"
@@ -135,6 +137,9 @@ func initSupervisorAndModules(
 	if enabledSet[security.ModuleName] {
 		specs = append(specs, modules.ModuleSpec{Name: security.ModuleName, AllowedRights: nil})
 	}
+	if enabledSet[archive.ModuleName] {
+		specs = append(specs, modules.ModuleSpec{Name: archive.ModuleName, AllowedRights: nil})
+	}
 	for _, spec := range specs {
 		spec.Command = exePath
 		spec.Args = []string{"module", spec.Name}
@@ -168,6 +173,7 @@ type domainServices struct {
 	deploy   *deploysvc.Service
 	edge     *edgesvc.Service
 	security *securitysvc.Service
+	archive  *archivesvc.Service
 	stage6   *stage6svc.Service
 	stop     func()
 }
@@ -404,6 +410,10 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 	if err != nil {
 		return nil, fmt.Errorf("init security service: %w", err)
 	}
+	archSvc, err := initArchiveService(cfg, enabledSet)
+	if err != nil {
+		return nil, fmt.Errorf("init archive service: %w", err)
+	}
 	stage6Svc, err := initStage6Service(cfg, ogSvc)
 	if err != nil {
 		return nil, fmt.Errorf("init stage6 service: %w", err)
@@ -424,7 +434,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		}
 	}
 	stopStarted := func() { bsvc.Stop(); wsvc.Stop(); hsvc.Stop() }
-	if err := registerDomainOutboxConsumers(ctx, cfg, enabledSet, ssvc, asvc, aisvcInst, edgeSvc, secSvc); err != nil {
+	if err := registerDomainOutboxConsumers(ctx, cfg, enabledSet, ssvc, asvc, aisvcInst, edgeSvc, secSvc, archSvc); err != nil {
 		stopStarted()
 		return nil, err
 	}
@@ -442,6 +452,7 @@ func initDomainServicesWithGateway(ctx context.Context, cfg domainServicesConfig
 		deploy:   depSvc,
 		edge:     edgeSvc,
 		security: secSvc,
+		archive:  archSvc,
 		stage6:   stage6Svc,
 		stop:     stopStarted,
 	}, nil

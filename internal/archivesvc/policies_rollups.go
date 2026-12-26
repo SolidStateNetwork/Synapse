@@ -211,6 +211,9 @@ func (s *Service) CompactRollup(ctx context.Context, in CompactRollupInput) (sto
 		if policyID, err = validateSlug(policyID); err != nil {
 			return store.ArchiveRollupRecord{}, err
 		}
+		if err = s.validatePolicyTenant(ctx, policyID, tenantID); err != nil {
+			return store.ArchiveRollupRecord{}, err
+		}
 	}
 	if !s.ModuleAvailable(ctx) {
 		return store.ArchiveRollupRecord{}, ErrModuleUnavailable

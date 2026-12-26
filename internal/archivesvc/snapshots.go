@@ -17,7 +17,7 @@ func checkModuleRequestSize(req any) error {
 	}
 	defer clear(raw)
 	if len(raw) > MaxModuleRequestBytes {
-		return ErrValidationFailed
+		return ErrPayloadTooLarge
 	}
 	return nil
 }
@@ -115,6 +115,9 @@ func (s *Service) SealAuditSnapshot(ctx context.Context, in SealSnapshotInput) (
 	policyID := strings.TrimSpace(in.PolicyID)
 	if policyID != "" {
 		if policyID, err = validateSlug(policyID); err != nil {
+			return store.ArchiveSignedDigestRecord{}, err
+		}
+		if err = s.validatePolicyTenant(ctx, policyID, tenantID); err != nil {
 			return store.ArchiveSignedDigestRecord{}, err
 		}
 	}

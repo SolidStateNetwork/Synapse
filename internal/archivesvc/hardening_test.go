@@ -325,11 +325,11 @@ func TestIPCSizePrecheckResponseMismatchAndKeyMax(t *testing.T) {
 		Seq: 1, Timestamp: now.Format(time.RFC3339), Actor: "a", Action: "b", Status: "ok",
 		Summary: strings.Repeat("x", archivesvc.MaxModuleRequestBytes+64),
 	}
-	if _, err := svc.SealAuditSnapshot(ctx, archivesvc.SealSnapshotInput{Entries: []archivesvc.AuditEntry{hugeEntry}}); !errors.Is(err, archivesvc.ErrValidationFailed) {
-		t.Fatalf("expected ErrValidationFailed for oversized seal request, got %v", err)
+	if _, err := svc.SealAuditSnapshot(ctx, archivesvc.SealSnapshotInput{Entries: []archivesvc.AuditEntry{hugeEntry}}); !errors.Is(err, archivesvc.ErrPayloadTooLarge) {
+		t.Fatalf("expected ErrPayloadTooLarge for oversized seal request, got %v", err)
 	}
-	if _, err := svc.VerifyAuditSnapshot(ctx, archivesvc.VerifySnapshotInput{Snapshot: &archivesvc.SealedAuditSnapshot{SnapshotID: "s1", TenantID: "default", Entries: []archivesvc.AuditEntry{hugeEntry}}}); !errors.Is(err, archivesvc.ErrValidationFailed) {
-		t.Fatalf("expected ErrValidationFailed for oversized verify request, got %v", err)
+	if _, err := svc.VerifyAuditSnapshot(ctx, archivesvc.VerifySnapshotInput{Snapshot: &archivesvc.SealedAuditSnapshot{SnapshotID: "s1", TenantID: "default", Entries: []archivesvc.AuditEntry{hugeEntry}}}); !errors.Is(err, archivesvc.ErrPayloadTooLarge) {
+		t.Fatalf("expected ErrPayloadTooLarge for oversized verify request, got %v", err)
 	}
 	if called.Load() {
 		t.Fatal("module should not be called when request exceeds MaxModuleRequestBytes")
