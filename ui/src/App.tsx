@@ -45,6 +45,7 @@ export type TabID =
   | "edge"
   | "secops"
   | "automation"
+  | "archive"
   | "enroll"
   | "audit"
   | "security";
@@ -99,6 +100,8 @@ export default function App(): React.ReactElement {
   const [, setStage6PlaybookCount] = useState(0);
   const [, setStage6BlueprintCount] = useState(0);
   const [, setStage6UpdatePlanCount] = useState(0);
+  const [archiveModuleAvailable, setArchiveModuleAvailable] = useState(false);
+  const [archivePolicyCount, setArchivePolicyCount] = useState(0);
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
@@ -139,6 +142,8 @@ export default function App(): React.ReactElement {
     if (snap.stage6PlaybookCount !== undefined) setStage6PlaybookCount(snap.stage6PlaybookCount);
     if (snap.stage6BlueprintCount !== undefined) setStage6BlueprintCount(snap.stage6BlueprintCount);
     if (snap.stage6UpdatePlanCount !== undefined) setStage6UpdatePlanCount(snap.stage6UpdatePlanCount);
+    if (snap.archiveModuleAvailable !== undefined) setArchiveModuleAvailable(snap.archiveModuleAvailable);
+    if (snap.archivePolicyCount !== undefined) setArchivePolicyCount(snap.archivePolicyCount);
     if (snap.firstError !== null) setRawError(snap.firstError);
   }, []);
 
@@ -314,6 +319,8 @@ export default function App(): React.ReactElement {
         secModuleAvailable={secModuleAvailable}
         secApplierAvailable={secApplierAvailable}
         stage6ApplierAvailable={stage6ApplierAvailable}
+        archiveModuleAvailable={archiveModuleAvailable}
+        archivePolicyCount={archivePolicyCount}
         onWidgetsChanged={setWidgets}
         onModuleAction={handleModuleAction}
         onRefreshDashboard={() => loadDashboardData(user)}

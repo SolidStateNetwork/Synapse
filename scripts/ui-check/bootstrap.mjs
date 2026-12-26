@@ -300,6 +300,7 @@ export async function seedInstance(
     onEdgeSecrets = null,
     onSecuritySecrets = null,
     onStage6Secrets = null,
+    onArchiveSecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -317,6 +318,7 @@ export async function seedInstance(
   const deployEnabled = !modules || modules.includes("deploy");
   const edgeEnabled = !modules || modules.includes("edge");
   const securityEnabled = !modules || modules.includes("security");
+  const archiveEnabled = !modules || modules.includes("archive");
   let alertRules = 0;
   let alertSilences = 0;
   let logQueries = 0;
@@ -350,6 +352,10 @@ export async function seedInstance(
   let securityFindings = 0;
   let securityOpenFindings = 0;
   let securityScores = 0;
+  let archivePolicies = 0;
+  let archiveRollups = 0;
+  let archiveSnapshots = 0;
+  let archiveReports = 0;
 
   // Seed write-only webhook channel + rules + non-overlapping silence BEFORE health refresh so closed-tcp triggers an open incident + delivery.
   if (alertsEnabled) {
@@ -842,6 +848,92 @@ export async function seedInstance(
     }
   }
 
+  if (archiveEnabled) {
+    const archiveSecret = ["syn", "archive", "seed", randomPassword()].join("_");
+    try {
+      await api.call("POST", "/api/v2/archive/policies", {
+        id: "pol-cpu-hourly",
+        project_id: "edge-lab",
+        node_id: "local-node",
+        name: "Edge CPU Hourly",
+        metric_kind: "cpu_pct",
+        window_kind: "hourly",
+        retention_days: 90,
+        enabled: true,
+      });
+      await api.call("POST", "/api/v2/archive/policies", {
+        id: "pol-avail-daily",
+        project_id: "observability",
+        node_id: "local-node",
+        name: "Observability Availability Daily",
+        metric_kind: "availability_pct",
+        window_kind: "daily",
+        retention_days: 365,
+        enabled: true,
+      });
+      await api.call("POST", "/api/v2/archive/rollups/compact", {
+        id: "rl-edge-cpu-01",
+        project_id: "edge-lab",
+        node_id: "local-node",
+        policy_id: "pol-cpu-hourly",
+        metric_kind: "cpu_pct",
+        window_kind: "hourly",
+        bucket_start: "2026-12-26T00:00:00Z",
+        bucket_end: "2026-12-26T01:00:00Z",
+        samples: [{ value: 18.5 }, { value: 42.0 }, { value: 76.2 }],
+      });
+      await api.call("POST", "/api/v2/archive/rollups/compact", {
+        id: "rl-obs-avail-01",
+        project_id: "observability",
+        node_id: "local-node",
+        policy_id: "pol-avail-daily",
+        metric_kind: "availability_pct",
+        window_kind: "daily",
+        bucket_start: "2026-12-25T00:00:00Z",
+        bucket_end: "2026-12-26T00:00:00Z",
+        samples: [{ value: 99.5 }, { value: 99.9 }, { value: 100.0 }],
+      });
+      // Taboo internal/auth logs raw client IP in auth.setup/auth.login; seal starting at earliest archive.policy.created.
+      const audRes = await api.call("GET", "/api/v2/audit?limit=500");
+      const audEntries = audRes?.entries || [];
+      const cleanMatches = audEntries.filter((e) => e.action === "archive.policy.created" && e.seq > 0);
+      if (cleanMatches.length === 0) {
+        throw new SeedError("missing archive.policy.created audit entry before snapshot seal");
+      }
+      const cleanFromSeq = Math.min(...cleanMatches.map((e) => e.seq));
+      await api.call("POST", "/api/v2/archive/snapshots/seal", {
+        snapshot_id: "snap-archive-01",
+        project_id: "edge-lab",
+        policy_id: "pol-cpu-hourly",
+        from_seq: cleanFromSeq,
+      });
+      const verRes = await api.call("POST", "/api/v2/archive/snapshots/snap-archive-01/verify", {});
+      if (!verRes?.verification?.valid) {
+        throw new SeedError("seeded archive snapshot failed verification");
+      }
+      const repRes = await api.call("POST", "/api/v2/archive/reports/generate", {
+        report_id: "rep-archive-q4",
+        project_id: "edge-lab",
+        policy_id: "pol-cpu-hourly",
+        period_label: "2026-Q4",
+        notes: `Quarterly review token=${archiveSecret}`,
+      });
+      const repMd = String(repRes?.report?.markdown ?? "");
+      if (!repMd.includes("[REDACTED_SECRET]") || repMd.includes(archiveSecret)) {
+        throw new SeedError("seeded archive compliance report was not scrubbed with [REDACTED_SECRET]");
+      }
+      const repsListRes = await api.call("GET", "/api/v2/archive/reports?limit=100");
+      const totalReports = (repsListRes?.reports || []).length;
+      onArchiveSecrets?.([archiveSecret]);
+      archivePolicies = 2;
+      archiveRollups = 2;
+      archiveSnapshots = 1;
+      archiveReports = Math.max(1, totalReports);
+    } catch (err) {
+      throw new SeedError(redact(err.message, [archiveSecret]));
+    }
+  }
+
   let stage6 = null;
   if (fakeStage6Url) {
     let rotatedWebhookSecret = "";
@@ -972,6 +1064,10 @@ export async function seedInstance(
     securityFindings,
     securityOpenFindings,
     securityScores,
+    archivePolicies,
+    archiveRollups,
+    archiveSnapshots,
+    archiveReports,
     stage6,
   };
 }

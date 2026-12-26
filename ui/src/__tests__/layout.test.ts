@@ -38,6 +38,9 @@ const secActionsForms = readFileSync(new URL("../components/SecurityActionsForms
 const automationViews = readFileSync(new URL("../components/AutomationViews.tsx", import.meta.url), "utf8");
 const automationForms = readFileSync(new URL("../components/AutomationForms.tsx", import.meta.url), "utf8");
 const automationProjects = readFileSync(new URL("../components/AutomationProjectsSection.tsx", import.meta.url), "utf8");
+const archiveViews = readFileSync(new URL("../components/ArchiveViews.tsx", import.meta.url), "utf8");
+const archiveForms = readFileSync(new URL("../components/ArchiveForms.tsx", import.meta.url), "utf8");
+const archiveActionsForms = readFileSync(new URL("../components/ArchiveActionsForms.tsx", import.meta.url), "utf8");
 const dashboardViews = readFileSync(new URL("../components/DashboardViews.tsx", import.meta.url), "utf8");
 const projectViews = readFileSync(new URL("../components/ProjectsAndTokensViews.tsx", import.meta.url), "utf8");
 const tableSources: Record<string, string> = {
@@ -54,6 +57,7 @@ const tableSources: Record<string, string> = {
   "EdgeViews.tsx": edgeViews,
   "SecurityViews.tsx": secViews,
   "AutomationViews.tsx": automationViews,
+  "ArchiveViews.tsx": archiveViews,
   "DashboardViews.tsx": dashboardViews,
   "ProjectsAndTokensViews.tsx": projectViews,
 };
@@ -513,6 +517,27 @@ test("AutomationViews, AutomationForms, and AutomationProjectsSection enforce 4 
   assert.match(automationViews, /id="automation-delete-approval-id"/);
   assert.match(automationForms, /pattern=\{STAGE6_SLUG_PATTERN\}/);
   assert.match(automationForms, /pattern=\{STAGE6_SHA256_PATTERN\}/);
+});
+
+test("ArchiveViews, ArchiveForms, and ArchiveActionsForms enforce 4 stacked tables, archive_ names, patterns, ConfirmModal, admin-only snapshot export, 0 hex/confirm/HTML", () => {
+  for (const [name, src] of [["ArchiveViews.tsx", archiveViews], ["ArchiveForms.tsx", archiveForms], ["ArchiveActionsForms.tsx", archiveActionsForms]] as const) {
+    assert.doesNotMatch(src, /\bconfirm\s*\(/, `${name}: window.confirm forbidden`);
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${name}: raw hex forbidden`);
+    assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${name}: raw HTML injection forbidden`);
+    for (const m of src.matchAll(/\bname="([^"]+)"/g)) {
+      assert.match(m[1], /^archive_/, `${name}: input name ${m[1]} must be prefixed archive_`);
+    }
+  }
+  const tables = archiveViews.match(/<table className="[^"]*"/g) ?? [];
+  assert.equal(tables.length, 4);
+  for (const table of tables) assert.match(table, /syn-table\s+syn-table-stack/);
+  const wraps = archiveViews.match(/<div className="syn-table-wrap"[^>]*>/g) ?? [];
+  assert.equal(wraps.length, 4);
+  for (const wrap of wraps) assert.match(wrap, /role="region" tabIndex=\{0\} aria-label=/);
+  assert.match(archiveViews, /<ConfirmModal\b/);
+  assert.match(archiveViews, /if \(!isAdmin\) return;/);
+  assert.match(archiveForms, /pattern=\{ARCHIVE_SLUG_PATTERN\}/);
+  assert.match(archiveActionsForms, /pattern=\{ARCHIVE_SHA256_PATTERN\}/);
 });
 
 test("every file in ui/src stays strictly < 600 lines with 0 raw hex literals in TS/TSX and frozen CSS hex ceiling", () => {

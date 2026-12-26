@@ -20,6 +20,7 @@ import { loadCatalogs } from "./catalog.mjs";
 import {
   alertsRoleCheck,
   aiRoleCheck,
+  archiveRoleCheck,
   automationRoleCheck,
   backupsRoleCheck,
   deployRoleCheck,
@@ -254,12 +255,14 @@ async function main() {
     const deploySeeded = mode === "spawned" && opts.modules.includes("deploy");
     const edgeSeeded = mode === "spawned" && opts.modules.includes("edge");
     const securitySeeded = mode === "spawned" && opts.modules.includes("security");
+    const archiveSeeded = mode === "spawned" && opts.modules.includes("archive");
     const stage6Seeded = mode === "spawned";
     let seededPanicSecrets = [];
     let seededStacksSecrets = [];
     let seededDeploySecrets = [];
     let seededEdgeSecrets = [];
     let seededSecuritySecrets = [];
+    let seededArchiveSecrets = [];
     let seededStage6Secrets = [];
     const checkBackupSecretLeak = (text) => {
       const pbs = ctxPending.fakePbs;
@@ -284,6 +287,7 @@ async function main() {
       Boolean(ctxPending.fakeStage6 && text.includes(ctxPending.fakeStage6.url)) ||
       /\bsyn_pwh_[0-9a-f]{16,}\b/i.test(text) ||
       /\bsyn_bp_[0-9a-f]{16,}\b/i.test(text);
+    const checkArchiveSecretLeak = (text) => seededArchiveSecrets.some((s) => Boolean(s && text.includes(s)));
     const ctx = {
       browser,
       AxeBuilder: pw.AxeBuilder,
@@ -302,6 +306,7 @@ async function main() {
       deploySeeded,
       edgeSeeded,
       securitySeeded,
+      archiveSeeded,
       stage6Seeded,
       checkBackupSecretLeak,
       checkPanicSecretLeak,
@@ -309,6 +314,7 @@ async function main() {
       checkDeploySecretLeak,
       checkEdgeSecretLeak,
       checkSecuritySecretLeak,
+      checkArchiveSecretLeak,
       checkStage6SecretLeak,
       log,
       versions: meta.versions,
@@ -352,10 +358,11 @@ async function main() {
           onDeploySecrets: (secrets) => { seededDeploySecrets = secrets; },
           onEdgeSecrets: (secrets) => { seededEdgeSecrets = secrets; },
           onSecuritySecrets: (secrets) => { seededSecuritySecrets = secrets; },
+          onArchiveSecrets: (secrets) => { seededArchiveSecrets = secrets; },
           onStage6Secrets: (secrets) => { seededStage6Secrets = secrets; },
         });
         log(
-          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), ${seedFacts.deployPipelines} deploy pipeline(s), ${seedFacts.edgeAdapters} edge adapter(s), ${seedFacts.edgeRoutes} edge route(s), ${seedFacts.edgeDnsRecords} DNS record(s), ${seedFacts.edgeCertificates} cert(s), ${seedFacts.securityLapiTargets} LAPI target(s), ${seedFacts.securityFimBaselines} FIM baseline(s), ${seedFacts.securityBlocklist} blocklist entry(ies), ${seedFacts.securityFindings} security finding(s), ${seedFacts.securityScores} posture score(s), stage6(${seedFacts.stage6 ? `${seedFacts.stage6.blueprints}bp/${seedFacts.stage6.playbooks}pb/${seedFacts.stage6.updatePlans}upd/${seedFacts.stage6.projectNodes}n/${seedFacts.stage6.cartridges}c/${seedFacts.stage6.lexiconDocs}d` : "off"}), 2 status pages, projects`
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), ${seedFacts.deployPipelines} deploy pipeline(s), ${seedFacts.edgeAdapters} edge adapter(s), ${seedFacts.edgeRoutes} edge route(s), ${seedFacts.edgeDnsRecords} DNS record(s), ${seedFacts.edgeCertificates} cert(s), ${seedFacts.securityLapiTargets} LAPI target(s), ${seedFacts.securityFimBaselines} FIM baseline(s), ${seedFacts.securityBlocklist} blocklist entry(ies), ${seedFacts.securityFindings} security finding(s), ${seedFacts.securityScores} posture score(s), archive(${seedFacts.archivePolicies}p/${seedFacts.archiveRollups}r/${seedFacts.archiveSnapshots}s/${seedFacts.archiveReports}rep), stage6(${seedFacts.stage6 ? `${seedFacts.stage6.blueprints}bp/${seedFacts.stage6.playbooks}pb/${seedFacts.stage6.updatePlans}upd/${seedFacts.stage6.projectNodes}n/${seedFacts.stage6.cartridges}c/${seedFacts.stage6.lexiconDocs}d` : "off"}), 2 status pages, projects`
         );
       } else {
         ctx.seeded = false;
@@ -392,6 +399,7 @@ async function main() {
       edgeRoleCheck(rows, seedFacts),
       secopsRoleCheck(rows, seedFacts),
       automationRoleCheck(rows, seedFacts),
+      archiveRoleCheck(rows, seedFacts),
     ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);

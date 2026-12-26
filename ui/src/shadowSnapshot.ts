@@ -10,6 +10,7 @@ import {
 } from "./api.ts";
 import { type AIProviderStatus, listAIProviders } from "./aiApi.ts";
 import type { AlertRule, AlertRulesResponse } from "./alertsApi.ts";
+import { getArchiveStatus } from "./archiveApi.ts";
 import { type BackupPolicyView, listBackupPolicies } from "./backupsApi.ts";
 import {
   type DeployPipelineRecord,
@@ -68,6 +69,8 @@ export interface ShadowModuleSnapshot {
   stage6PlaybookCount?: number;
   stage6BlueprintCount?: number;
   stage6UpdatePlanCount?: number;
+  archiveModuleAvailable?: boolean;
+  archivePolicyCount?: number;
   firstError: unknown;
 }
 
@@ -99,6 +102,7 @@ export async function fetchShadowModuleSnapshot(
     stage6BlueprintsRes,
     stage6PlaybooksRes,
     stage6UpdatesRes,
+    archiveStatusRes,
   ] = await Promise.allSettled([
     requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets", {
       fetchImpl,
@@ -127,6 +131,7 @@ export async function fetchShadowModuleSnapshot(
     getStage6Blueprints({ limit: 50 }, { fetchImpl }),
     listStage6Playbooks({ limit: 50 }, { fetchImpl }),
     getStage6UpdateStatus({ limit: 50 }, { fetchImpl }),
+    getArchiveStatus({ fetchImpl }),
   ]);
 
   const snap: ShadowModuleSnapshot = { firstError: null };
@@ -261,6 +266,14 @@ export async function fetchShadowModuleSnapshot(
   } else if (isStage6Unavailable(stage6UpdatesRes.reason)) {
     snap.stage6UpdatePlanCount = 0;
   } else recordErr(stage6UpdatesRes.reason);
+
+  if (archiveStatusRes.status === "fulfilled") {
+    snap.archiveModuleAvailable = Boolean(archiveStatusRes.value.module_available);
+    snap.archivePolicyCount = archiveStatusRes.value.policy_count ?? 0;
+  } else if (isStage6Unavailable(archiveStatusRes.reason)) {
+    snap.archiveModuleAvailable = false;
+    snap.archivePolicyCount = 0;
+  } else recordErr(archiveStatusRes.reason);
 
   return snap;
 }

@@ -133,3 +133,4 @@ import "./deployHelpers.test.ts";
 import "./edgeHelpers.test.ts";
 import "./securityHelpers.test.ts";
 import "./stage6Helpers.test.ts";
+import "./archiveHelpers.test.ts";
