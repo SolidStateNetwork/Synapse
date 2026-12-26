@@ -41,3 +41,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-046](./BLACKBOX-BB-046.md) — rotated unchanged during the P7 Slice 3d bilingual embedded Edge shadow tab and `292/292` `ui-check` delivery.
 - [BB-047 to BB-050](./BLACKBOX-BB-047-to-BB-050.md) — rotated unchanged during the P7 Slice 4b Core SQLite migration `0016_p7_security.sql` and taboo-safe `internal/securitysvc` (`55`th Go package) delivery.
 - [BB-051 to BB-054](./BLACKBOX-BB-051-to-BB-054.md) — rotated unchanged during the P7 Slice 4d bilingual embedded `SecOps` UI delivery.
+- [BB-055 to BB-058](./BLACKBOX-BB-055-to-BB-058.md) — rotated unchanged during the P8 Slice 1b migration `0018_p8_archive.sql` and taboo-safe `internal/archivesvc` delivery.

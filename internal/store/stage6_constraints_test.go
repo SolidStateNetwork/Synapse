@@ -21,8 +21,8 @@ func TestMigration0017Stage6SchemaForbiddenColumnsAndIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AppliedMigrations: %v", err)
 	}
-	if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 17 {
-		t.Fatalf("applied=%d LatestSchemaVersion=%d, want 17", len(applied), LatestSchemaVersion)
+	if len(applied) != LatestSchemaVersion || LatestSchemaVersion < 17 {
+		t.Fatalf("applied=%d LatestSchemaVersion=%d, want >= 17", len(applied), LatestSchemaVersion)
 	}
 	if applied[16].Version != 17 || applied[16].Name != "p7c_stage6" {
 		t.Fatalf("unexpected v17 migration metadata: %+v", applied[16])
@@ -185,8 +185,8 @@ func TestMigration0017UpgradeFromV16AndChecksumTamper(t *testing.T) {
 		t.Fatalf("upgrade v16->v17: %v", err)
 	}
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != 17 || applied[16].Version != 17 || applied[16].Name != "p7c_stage6" {
-		t.Fatalf("expected v17 after upgrade, got len=%d err=%v", len(applied), err)
+	if err != nil || len(applied) != LatestSchemaVersion || applied[16].Version != 17 || applied[16].Name != "p7c_stage6" {
+		t.Fatalf("expected v17..v%d after upgrade, got len=%d err=%v", LatestSchemaVersion, len(applied), err)
 	}
 	var cnt int
 	if err := st.ReaderDB().QueryRowContext(ctx, `SELECT count(*) FROM security_lapi_targets WHERE id='lapi-keep'`).Scan(&cnt); err != nil || cnt != 1 {

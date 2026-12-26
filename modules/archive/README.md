@@ -1,6 +1,6 @@
 # Module: `archive`
 
-- **Status:** `IN PROGRESS (P8 Slice 1a: stateless engine implemented; opt-in CLI/Core/UI in Slices 1b–1d)`
+- **Status:** `IN PROGRESS (P8 Slice 1a–1b: stateless engine + Core 0018 persistence & internal/archivesvc implemented; opt-in CLI/API & UI in Slices 1c–1d)`
 - **Phase:** `P8` (Long-term telemetry retention, signed audit snapshots & compliance reporting)
 - **Replaces:** Class `(a)` — legacy long-term telemetry and compliance-report scripts running in a dedicated archive container ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
 
@@ -19,8 +19,8 @@ Implements [`module.v1`](../../docs/contracts/module.v1.md) and [`ADR-039`](../.
 
 ## Data / Events (Core `internal/archivesvc`, Slice 1b)
 
-- **Tables (Slice 1b, `0018_p8_archive.sql`):** `archive_rollups`, `archive_compliance_reports`, `archive_signed_digests` (managed by Core, never accessed directly by `modules/archive`).
-- **Events (Slice 1b):** Core `internal/archivesvc` consumes `core.audit.appended`, `backup.drill.completed`, `panic.drill.completed` and emits `archive.report.generated`.
+- **Tables (`0018_p8_archive.sql`):** `archive_policies`, `archive_rollups`, `archive_compliance_reports`, `archive_signed_digests` (`ON DELETE CASCADE` on nullable `policy_id`, `5` indexes; managed by Core, never accessed directly by `modules/archive`).
+- **Events:** Core `internal/archivesvc` consumes `backup.drill.completed` and `panic.drill.completed` (generating idempotent compliance reports without untrusted Vault reads), acknowledges `core.audit.appended` as a deliberate no-op (prevents recursive report storms), ignores `archive.*` loops, and emits `archive.report.generated`.
 
 ## Non-Goals
 
