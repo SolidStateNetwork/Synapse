@@ -47,8 +47,8 @@ func TestScrubParityMapErrorAndExactSegments(t *testing.T) {
 	}
 
 	// mapModuleError: 413, HasPrefix (not Index), closed 19-value allowlist.
-	if err := mapModuleError(errors.New("module HTTP 413: body too large")); !errors.Is(err, ErrValidationFailed) {
-		t.Fatalf("expected ErrValidationFailed for HTTP 413, got %v", err)
+	if err := mapModuleError(errors.New("module HTTP 413: body too large")); !errors.Is(err, ErrPayloadTooLarge) {
+		t.Fatalf("expected ErrPayloadTooLarge for HTTP 413, got %v", err)
 	}
 	if err := mapModuleError(errors.New("wrapped module HTTP 422: {\"error_class\":\"chain_broken\"}")); !errors.Is(err, ErrModuleUnavailable) {
 		t.Fatalf("expected ErrModuleUnavailable when 422 prefix is not at start, got %v", err)
@@ -249,5 +249,44 @@ func TestJailAndScrubCoverageBranches(t *testing.T) {
 	_ = svc.store.Close()
 	if _, err := svc.PruneExpired(ctx, "", "admin"); err == nil {
 		t.Fatal("expected error from PruneExpired on closed DB")
+	}
+}
+
+func TestValidatePolicyTenantConsistency(t *testing.T) {
+	ctx := context.Background()
+	svc := newInternalSvc(t, t.TempDir())
+	if _, err := svc.CreatePolicy(ctx, PolicyInput{
+		ID: "pol-tenant-a", TenantID: "tenant-a", ProjectID: "proj-1",
+		Name: "Tenant A Policy", MetricKind: "cpu_pct", WindowKind: "hourly", RetentionDays: 30, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.validatePolicyTenant(ctx, "pol-missing", "tenant-a"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for missing policy, got %v", err)
+	}
+	if err := svc.validatePolicyTenant(ctx, "pol-tenant-a", "tenant-b"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for cross-tenant policy, got %v", err)
+	}
+	if err := svc.validatePolicyTenant(ctx, "pol-tenant-a", "tenant-a"); err != nil {
+		t.Fatalf("expected nil for matching tenant, got %v", err)
+	}
+	if _, err := svc.CompactRollup(ctx, CompactRollupInput{
+		TenantID: "tenant-b", ProjectID: "proj-1", PolicyID: "pol-tenant-a",
+		MetricKind: "cpu_pct", WindowKind: "hourly",
+		BucketStart: "2026-12-26T00:00:00Z", BucketEnd: "2026-12-26T01:00:00Z",
+		Samples: []RollupSample{{Value: 1}},
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("CompactRollup cross-tenant policy_id got %v, want ErrInvalidInput", err)
+	}
+	if _, err := svc.SealAuditSnapshot(ctx, SealSnapshotInput{
+		TenantID: "tenant-b", ProjectID: "proj-1", PolicyID: "pol-tenant-a",
+		Entries: []AuditEntry{{Seq: 1, Timestamp: "2026-12-26T00:00:00Z", Actor: "a", Action: "b", Status: "ok"}},
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("SealAuditSnapshot cross-tenant policy_id got %v, want ErrInvalidInput", err)
+	}
+	if _, err := svc.GenerateComplianceReport(ctx, GenerateReportInput{
+		TenantID: "tenant-b", ProjectID: "proj-1", PolicyID: "pol-tenant-a", PeriodLabel: "2026-Q4",
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("GenerateComplianceReport cross-tenant policy_id got %v, want ErrInvalidInput", err)
 	}
 }

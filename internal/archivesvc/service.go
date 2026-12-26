@@ -202,7 +202,7 @@ func mapModuleError(err error) error {
 	}
 	msg := err.Error()
 	if strings.HasPrefix(msg, http413Prefix) {
-		return ErrValidationFailed
+		return ErrPayloadTooLarge
 	}
 	if strings.HasPrefix(msg, http422Prefix) {
 		rawJSON := strings.TrimSpace(msg[len(http422Prefix):])
@@ -270,6 +270,20 @@ func validateTenantID(raw string) (string, error) {
 		return "", ErrInvalidInput
 	}
 	return validateSlug(clean)
+}
+
+func (s *Service) validatePolicyTenant(ctx context.Context, policyID, tenantID string) error {
+	if policyID == "" {
+		return nil
+	}
+	pol, err := s.store.GetArchivePolicy(ctx, policyID)
+	if err != nil {
+		return err
+	}
+	if pol.TenantID != tenantID {
+		return ErrInvalidInput
+	}
+	return nil
 }
 
 func validateActor(raw string) (string, error) {

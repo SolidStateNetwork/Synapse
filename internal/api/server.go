@@ -10,6 +10,7 @@ import (
 
 	"github.com/SolidStateNetwork/Synapse/internal/aisvc"
 	"github.com/SolidStateNetwork/Synapse/internal/alertsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/archivesvc"
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
@@ -86,6 +87,7 @@ type Dependencies struct {
 	Deploy       *deploysvc.Service
 	Edge         *edgesvc.Service
 	Security     *securitysvc.Service
+	Archive      *archivesvc.Service
 	Stage6       *stage6svc.Service
 	Secrets      mcp.SecretStore
 	MCPBridge    mcp.MutationBridge
@@ -110,6 +112,7 @@ type Server struct {
 	deployMutationTimeoutOverride   time.Duration
 	edgeMutationTimeoutOverride     time.Duration
 	securityMutationTimeoutOverride time.Duration
+	archiveMutationTimeoutOverride  time.Duration
 	stage6MutationTimeoutOverride   time.Duration
 }
 

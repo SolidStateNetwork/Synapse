@@ -45,6 +45,7 @@ var (
 	ErrSubkeyUnavailable  = errors.New("archive: subkey derivation unavailable")
 	ErrPathViolation      = errors.New("archive: path violates jail")
 	ErrInvalidInput       = errors.New("archive: invalid input")
+	ErrPayloadTooLarge    = errors.New("archive: payload too large")
 	ErrValidationFailed   = errors.New("archive: validation failed")
 	ErrSignatureInvalid   = errors.New("archive: snapshot signature invalid")
 	ErrChainBroken        = errors.New("archive: audit chain broken")
