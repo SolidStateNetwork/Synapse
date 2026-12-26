@@ -113,7 +113,7 @@ REQUIRED_FILES = [
     "ui/src/i18n/index.tsx", "ui/src/i18n/LanguageSwitcher.tsx",
     "apps/core-gateway/enrollment_mux.go", "apps/core-gateway/install_script.go", "apps/core-gateway/internal_auth.go",
     "agents/axon/internal/updater/slots.go", "agents/axon/internal/updater/state.go", "agents/axon/internal/updater/fetch.go",
-    "agents/axon/internal/updater/manager.go", "agents/axon/internal/updater/rollback.go", "agents/axon/internal/updater/watchdog.go", "agents/axon/internal/updater/canary.go",
+    "agents/axon/internal/updater/manager.go", "agents/axon/internal/updater/rollback.go", "agents/axon/internal/updater/watchdog.go", "agents/axon/internal/updater/canary.go", "agents/axon/cmd/axon/update_cmd.go", "agents/axon/cmd/axon/update_stage.go", "agents/axon/cmd/axon/update_minisign.go", "agents/axon/cmd/axon/update_transport.go",
     "apps/core-web/LICENSE", "apps/core-web/eslint.config.mjs", "apps/core-web/eslint-baseline.json",
     "apps/core-web/src/ui/theme.css", "apps/core-web/src/ui/Button.tsx", "apps/core-web/src/ui/ConfirmDialog.tsx",
     "apps/core-web/src/ui/focusTrap.ts", "apps/core-web/src/ui/index.ts",
