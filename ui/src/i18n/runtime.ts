@@ -161,6 +161,21 @@ export function localizeApiError(
       if (serverMsg.includes("public clean-room policy violation")) {
         return tFn("stage6.err_clean_room");
       }
+      if (serverMsg.includes("archive audit snapshot signature verification failed")) {
+        return tFn("archive.err_signature_invalid");
+      }
+      if (serverMsg.includes("archive audit snapshot chain integrity failed")) {
+        return tFn("archive.err_chain_broken");
+      }
+      if (serverMsg.includes("archive clean-room policy violation")) {
+        return tFn("archive.err_clean_room");
+      }
+      if (serverMsg.includes("archive path policy violation")) {
+        return tFn("archive.err_path_violation");
+      }
+      if (serverMsg.includes("archive validation failed")) {
+        return tFn("archive.err_validation_failed");
+      }
       if (serverMsg.includes("signature verification failed")) {
         return tFn("stage6.err_signature_invalid");
       }
@@ -238,6 +253,12 @@ export function localizeApiError(
       if (serverMsg.includes("canary verification required before fleet apply")) {
         return tFn("stage6.err_canary_required");
       }
+      if (serverMsg.includes("archive resource conflict")) {
+        return tFn("archive.err_conflict");
+      }
+      if (serverMsg.includes("archive resource limit reached")) {
+        return tFn("archive.err_capacity");
+      }
     }
     if (err.status === 400) {
       if (serverMsg.includes("protected break-glass port cannot be shielded")) {
@@ -264,6 +285,9 @@ export function localizeApiError(
       if (serverMsg.includes("conflicting id and plan_id")) {
         return tFn("stage6.err_conflicting_plan_id");
       }
+      if (serverMsg.includes("invalid archive request input")) {
+        return tFn("archive.err_invalid_input");
+      }
     }
     if (err.status === 404 && serverMsg.includes("deploy resource not found")) {
       return tFn("deploy.err_not_found");
@@ -277,6 +301,9 @@ export function localizeApiError(
     if (err.status === 404 && serverMsg.includes("stage6 resource not found")) {
       return tFn("stage6.err_not_found");
     }
+    if (err.status === 404 && serverMsg.includes("archive resource not found")) {
+      return tFn("archive.err_not_found");
+    }
     if (err.status === 413 && serverMsg.includes("backup archive exceeds size limit")) {
       return tFn("backups.err_archive_too_large");
     }
@@ -287,6 +314,9 @@ export function localizeApiError(
       return tFn("secops.err_body_too_large");
     }
     if (err.status === 503) {
+      if (serverMsg.includes("archive module unavailable")) {
+        return tFn("archive.err_module_unavailable");
+      }
       if (serverMsg.includes("module not running") || serverMsg.includes("module unavailable")) {
         return tFn("error.module_not_running");
       }
@@ -322,6 +352,9 @@ export function localizeApiError(
       }
       if (serverMsg.includes("stage6 vault unavailable")) {
         return tFn("stage6.err_vault_unavailable");
+      }
+      if (serverMsg.includes("archive vault unavailable")) {
+        return tFn("archive.err_vault_unavailable");
       }
     }
     if (err.status === 502) {

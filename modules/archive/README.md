@@ -1,6 +1,6 @@
 # Module: `archive`
 
-- **Status:** `IN PROGRESS (P8 Slice 1a–1c: stateless engine, Core 0018 persistence & internal/archivesvc, opt-in CLI/supervisor & /api/v2/archive* shadow API implemented; bilingual UI in Slice 1d)`
+- **Status:** `SHADOW / UI (P8 Slice 1a–1d: stateless engine, Core 0018 persistence & internal/archivesvc, opt-in CLI/supervisor & /api/v2/archive* shadow API, and bilingual embedded Archive UI with 340/340 scripts/ui-check/ matrix implemented)`
 - **Phase:** `P8` (Long-term telemetry retention, signed audit snapshots & compliance reporting)
 - **Replaces:** Class `(a)` — legacy long-term telemetry and compliance-report scripts running in a dedicated archive container ([`docs/TOOL-REPLACEMENT.md`](../../docs/TOOL-REPLACEMENT.md)).
 

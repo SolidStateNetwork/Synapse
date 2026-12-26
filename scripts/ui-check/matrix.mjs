@@ -32,6 +32,7 @@ function makeHelpers({
   edgeSeeded,
   securitySeeded,
   stage6Seeded,
+  archiveSeeded,
   checkBackupSecretLeak,
   checkPanicSecretLeak,
   checkStacksSecretLeak,
@@ -39,6 +40,7 @@ function makeHelpers({
   checkEdgeSecretLeak,
   checkSecuritySecretLeak,
   checkStage6SecretLeak,
+  checkArchiveSecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -56,6 +58,7 @@ function makeHelpers({
     edgeSeeded,
     securitySeeded,
     stage6Seeded,
+    archiveSeeded,
     hasBackupSecretLeak: async () =>
       Boolean(
         checkBackupSecretLeak?.(
@@ -95,6 +98,12 @@ function makeHelpers({
     hasStage6SecretLeak: async () =>
       Boolean(
         checkStage6SecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasArchiveSecretLeak: async () =>
+      Boolean(
+        checkArchiveSecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -179,6 +188,7 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     edgeSeeded: ctx.edgeSeeded,
     securitySeeded: ctx.securitySeeded,
     stage6Seeded: ctx.stage6Seeded,
+    archiveSeeded: ctx.archiveSeeded,
     checkBackupSecretLeak: ctx.checkBackupSecretLeak,
     checkPanicSecretLeak: ctx.checkPanicSecretLeak,
     checkStacksSecretLeak: ctx.checkStacksSecretLeak,
@@ -186,6 +196,7 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     checkEdgeSecretLeak: ctx.checkEdgeSecretLeak,
     checkSecuritySecretLeak: ctx.checkSecuritySecretLeak,
     checkStage6SecretLeak: ctx.checkStage6SecretLeak,
+    checkArchiveSecretLeak: ctx.checkArchiveSecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -726,6 +737,55 @@ export function automationRoleCheck(rows, seedFacts) {
     id: "automation-role-rbac",
     ok: adminOk && operatorOk,
     detail: `admin sees ${expectDeps} blueprint dep(s), ${expectPbs} playbook(s), ${expectUpds} update plan(s), >=${expectProjRows} project governance row(s) + CRUD/run/rotate/apply controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical tables read-only with 0 mutating controls and 0 leaked secrets (${operatorOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees Archive CRUD/prune/verify/snapshot-export controls; operator sees identical tables + report export and 0 snapshot export or mutating controls. */
+export function archiveRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "archive" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.archivePolicies || admin.length === 0 || operator.length === 0) return null;
+  const expectPolicies = seedFacts.archivePolicies;
+  const expectRollups = seedFacts.archiveRollups ?? 0;
+  const expectSnapshots = seedFacts.archiveSnapshots ?? 0;
+  const expectReports = seedFacts.archiveReports ?? 0;
+  const sharedOk = (f) =>
+    f.policies === expectPolicies &&
+    f.rollups === expectRollups &&
+    f.snapshots === expectSnapshots &&
+    f.reports >= expectReports &&
+    f.reportExportButtons === f.reports * 2 &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newPolicyButtons === 1 &&
+      f.pruneButtons === 1 + expectPolicies &&
+      f.editButtons === expectPolicies &&
+      f.verifyButtons === expectSnapshots &&
+      f.snapshotExportButtons === expectSnapshots &&
+      f.deleteButtons === expectPolicies + expectRollups + expectSnapshots + f.reports &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.newPolicyButtons === 0 &&
+      f.pruneButtons === 0 &&
+      f.editButtons === 0 &&
+      f.verifyButtons === 0 &&
+      f.snapshotExportButtons === 0 &&
+      f.deleteButtons === 0 &&
+      f.operatorHint === 1
+  );
+  const adminRepCounts = [...new Set(admin.map((f) => f.reports))];
+  const opRepCounts = [...new Set(operator.map((f) => f.reports))];
+  const parityOk = adminRepCounts.length === 1 && opRepCounts.length === 1 && adminRepCounts[0] === opRepCounts[0];
+  return {
+    id: "archive-role-rbac",
+    ok: adminOk && operatorOk && parityOk,
+    detail: `admin sees ${expectPolicies} policy(ies), ${expectRollups} rollup(s), ${expectSnapshots} snapshot(s), ${adminRepCounts.join("/")} report(s) + CRUD/prune/verify/export controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical tables + report export with 0 snapshot exports/mutating controls and 0 leaked secrets (${operatorOk && parityOk ? "ok" : "mismatch"})`,
   };
 }
 

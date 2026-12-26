@@ -22,6 +22,7 @@ export const TAB_LABELS = {
   edge: "tabs.edge",
   secops: "tabs.secops",
   automation: "tabs.automation",
+  archive: "tabs.archive",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -1888,6 +1889,130 @@ export const VIEWS = [
         throw new Error("Closing automation ConfirmModal must clear #automation-delete-approval-id");
       }
     },
+  },
+  {
+    id: "archive",
+    phase: "session",
+    roles: BOTH,
+    tab: "archive",
+    seeded: true,
+    description: "P8 Archive shadow tab with retention policies, rollups, signed audit snapshots (admin-only export), compliance reports (dual-role export), and strict RBAC",
+    labels: [
+      "archive.title",
+      "archive.policies_title",
+      "archive.rollups_title",
+      "archive.snapshots_title",
+      "archive.reports_title",
+      "archive.policy_new",
+      "archive.prune_button",
+      "archive.action_edit",
+      "archive.action_prune",
+      "archive.action_verify",
+      "archive.action_export_json",
+      "archive.action_export_md",
+      "archive.action_delete",
+      "archive.operator_hint",
+    ],
+    prepare: async (h) => {
+      await h.tab("archive");
+      await heading(h, "archive.title");
+      await heading(h, "archive.policies_title");
+      await heading(h, "archive.rollups_title");
+      await heading(h, "archive.snapshots_title");
+      await heading(h, "archive.reports_title");
+      if (h.seeded && h.archiveSeeded !== false) {
+        await h.page.locator("section[aria-labelledby=archive-policies-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=archive-rollups-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=archive-snapshots-heading] tbody tr td[data-label]").first().waitFor();
+        await h.page.locator("section[aria-labelledby=archive-reports-heading] tbody tr td[data-label]").first().waitFor();
+        if (await h.hasArchiveSecretLeak()) {
+          throw new Error("Seeded archive compliance secret leaked into Archive DOM");
+        }
+      }
+    },
+    facts: async (h) => {
+      const pSec = h.page.locator("section[aria-labelledby=archive-policies-heading]");
+      const rSec = h.page.locator("section[aria-labelledby=archive-rollups-heading]");
+      const sSec = h.page.locator("section[aria-labelledby=archive-snapshots-heading]");
+      const rpSec = h.page.locator("section[aria-labelledby=archive-reports-heading]");
+      const countRows = async (section) =>
+        (await section.locator("tbody tr td[data-label]").count()) > 0 ? await section.locator("tbody tr").count() : 0;
+      const repJson = await rpSec.getByRole("button", { name: h.re("archive.action_export_json") }).count();
+      const repMd = await rpSec.getByRole("button", { name: h.re("archive.action_export_md") }).count();
+      return {
+        policies: await countRows(pSec),
+        rollups: await countRows(rSec),
+        snapshots: await countRows(sSec),
+        reports: await countRows(rpSec),
+        rawSecretLeaks: Number(await h.hasArchiveSecretLeak()),
+        newPolicyButtons: await h.page.locator("#archive-policy-new-btn").count(),
+        pruneButtons:
+          (await h.page.getByRole("button", { name: h.re("archive.prune_button") }).count()) +
+          (await pSec.getByRole("button", { name: h.re("archive.action_prune") }).count()),
+        editButtons: await pSec.getByRole("button", { name: h.re("archive.action_edit") }).count(),
+        verifyButtons: await sSec.getByRole("button", { name: h.re("archive.action_verify") }).count(),
+        snapshotExportButtons: await sSec.getByRole("button", { name: h.re("archive.action_export_json") }).count(),
+        reportExportButtons: repJson + repMd,
+        deleteButtons: await h.page.getByRole("button", { name: h.re("archive.action_delete") }).count(),
+        operatorHint: await h.page.getByText(h.re("archive.operator_hint")).count(),
+      };
+    },
+  },
+  {
+    id: "archive-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "archive",
+    seeded: true,
+    description: "Archive retention policy edit form opened with reduced-motion focus and Escape focus return",
+    labels: ["archive.action_edit", "archive.policy_form_edit_title"],
+    prepare: async (h) => {
+      await h.tab("archive");
+      const pSec = h.page.locator("section[aria-labelledby=archive-policies-heading]");
+      const opener = pSec.getByRole("button", { name: h.re("archive.action_edit") }).first();
+      await h.page.emulateMedia({ reducedMotion: "reduce" });
+      await opener.click();
+      const nameInput = h.page.locator("#archive-policy-form-name");
+      await nameInput.waitFor();
+      await heading(h, "archive.policy_form_edit_title", { exact: false });
+      await h.page.waitForFunction(() => document.activeElement?.id === "archive-policy-form-name");
+      await h.page.emulateMedia({ reducedMotion: "no-preference" });
+      if (await h.hasArchiveSecretLeak()) {
+        throw new Error("Seeded archive compliance secret leaked into archive-edit DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await h.page.locator("#archive-policy-form-name").press("Escape");
+      await h.page.locator("#archive-policy-form-name").waitFor({ state: "hidden" });
+      const pSec = h.page.locator("section[aria-labelledby=archive-policies-heading]");
+      const opener = pSec.getByRole("button", { name: h.re("archive.action_edit") }).first();
+      await h.page.waitForFunction(() => document.activeElement?.tagName === "BUTTON");
+      if (!(await opener.evaluate((element) => document.activeElement === element))) {
+        throw new Error("Closing archive policy editor must return focus to its opener");
+      }
+    },
+  },
+  {
+    id: "archive-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "archive",
+    seeded: true,
+    description: "Archive policy delete ConfirmModal (closes cleanly on Escape with zero secret echo)",
+    labels: ["archive.action_delete"],
+    prepare: async (h) => {
+      await h.tab("archive");
+      const pSec = h.page.locator("section[aria-labelledby=archive-policies-heading]");
+      await openDialog(h, pSec.getByRole("button", { name: h.re("archive.action_delete") }).first());
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (/signing_key_b64|syn_archive_seed_/i.test(dialogText)) {
+        throw new Error("ConfirmModal must never echo archive signing keys or secrets");
+      }
+      if (await h.hasArchiveSecretLeak()) {
+        throw new Error("Seeded archive compliance secret leaked into archive-confirm DOM");
+      }
+    },
+    cleanup: closeDialog,
   },
   {
     id: "enroll",

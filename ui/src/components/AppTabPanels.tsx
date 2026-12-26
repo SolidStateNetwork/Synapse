@@ -24,6 +24,7 @@ import type { PanicStateRecord } from "../panicApi";
 import type { StackDefinitionRecord } from "../stacksApi";
 import { AIPanel } from "./AIViews";
 import { AlertsPanel } from "./AlertsViews";
+import { ArchivePanel } from "./ArchiveViews";
 import { TOTPManagementCard } from "./AuthViews";
 import { AutomationPanel } from "./AutomationViews";
 import { BackupsPanel } from "./BackupsViews";
@@ -86,6 +87,8 @@ export interface AppTabPanelsProps {
   secModuleAvailable: boolean;
   secApplierAvailable: boolean;
   stage6ApplierAvailable: boolean;
+  archiveModuleAvailable: boolean;
+  archivePolicyCount: number;
   onWidgetsChanged: (items: WidgetItem[]) => void;
   onModuleAction: (name: string, action: "start" | "stop" | "restart") => Promise<void>;
   onRefreshDashboard: () => Promise<void>;
@@ -113,6 +116,7 @@ export function AppTabPanels(p: AppTabPanelsProps): React.ReactElement {
     ["edge", t("tabs.edge", { count: formatNumber(p.edgeRoutes.length) })],
     ["secops", t("tabs.secops")],
     ["automation", t("tabs.automation")],
+    ["archive", t("tabs.archive", { count: formatNumber(p.archivePolicyCount) })],
     ...(p.isAdmin ? ([["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] as Array<[TabID, string]>) : []),
     ["security", t("tabs.security_totp")],
   ];
@@ -179,6 +183,9 @@ export function AppTabPanels(p: AppTabPanelsProps): React.ReactElement {
       ) : null}
       {p.activeTab === "automation" ? (
         <AutomationPanel projects={p.projects} applierAvailable={p.stage6ApplierAvailable} isAdmin={p.isAdmin} csrfToken={p.csrfToken} onReload={p.onReloadShadow} onError={p.onError} />
+      ) : null}
+      {p.activeTab === "archive" ? (
+        <ArchivePanel policyCount={p.archivePolicyCount} moduleAvailable={p.archiveModuleAvailable} isAdmin={p.isAdmin} csrfToken={p.csrfToken} onReload={p.onReloadShadow} onError={p.onError} />
       ) : null}
       {p.activeTab === "enroll" && p.isAdmin ? (
         <ConnectServerPanel projects={p.projects} csrfToken={p.csrfToken} onError={p.onError} />

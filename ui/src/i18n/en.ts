@@ -1,5 +1,6 @@
 import { aiEn } from "./aiEn.ts";
 import { alertsEn } from "./alertsEn.ts";
+import { archiveEn } from "./archiveEn.ts";
 import { backupsEn } from "./backupsEn.ts";
 import { deployEn } from "./deployEn.ts";
 import { edgeEn } from "./edgeEn.ts";
@@ -12,6 +13,7 @@ import { stage6En } from "./stage6En.ts";
 export const en = {
   ...aiEn,
   ...alertsEn,
+  ...archiveEn,
   ...backupsEn,
   ...deployEn,
   ...edgeEn,
@@ -42,6 +44,7 @@ export const en = {
   "tabs.status": "Status ({count})",
   "tabs.health": "Health ({count})",
   "tabs.automation": "Automation",
+  "tabs.archive": "Archive ({count})",
 
   "setup.title": "Synapse Core — First-Start Setup",
   "setup.subtitle":

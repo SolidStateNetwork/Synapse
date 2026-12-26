@@ -1,5 +1,6 @@
 import { aiDe } from "./aiDe.ts";
 import { alertsDe } from "./alertsDe.ts";
+import { archiveDe } from "./archiveDe.ts";
 import { backupsDe } from "./backupsDe.ts";
 import { deployDe } from "./deployDe.ts";
 import { edgeDe } from "./edgeDe.ts";
@@ -13,6 +14,7 @@ import { stage6De } from "./stage6De.ts";
 export const de: TranslationCatalog = {
   ...aiDe,
   ...alertsDe,
+  ...archiveDe,
   ...backupsDe,
   ...deployDe,
   ...edgeDe,
@@ -43,6 +45,7 @@ export const de: TranslationCatalog = {
   "tabs.status": "Status ({count})",
   "tabs.health": "Health ({count})",
   "tabs.automation": "Automatisierung",
+  "tabs.archive": "Archiv ({count})",
 
   "setup.title": "Synapse Core — Ersteinrichtung",
   "setup.subtitle":

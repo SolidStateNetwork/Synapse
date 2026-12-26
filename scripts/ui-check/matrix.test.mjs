@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeTOTPAtStep, decodeBase32 } from "./bootstrap.mjs";
-import { aiRoleCheck, alertsRoleCheck, automationRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, secopsRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, archiveRoleCheck, automationRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, secopsRoleCheck, stacksRoleCheck, widgetRoleCheck } from "./matrix.mjs";
 
 test("widgetRoleCheck verifies admin sees all tiles while operator sees non-admin-restricted subset", () => {
   const rows = [
@@ -612,5 +612,70 @@ test("automationRoleCheck verifies admin CRUD/run/rotate controls vs operator re
     false
   );
   assert.equal(automationRoleCheck([], seed), null);
+});
+
+test("archiveRoleCheck verifies admin CRUD/prune/verify/snapshot-export vs operator read-only + report export and zero secret leaks", () => {
+  const adminFacts = {
+    policies: 2,
+    rollups: 2,
+    snapshots: 1,
+    reports: 1,
+    rawSecretLeaks: 0,
+    newPolicyButtons: 1,
+    pruneButtons: 3,
+    editButtons: 2,
+    verifyButtons: 1,
+    snapshotExportButtons: 1,
+    reportExportButtons: 2,
+    deleteButtons: 6,
+    operatorHint: 0,
+  };
+  const operatorFacts = {
+    policies: 2,
+    rollups: 2,
+    snapshots: 1,
+    reports: 1,
+    rawSecretLeaks: 0,
+    newPolicyButtons: 0,
+    pruneButtons: 0,
+    editButtons: 0,
+    verifyButtons: 0,
+    snapshotExportButtons: 0,
+    reportExportButtons: 2,
+    deleteButtons: 0,
+    operatorHint: 1,
+  };
+  const seed = { archivePolicies: 2, archiveRollups: 2, archiveSnapshots: 1, archiveReports: 1 };
+  const okRes = archiveRoleCheck(
+    [
+      { id: "archive", role: "admin", facts: adminFacts },
+      { id: "archive", role: "operator", facts: operatorFacts },
+    ],
+    seed
+  );
+  assert.ok(okRes);
+  assert.equal(okRes.id, "archive-role-rbac");
+  assert.equal(okRes.ok, true);
+  assert.equal(
+    archiveRoleCheck(
+      [
+        { id: "archive", role: "admin", facts: adminFacts },
+        { id: "archive", role: "operator", facts: { ...operatorFacts, snapshotExportButtons: 1 } },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(
+    archiveRoleCheck(
+      [
+        { id: "archive", role: "admin", facts: { ...adminFacts, rawSecretLeaks: 1 } },
+        { id: "archive", role: "operator", facts: operatorFacts },
+      ],
+      seed
+    )?.ok,
+    false
+  );
+  assert.equal(archiveRoleCheck([], seed), null);
 });
 
