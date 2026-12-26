@@ -7,6 +7,7 @@ import { edgeDe } from "./edgeDe.ts";
 import type { TranslationCatalog } from "./en.ts";
 import { logsDe } from "./logsDe.ts";
 import { panicDe } from "./panicDe.ts";
+import { readinessDe } from "./readinessDe.ts";
 import { securityDe } from "./securityDe.ts";
 import { stacksDe } from "./stacksDe.ts";
 import { stage6De } from "./stage6De.ts";
@@ -20,6 +21,7 @@ export const de: TranslationCatalog = {
   ...edgeDe,
   ...logsDe,
   ...panicDe,
+  ...readinessDe,
   ...securityDe,
   ...stacksDe,
   ...stage6De,
@@ -46,6 +48,7 @@ export const de: TranslationCatalog = {
   "tabs.health": "Health ({count})",
   "tabs.automation": "Automatisierung",
   "tabs.archive": "Archiv ({count})",
+  "tabs.readiness": "Bereitschaft",
 
   "setup.title": "Synapse Core — Ersteinrichtung",
   "setup.subtitle":

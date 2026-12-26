@@ -29,6 +29,7 @@ import {
   listLogSavedQueries,
 } from "./logsApi.ts";
 import { type PanicStateRecord, getPanicStatus } from "./panicApi.ts";
+import { getCoreUpdateStatus, getGatesStatus } from "./readinessApi.ts";
 import { getSecurityStatus } from "./securityApi.ts";
 import { type StackDefinitionRecord, getStacksStatus, listStacks } from "./stacksApi.ts";
 import { getStage6Blueprints, getStage6UpdateStatus, listStage6Playbooks } from "./stage6Api.ts";
@@ -71,6 +72,9 @@ export interface ShadowModuleSnapshot {
   stage6UpdatePlanCount?: number;
   archiveModuleAvailable?: boolean;
   archivePolicyCount?: number;
+  coreUpdateKeysConfigured?: boolean;
+  coreUpdatePendingConfirmation?: boolean;
+  gatesOverallVerdict?: string;
   firstError: unknown;
 }
 
@@ -103,6 +107,8 @@ export async function fetchShadowModuleSnapshot(
     stage6PlaybooksRes,
     stage6UpdatesRes,
     archiveStatusRes,
+    coreUpdateRes,
+    gatesStatusRes,
   ] = await Promise.allSettled([
     requestApiV2<{ ok: boolean; items: WidgetItem[]; module_available: boolean }>("/widgets", {
       fetchImpl,
@@ -132,6 +138,8 @@ export async function fetchShadowModuleSnapshot(
     listStage6Playbooks({ limit: 50 }, { fetchImpl }),
     getStage6UpdateStatus({ limit: 50 }, { fetchImpl }),
     getArchiveStatus({ fetchImpl }),
+    getCoreUpdateStatus({ limit: 10, fetchImpl }),
+    getGatesStatus({ limit: 10, fetchImpl }),
   ]);
 
   const snap: ShadowModuleSnapshot = { firstError: null };
@@ -274,6 +282,20 @@ export async function fetchShadowModuleSnapshot(
     snap.archiveModuleAvailable = false;
     snap.archivePolicyCount = 0;
   } else recordErr(archiveStatusRes.reason);
+
+  if (coreUpdateRes.status === "fulfilled") {
+    snap.coreUpdateKeysConfigured = Boolean(coreUpdateRes.value.keys_configured);
+    snap.coreUpdatePendingConfirmation = Boolean(coreUpdateRes.value.state?.pending_confirmation);
+  } else if (isStage6Unavailable(coreUpdateRes.reason)) {
+    snap.coreUpdateKeysConfigured = false;
+    snap.coreUpdatePendingConfirmation = false;
+  } else recordErr(coreUpdateRes.reason);
+
+  if (gatesStatusRes.status === "fulfilled") {
+    snap.gatesOverallVerdict = gatesStatusRes.value.latest?.overall_verdict ?? "";
+  } else if (!isStage6Unavailable(gatesStatusRes.reason)) {
+    recordErr(gatesStatusRes.reason);
+  }
 
   return snap;
 }

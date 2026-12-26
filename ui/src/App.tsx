@@ -46,6 +46,7 @@ export type TabID =
   | "secops"
   | "automation"
   | "archive"
+  | "readiness"
   | "enroll"
   | "audit"
   | "security";
@@ -102,6 +103,9 @@ export default function App(): React.ReactElement {
   const [, setStage6UpdatePlanCount] = useState(0);
   const [archiveModuleAvailable, setArchiveModuleAvailable] = useState(false);
   const [archivePolicyCount, setArchivePolicyCount] = useState(0);
+  const [cuKeysConfigured, setCuKeysConfigured] = useState(false);
+  const [cuPendingConfirm, setCuPendingConfirm] = useState(false);
+  const [gatesVerdict, setGatesVerdict] = useState("");
   const [busyModule, setBusyModule] = useState<string | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
 
@@ -144,6 +148,9 @@ export default function App(): React.ReactElement {
     if (snap.stage6UpdatePlanCount !== undefined) setStage6UpdatePlanCount(snap.stage6UpdatePlanCount);
     if (snap.archiveModuleAvailable !== undefined) setArchiveModuleAvailable(snap.archiveModuleAvailable);
     if (snap.archivePolicyCount !== undefined) setArchivePolicyCount(snap.archivePolicyCount);
+    if (snap.coreUpdateKeysConfigured !== undefined) setCuKeysConfigured(snap.coreUpdateKeysConfigured);
+    if (snap.coreUpdatePendingConfirmation !== undefined) setCuPendingConfirm(snap.coreUpdatePendingConfirmation);
+    if (snap.gatesOverallVerdict !== undefined) setGatesVerdict(snap.gatesOverallVerdict);
     if (snap.firstError !== null) setRawError(snap.firstError);
   }, []);
 
@@ -321,6 +328,9 @@ export default function App(): React.ReactElement {
         stage6ApplierAvailable={stage6ApplierAvailable}
         archiveModuleAvailable={archiveModuleAvailable}
         archivePolicyCount={archivePolicyCount}
+        coreUpdateKeysConfigured={cuKeysConfigured}
+        coreUpdatePendingConfirmation={cuPendingConfirm}
+        gatesOverallVerdict={gatesVerdict}
         onWidgetsChanged={setWidgets}
         onModuleAction={handleModuleAction}
         onRefreshDashboard={() => loadDashboardData(user)}

@@ -489,6 +489,103 @@ export async function startFakeStage6ApplierServer() {
   };
 }
 
+/**
+ * Loopback-only fake Core A/B release server (127.0.0.1:0) using an ephemeral Ed25519 minisign keypair.
+ * Serves /channel.json, /SHA256SUMS.txt, /SHA256SUMS.txt.minisig, /synapse-2.5.2, and /healthz.
+ */
+export async function startFakeCoreUpdateServer() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const rawPub32 = publicKey.export({ type: "spki", format: "der" }).subarray(-32);
+  const keyIdBytes = crypto.randomBytes(8);
+  const keyIdHex = keyIdBytes.readBigUInt64LE(0).toString(16).padStart(16, "0").toUpperCase();
+  const pubWire = Buffer.concat([Buffer.from("Ed"), keyIdBytes, rawPub32]).toString("base64");
+  const pubKey = `untrusted comment: ui-check ephemeral key\n${pubWire}\n`;
+
+  const goos = process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "windows" : "linux";
+  const goarch = process.arch === "arm64" ? "arm64" : process.arch === "x64" ? "amd64" : process.arch;
+  const candidateBuf = Buffer.from('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "synapse 2.5.2"; exit 0; fi\necho \'{"valid":true}\'\n', "utf8");
+  const candidateSha = crypto.createHash("sha256").update(candidateBuf).digest("hex");
+  const sumsBuf = Buffer.from(`${candidateSha}  synapse-2.5.2\n`, "utf8");
+
+  const sigBytes = crypto.sign(null, sumsBuf, privateKey);
+  const primaryWire = Buffer.concat([Buffer.from("Ed"), keyIdBytes, sigBytes]).toString("base64");
+  const trustedComment = "version=2.5.2 channel=stable";
+  const globalSig = crypto.sign(null, Buffer.concat([sigBytes, Buffer.from(trustedComment, "utf8")]), privateKey).toString("base64");
+  const minisigText = [
+    "untrusted comment: signature for synapse-2.5.2",
+    primaryWire,
+    `trusted comment: ${trustedComment}`,
+    globalSig,
+    "",
+  ].join("\n");
+
+  let baseUrl = "";
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    if (req.method === "GET" && pathname === "/channel.json") {
+      const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+      const manifest = {
+        schema_version: "synapse.core-update.manifest.v1",
+        channel: "stable",
+        generated_at: nowIso,
+        releases: [
+          {
+            version: "2.5.2",
+            published_at: nowIso,
+            sums_url: `${baseUrl}/SHA256SUMS.txt`,
+            sums_sig_url: `${baseUrl}/SHA256SUMS.txt.minisig`,
+            artifacts: [
+              {
+                os: goos,
+                arch: goarch,
+                name: "synapse-2.5.2",
+                url: `${baseUrl}/synapse-2.5.2`,
+                sha256: candidateSha,
+                size_bytes: candidateBuf.length,
+              },
+            ],
+          },
+        ],
+      };
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(manifest));
+      return;
+    }
+    if (req.method === "GET" && pathname === "/SHA256SUMS.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(sumsBuf);
+      return;
+    }
+    if (req.method === "GET" && pathname === "/SHA256SUMS.txt.minisig") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(minisigText);
+      return;
+    }
+    if (req.method === "GET" && pathname === "/synapse-2.5.2") {
+      res.writeHead(200, { "Content-Type": "application/octet-stream" });
+      res.end(candidateBuf);
+      return;
+    }
+    if (req.method === "GET" && pathname === "/healthz") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, status: "ok", service: "synapse-core", version: "2.5.2" }));
+      return;
+    }
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  return {
+    url: baseUrl,
+    manifestUrl: `${baseUrl}/channel.json`,
+    healthzUrl: `${baseUrl}/healthz`,
+    pubKey,
+    keyIdHex,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -578,6 +675,7 @@ export function startServer({
   edgeFakeRuntimeUrl = "",
   securityFakeRuntimeUrl = "",
   stage6FakeApplierUrl = "",
+  coreUpdatePubKey = "",
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
@@ -597,6 +695,8 @@ export function startServer({
       SYNAPSE_SECURITY_ALLOW_LOOPBACK_HTTP: securityFakeRuntimeUrl ? "1" : "",
       SYNAPSE_STAGE6_FAKE_APPLIER_URL: stage6FakeApplierUrl || "",
       SYNAPSE_STAGE6_LOCAL_MANIFEST_DIR: "",
+      SYNAPSE_COREUPDATE_MINISIGN_PUB: coreUpdatePubKey || "",
+      SYNAPSE_COREUPDATE_ALLOW_LOOPBACK_HTTP: coreUpdatePubKey ? "1" : "",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {
@@ -606,7 +706,12 @@ export function startServer({
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const scrub = (text) => (internalToken ? String(text).split(internalToken).join("[redacted]") : String(text));
+    const scrub = (text) => {
+      let out = String(text);
+      if (internalToken) out = out.split(internalToken).join("[redacted]");
+      if (coreUpdatePubKey) out = out.split(coreUpdatePubKey.trim()).join("[redacted]");
+      return out;
+    };
     let stderr = "";
     let settled = false;
     const fail = (msg) => {

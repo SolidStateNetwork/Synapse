@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { aiRoleCheck, alertsRoleCheck, archiveRoleCheck, automationRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, secopsRoleCheck, stacksRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, archiveRoleCheck, automationRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, readinessRoleCheck, secopsRoleCheck, stacksRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -190,7 +190,7 @@ test("alerts views cover alerts, alerts-edit, and alerts-confirm, and alertsRole
   assert.equal(leakedAdminControl.ok, false);
 });
 
-test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spawned matrix to 196 checks", () => {
+test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spawned matrix to 356 checks", () => {
   const ids = new Set(VIEWS.map((v) => v.id));
   for (const id of ["logs", "logs-edit", "logs-confirm"]) {
     assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
@@ -205,8 +205,8 @@ test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spa
     mode: "spawned",
     haveCreds: { admin: true, operator: true },
   });
-  // 85 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 340 checks
-  assert.equal(spawned.planned.length * 4, 340);
+  // 89 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 356 checks
+  assert.equal(spawned.planned.length * 4, 356);
 });
 
 test("ai views cover ai, ai-provider-edit, and ai-confirm, with aiRoleCheck exported", () => {
@@ -328,5 +328,58 @@ test("archive views cover archive, archive-edit, and archive-confirm, with archi
   assert.deepEqual(VIEWS.find((v) => v.id === "archive-confirm")?.roles, ["admin"]);
   assert.equal(VIEWS.find((v) => v.id === "archive-confirm")?.seeded, true);
   assert.equal(typeof archiveRoleCheck, "function");
+});
+
+test("readiness views cover readiness, readiness-stage, and readiness-confirm, and readinessRoleCheck enforces RBAC and HTTP probes", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["readiness", "readiness-stage", "readiness-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  assert.deepEqual(VIEWS.find((v) => v.id === "readiness")?.roles, ["admin", "operator"]);
+  assert.equal(VIEWS.find((v) => v.id === "readiness")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "readiness-stage")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "readiness-stage")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "readiness-confirm")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "readiness-confirm")?.seeded, true);
+
+  const adminFacts = {
+    tracks: 8,
+    slots: 2,
+    history: 3,
+    exportButtons: 2,
+    stageForms: 1,
+    evalForms: 1,
+    applyButtons: 1,
+    rollbackButtons: 1,
+    operatorHint: 0,
+    advisoryBanner: 1,
+    rawSecretLeaks: 0,
+  };
+  const operatorFacts = {
+    tracks: 8,
+    slots: 2,
+    history: 3,
+    exportButtons: 2,
+    stageForms: 0,
+    evalForms: 0,
+    applyButtons: 0,
+    rollbackButtons: 0,
+    operatorHint: 1,
+    advisoryBanner: 1,
+    rawSecretLeaks: 0,
+  };
+  const rows = [
+    { id: "readiness", role: "admin", facts: adminFacts },
+    { id: "readiness", role: "operator", facts: operatorFacts },
+  ];
+  assert.equal(readinessRoleCheck(rows, { readinessHttpChecks: { ok: true } })?.ok, true);
+  assert.equal(readinessRoleCheck(rows, { readinessHttpChecks: { ok: false } })?.ok, false);
+  assert.equal(
+    readinessRoleCheck(
+      [rows[0], { id: "readiness", role: "operator", facts: { ...operatorFacts, applyButtons: 1 } }],
+      { readinessHttpChecks: { ok: true } }
+    )?.ok,
+    false
+  );
 });
 
