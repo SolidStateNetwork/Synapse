@@ -1,6 +1,6 @@
 # ADR-040: P8 Core A/B Self-Updater (`internal/coreupdate`) and Read-Only Replacement-Gate Readiness Suite (`internal/gatecheck`)
 
-- **Status:** Accepted (Slice 2a: `internal/coreupdate` engine; Slice 2b–2d scheduled)
+- **Status:** Accepted (Slice 2a–2b; Slice 2c–2d scheduled)
 - **Date:** 2026-12-26
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `D1`, `D7`, `E16`, `E17`, `N4`, `R7`, `R21`, `ADR-002`, `ADR-004`, `ADR-018`, `ADR-020`, `ADR-021`, `ADR-026`–`ADR-039`, `docs/ROADMAP.md` §4, `docs/OPEN-QUESTIONS.md`

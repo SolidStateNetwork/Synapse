@@ -130,7 +130,7 @@ See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/
 <summary>Development, Coverage, and CI Workflow</summary>
 
 - Changes land one branch and one pull request at a time against `main` using a merge commit (`gh pr merge --merge --delete-branch`).
-- Pull requests must pass two required workflows: `ci.yml` (`>= 90.0%` Go coverage across 60 packages, TypeScript gates, `UI-Drift-Check`, clean-room and skills-lock checks) and `release.yml` dry-run OCI attestations.
+- Pull requests must pass two required workflows: `ci.yml` (`>= 90.0%` Go coverage across 61 packages, TypeScript gates, `UI-Drift-Check`, clean-room and skills-lock checks) and `release.yml` dry-run OCI attestations.
 - Follow-up `ci.yml` jobs (`E2E` Playwright + WCAG 2.1 AA `axe`, `< 300 s` `Fresh-VM` `.deb`/`.rpm` install, and `R11-Load` SQLite WAL contention) must also pass before merging; only the project owner pushes `vX.Y.Z` release tags.
 - Local gate commands, directory layout, and UI baseline captures live in [Development Guide](./docs/DEVELOPMENT.md); Desktop, Cloud VM, and Termux setups live in [Environments](./docs/ENVIRONMENTS.md).
 
@@ -139,7 +139,7 @@ See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/
 ## Documentation
 
 - Guides: [Documentation Index](./docs/README.md) · [Capabilities and Security](./docs/CAPABILITIES.md) · [Installation Guide](./docs/INSTALL.md) · [Development Guide](./docs/DEVELOPMENT.md)
-- Rebuild specs: [Target Architecture](./docs/ARCHITECTURE.md) · [Roadmap](./docs/ROADMAP.md) · [Decisions Index](./docs/DECISIONS.md) (canonical records in [ADR Directory](./docs/adr/)) · [Module Contract](./docs/contracts/module.v1.md)
+- Rebuild specs: [Target Architecture](./docs/ARCHITECTURE.md) · [Roadmap](./docs/ROADMAP.md) · [Replacement Gates](./docs/REPLACEMENT_GATES.md) · [Decisions Index](./docs/DECISIONS.md) (canonical records in [ADR Directory](./docs/adr/)) · [Module Contract](./docs/contracts/module.v1.md)
 - Security and operations: [Security Policy](./SECURITY.md) · [Minisign Verification](./docs/MINISIGN.md) · [Environments](./docs/ENVIRONMENTS.md) · [Report Template](./docs/REPORT_TEMPLATE.md)
 - Runtime specs and memory: [Runtime Architecture](./architecture/) · [Project State](./memory/PROJECT_STATE.md) · [Milestones](./memory/MILESTONES.md) · [Blackbox Log](./memory/BLACKBOX.md)
 - Governance and policies: [Agent Manual](./AGENTS.md) · [Contributing](./CONTRIBUTING.md) · [Privacy Policy](./PRIVACY.md) · [Changelog](./CHANGELOG.md)

@@ -1,0 +1,81 @@
+# Replacement Gates and Rollback Anchors
+
+This document defines the read-only readiness gates and rollback procedures for replacing legacy tools with Synapse modules. It aligns with `docs/ROADMAP.md` section 4 and `ADR-040`.
+
+## Policy Summary
+
+- Evaluation runs read-only through `internal/gatecheck` using `store.ReaderDB()` and `audit.Verify`.
+- Day targets (`14` standard shadow days, `28` panic shadow days, `30` warm-standby days) are advisory estimates under `E16 [OPEN]`.
+- Configurable targets must stay within `1` to `3650` days (`MaxDaysTarget = 3650`). Zero values resolve to the documented defaults.
+- `cutover_allowed` always remains `false`. No automated code path performs cut-over or decommissions a legacy service.
+- `overall_verdict` returns `ready_for_owner_review` only when all technical criteria across all eight tracks pass and the audit chain is valid and non-empty.
+- `overall_verdict` returns `blocked` when any technical criterion fails, when the audit chain is empty (`audit_chain_empty`), or when chain verification fails (`audit_chain_invalid` or `audit_verify_error`).
+- Shadow-window spans ignore malformed timestamps and timestamps newer than evaluation time so future-dated or clock-skewed rows cannot inflate readiness.
+
+## Mandatory Gate Criteria
+
+Every replacement track evaluates six criteria from `docs/ROADMAP.md` section 4:
+
+1. `shadow_run`: Observed UTC span across the track tables meets the advisory target (`14` days standard, `28` days for `panic_breakglass`). Marked `advisory_estimate_e16: true`.
+2. `live_drill`: Verified real rows prove fault detection, delivery, triage, restore, break-glass verification, rollback, or sealed compliance artifacts exist in SQLite.
+3. `rollback_plan`: The track references a valid rollback anchor inside this document.
+4. `owner_signoff`: Always reports `pending_owner_signoff` with `owner_signoff_required: true`. This criterion never auto-passes.
+5. `warm_standby`: Always reports `parallel_active` with the advisory `30`-day standby target. This criterion never auto-passes.
+6. `blackbox_audit`: Requires `audit.Verify` to confirm a valid, non-empty SHA-256 chain.
+
+## Track 1 P3 health_status
+
+- Evidence tables: `health_monitors`, `health_probe_samples`, `health_incidents`, `status_pages`.
+- Live drill requirement: At least one recorded row in `health_incidents`.
+- Rollback procedure: Keep the legacy uptime monitor enabled. Route operator checks back to the legacy status endpoint. Disable the shadow `health` module flag in Core startup config without dropping SQLite history.
+
+## Track 2 P4 alerts_logs
+
+- Evidence tables: `alert_rules`, `alert_deliveries`, `log_saved_queries`.
+- Live drill requirement: At least one row in `alert_deliveries` with `status = 'delivered'`.
+- Rollback procedure: Re-enable legacy alert routing rules and silence duplicate Synapse notification channels. Retain `alert_deliveries` and `log_saved_queries` for post-mortem inspection.
+
+## Track 3 P5 ai_sentinel
+
+- Evidence tables: `ai_conversations`, `ai_provider_usage`, `events` (`topic = 'ai.triage.completed'`).
+- Live drill requirement: At least one event row with `topic = 'ai.triage.completed'`.
+- Rollback procedure: Switch operator triage back to the legacy workflow and pause autonomous triage triggers. Leave scrubbed conversation and usage records intact in SQLite.
+
+## Track 4 P6 backup_orch
+
+- Evidence tables: `backup_policies`, `backup_runs`, `backup_restore_drills`.
+- Live drill requirement: At least one row in `backup_restore_drills` with `verified = 1`.
+- Rollback procedure: Restore scheduled backups using the legacy cron or backup controller while keeping verified Core archive files read-only on disk.
+
+## Track 5 P6 panic_breakglass
+
+- Evidence tables: `panic_states`, `panic_drills`, plus `store.VerifyPanicActionChain` over `panic_action_log`.
+- Shadow window target: `28` days (`E16 [OPEN]` advisory estimate).
+- Live drill requirement: At least one row in `panic_drills` with `verified = 1` and a valid, non-empty `panic_action_log` hash chain. An empty chain emits `panic_action_chain_empty`; a broken chain emits `panic_action_chain_invalid`.
+- Rollback procedure: Execute the documented out-of-band break-glass procedure directly over protected management access (`SSH` or `WireGuard`) and keep legacy emergency controls armed until the project owner approves retirement.
+
+## Track 6 P7 stacks_deploy_edge_security
+
+- Evidence tables: `stacks_definitions`, `deploy_rollbacks`, `edge_routes`, `security_findings`.
+- Live drill requirement: At least one row in `deploy_rollbacks` with `status = 'succeeded'`.
+- Rollback procedure: Revert compose deployments, edge routes, and firewall rules to the prior known-good revision recorded by the latest checkpoint and keep external reverse-proxy configs versioned separately.
+
+## Track 7 P7c stage6_nextjs_mjs
+
+- Evidence tables: `blueprint_deployments`, `playbooks`, `playbook_runs`, `system_update_plans`.
+- Live drill requirement: At least one row in `playbook_runs` with `status IN ('succeeded','rolled_back')` and at least one row in `system_update_plans`. Missing plans emit `system_update_plan_missing`.
+- Rollback procedure: Re-route transitional `/api/*` paths to the optional legacy web add-on behind the Go front-door proxy without deleting Core SQLite records.
+
+## Track 8 P8 archive_compliance
+
+- Evidence tables: `archive_policies`, `archive_signed_digests`, `archive_compliance_reports`.
+- Live drill requirement: At least one row in `archive_signed_digests` with `verified = 1` and at least one row in `archive_compliance_reports`. Any report row counts toward drill evidence, including `attention_required` or `non_compliant` reports produced by a drill. Missing reports emit `compliance_report_missing`.
+- Open clean-room condition: Legacy `internal/auth` raw-`"ip"` handling remains an open item tracked for `422 clean_room_violation` remediation. Review this condition before approving archive cut-over.
+- Rollback procedure: Keep legacy log export scripts active and read-only alongside sealed Core digest snapshots. Never delete sealed digest artifacts during rollback.
+
+## Persistence and Audit Discipline
+
+- `gatecheck.Evaluate` is read-only by default (`Persist: false`) and performs zero database writes.
+- Passing `Persist: true` appends one clean-room summary row to `replacement_gate_evaluations` with FIFO retention capped at `200` rows by `rowid ASC`.
+- `report_sha256` is the lowercase SHA-256 hex digest of Go `json.Marshal` over the report struct with `report_sha256` cleared. Go escapes `<`, `>`, and `&` inside JSON strings. This digest binds the stored summary row offline only and does not re-hash live SQLite evidence tables.
+- Every manual retirement decision requires a sequential `[BB-XXX]` record in `memory/BLACKBOX.md`.
