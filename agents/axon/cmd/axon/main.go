@@ -95,6 +95,8 @@ func dispatchCLI(osArgs []string) int {
 		runDaemon(filteredArgs[2:])
 	case "status":
 		runStatus(filteredArgs[2:])
+	case "update":
+		return runUpdate(filteredArgs[2:])
 	case "debug", "doctor", "diag":
 		runDebugDoctor(filteredArgs[2:])
 	case "version", "--version", "-v":
@@ -445,5 +447,6 @@ Usage:
   axon run [--debug] [--core <url> --token <token>]       Start outbound mTLS + Yamux reverse tunnel(s)
   axon debug [--config-dir <dir>] [--enable|--disable]    Run mTLS/HTTP/FS diagnostic doctor across all configured Cores
   axon status [flags]                                     Print local hardware telemetry and Multi-Core enrollment status
+  axon update <status|stage|apply|confirm|rollback> [flags]  Manage safe A/B binary self-updates and rollback
   axon version                                            Print agent version`)
 }

@@ -2,7 +2,7 @@
 
 Back to [README](../README.md) · Documentation index: [docs/README.md](./README.md) · Decision: [ADR-021](./adr/ADR-021-release-binary-signing-with-minisign.md)
 
-> **Rollout Status (`P3b` Slice 4a):** The pure-Go `internal/minisign` verifier (`Ed25519` and `BLAKE2b-512`) and the air-gapped `synapse verify` CLI subcommand are active on `main`. Automated `.minisig` emission in `.github/workflows/release.yml`, signature enforcement in `scripts/install-axon.sh`, and `axon` v3 safe A/B binary update enforcement activate in follow-up pull requests after the project owner provisions the offline release signing keypair. No production public key constant is pinned in source code until that provisioning step completes.
+> **Rollout Status (`P3b` Slice 4a & Slice 5b):** The pure-Go `internal/minisign` verifier (`Ed25519` and `BLAKE2b-512`), the air-gapped `synapse verify` CLI subcommand, and the `axon update` CLI signature gate (`agents/axon/cmd/axon/update_minisign.go`, `Slice 5b`) are active on `main`. Automated `.minisig` emission in `.github/workflows/release.yml`, signature enforcement in `scripts/install-axon.sh`, and mandatory release-key enforcement on `axon update` activate in `Slice 4b` after the project owner provisions the offline release signing keypair. No production public key constant is pinned in source code until that provisioning step completes.
 
 ## 1. Wire Format and Fail-Closed Guarantees
 
