@@ -39,8 +39,8 @@ func TestOpenFromEnvWALAndForwardOnlyMigrations(t *testing.T) {
 	}
 
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != LatestSchemaVersion || applied[0].Version != 1 || applied[1].Version != 2 || applied[2].Version != 3 || applied[3].Version != 4 || applied[4].Version != 5 || applied[5].Version != 6 || applied[6].Version != 7 || applied[7].Version != 8 || applied[8].Version != 9 || applied[9].Version != 10 || applied[10].Version != 11 || applied[11].Version != 12 || applied[12].Version != 13 || applied[13].Version != 14 || applied[14].Version != 15 || applied[15].Version != 16 || applied[16].Version != 17 {
-		t.Fatalf("expected 17 applied migrations (v1 through v17), got %+v (%v)", applied, err)
+	if err != nil || len(applied) != LatestSchemaVersion || applied[0].Version != 1 || applied[1].Version != 2 || applied[2].Version != 3 || applied[3].Version != 4 || applied[4].Version != 5 || applied[5].Version != 6 || applied[6].Version != 7 || applied[7].Version != 8 || applied[8].Version != 9 || applied[9].Version != 10 || applied[10].Version != 11 || applied[11].Version != 12 || applied[12].Version != 13 || applied[13].Version != 14 || applied[14].Version != 15 || applied[15].Version != 16 || applied[16].Version != 17 || applied[17].Version != 18 {
+		t.Fatalf("expected 18 applied migrations (v1 through v18), got %+v (%v)", applied, err)
 	}
 
 	// Re-opening existing DB is idempotent
