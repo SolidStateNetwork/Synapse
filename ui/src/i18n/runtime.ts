@@ -1,4 +1,6 @@
 import { ApiV2Error, isAIBudgetExceededError, isAIRateLimitError } from "../api.ts";
+import { ReadinessApiError } from "../readinessApi.ts";
+import { readinessErrorKeyForReasonClass } from "../readinessHelpers.ts";
 import { de } from "./de.ts";
 import { en, type TranslationCatalog, type TranslationKey } from "./en.ts";
 
@@ -120,6 +122,12 @@ export function localizeApiError(
     if (err.status === 403) {
       return tFn("error.http_403");
     }
+    if (err instanceof ReadinessApiError && err.reasonClass) {
+      const readinessKey = readinessErrorKeyForReasonClass(err.reasonClass);
+      if (readinessKey) {
+        return tFn(readinessKey);
+      }
+    }
     if (isAIBudgetExceededError(err)) {
       return tFn("ai.err_budget_exceeded");
     }
@@ -176,6 +184,9 @@ export function localizeApiError(
       if (serverMsg.includes("archive validation failed")) {
         return tFn("archive.err_validation_failed");
       }
+      if (serverMsg.includes("core update signature verification failed")) {
+        return tFn("readiness.err_signature_invalid");
+      }
       if (serverMsg.includes("signature verification failed")) {
         return tFn("stage6.err_signature_invalid");
       }
@@ -187,6 +198,60 @@ export function localizeApiError(
       }
       if (serverMsg.includes("invalid system update plan")) {
         return tFn("stage6.err_update_invalid_plan");
+      }
+      if (serverMsg.includes("invalid gate evaluation configuration")) {
+        return tFn("readiness.err_gates_invalid_config");
+      }
+      if (serverMsg.includes("core update signing keys are not configured")) {
+        return tFn("readiness.err_keys_not_configured");
+      }
+      if (serverMsg.includes("core update checksum verification failed")) {
+        return tFn("readiness.err_checksum_mismatch");
+      }
+      if (serverMsg.includes("core update transport URL is not permitted")) {
+        return tFn("readiness.err_insecure_transport");
+      }
+      if (serverMsg.includes("core update HTTP redirect was blocked")) {
+        return tFn("readiness.err_redirect_blocked");
+      }
+      if (serverMsg.includes("core update payload exceeds size limit")) {
+        return tFn("readiness.err_download_too_large");
+      }
+      if (serverMsg.includes("candidate core binary self-test failed")) {
+        return tFn("readiness.err_candidate_validation_failed");
+      }
+      if (serverMsg.includes("health check failed; automatic rollback failed")) {
+        return tFn("readiness.err_rollback_failed");
+      }
+      if (serverMsg.includes("health check failed")) {
+        return tFn("readiness.err_health_check_failed");
+      }
+      if (serverMsg.includes("upstream release server returned an error")) {
+        return tFn("readiness.err_upstream_http_error");
+      }
+      if (serverMsg.includes("core update path policy violation")) {
+        return tFn("readiness.err_path_violation");
+      }
+      if (serverMsg.includes("core update state is corrupt")) {
+        return tFn("readiness.err_corrupt_state");
+      }
+      if (serverMsg.includes("rollback reason is invalid")) {
+        return tFn("readiness.err_invalid_reason");
+      }
+      if (serverMsg.includes("core update configuration is invalid")) {
+        return tFn("readiness.err_invalid_config");
+      }
+      if (serverMsg.includes("core update channel manifest is invalid")) {
+        return tFn("readiness.err_invalid_manifest");
+      }
+      if (serverMsg.includes("no eligible core release matches this platform")) {
+        return tFn("readiness.err_no_eligible_release");
+      }
+      if (serverMsg.includes("active version does not meet minimum upgrade requirement")) {
+        return tFn("readiness.err_min_version_not_met");
+      }
+      if (serverMsg.includes("core update downgrade is blocked")) {
+        return tFn("readiness.err_downgrade_blocked");
       }
     }
     if (err.status === 409) {
@@ -259,6 +324,21 @@ export function localizeApiError(
       if (serverMsg.includes("archive resource limit reached")) {
         return tFn("archive.err_capacity");
       }
+      if (serverMsg.includes("core update is awaiting confirmation or rollback")) {
+        return tFn("readiness.err_pending_confirmation");
+      }
+      if (serverMsg.includes("no previous core slot is available for rollback")) {
+        return tFn("readiness.err_no_rollback_slot");
+      }
+      if (serverMsg.includes("no staged core update is available to apply")) {
+        return tFn("readiness.err_no_staged_update");
+      }
+      if (serverMsg.includes("core update lock is currently held by another operation")) {
+        return tFn("readiness.err_lock_busy");
+      }
+      if (serverMsg.includes("core update state is not initialized")) {
+        return tFn("readiness.err_state_missing");
+      }
     }
     if (err.status === 400) {
       if (serverMsg.includes("protected break-glass port cannot be shielded")) {
@@ -304,6 +384,9 @@ export function localizeApiError(
     if (err.status === 404 && serverMsg.includes("archive resource not found")) {
       return tFn("archive.err_not_found");
     }
+    if (err.status === 404 && serverMsg.includes("replacement gate evaluation not found")) {
+      return tFn("readiness.err_gates_not_found");
+    }
     if (err.status === 413 && serverMsg.includes("backup archive exceeds size limit")) {
       return tFn("backups.err_archive_too_large");
     }
@@ -316,6 +399,9 @@ export function localizeApiError(
     if (err.status === 503) {
       if (serverMsg.includes("archive module unavailable")) {
         return tFn("archive.err_module_unavailable");
+      }
+      if (serverMsg.includes("core update manager unavailable")) {
+        return tFn("readiness.err_manager_unavailable");
       }
       if (serverMsg.includes("module not running") || serverMsg.includes("module unavailable")) {
         return tFn("error.module_not_running");
@@ -376,6 +462,9 @@ export function localizeApiError(
     }
     if (err.status === 500 && serverMsg.includes("internal server error")) {
       return tFn("secops.err_internal");
+    }
+    if (err.status === 500 && serverMsg.includes("core update operation failed")) {
+      return tFn("readiness.err_internal_error");
     }
     return err.serverError || err.message;
   }

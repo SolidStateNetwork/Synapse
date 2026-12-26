@@ -41,6 +41,7 @@ function makeHelpers({
   checkSecuritySecretLeak,
   checkStage6SecretLeak,
   checkArchiveSecretLeak,
+  checkReadinessSecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -104,6 +105,12 @@ function makeHelpers({
     hasArchiveSecretLeak: async () =>
       Boolean(
         checkArchiveSecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasReadinessSecretLeak: async () =>
+      Boolean(
+        checkReadinessSecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -197,6 +204,7 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     checkSecuritySecretLeak: ctx.checkSecuritySecretLeak,
     checkStage6SecretLeak: ctx.checkStage6SecretLeak,
     checkArchiveSecretLeak: ctx.checkArchiveSecretLeak,
+    checkReadinessSecretLeak: ctx.checkReadinessSecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -786,6 +794,45 @@ export function archiveRoleCheck(rows, seedFacts) {
     id: "archive-role-rbac",
     ok: adminOk && operatorOk && parityOk,
     detail: `admin sees ${expectPolicies} policy(ies), ${expectRollups} rollup(s), ${expectSnapshots} snapshot(s), ${adminRepCounts.join("/")} report(s) + CRUD/prune/verify/export controls and 0 leaked secrets (${adminOk ? "ok" : "mismatch"}); operator sees identical tables + report export with 0 snapshot exports/mutating controls and 0 leaked secrets (${operatorOk && parityOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees 8-track matrix, slots/checkpoints, history, exports, and update/eval forms; operator is read-only with exports and 0 forms/controls. */
+export function readinessRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "readiness" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.readinessHttpChecks || admin.length === 0 || operator.length === 0) return null;
+  const httpOk = seedFacts.readinessHttpChecks.ok === true;
+  const sharedOk = (f) =>
+    f.tracks === 8 &&
+    f.slots >= 1 &&
+    f.history >= 1 &&
+    f.exportButtons === 2 &&
+    f.advisoryBanner === 1 &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.stageForms === 1 &&
+      f.evalForms === 1 &&
+      f.applyButtons === 1 &&
+      f.rollbackButtons === 1 &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.stageForms === 0 &&
+      f.evalForms === 0 &&
+      f.applyButtons === 0 &&
+      f.rollbackButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "readiness-role-rbac",
+    ok: httpOk && adminOk && operatorOk,
+    detail: `admin sees 8 tracks, slots/history, 2 exports, advisory banner + stage/eval/apply/rollback controls (${adminOk ? "ok" : "mismatch"}); operator sees read-only tables + 2 exports and 0 mutating controls (${operatorOk ? "ok" : "mismatch"}); live HTTP security probes (${httpOk ? "ok" : "mismatch"})`,
   };
 }
 

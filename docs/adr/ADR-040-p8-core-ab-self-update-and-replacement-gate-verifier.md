@@ -1,6 +1,6 @@
 # ADR-040: P8 Core A/B Self-Updater (`internal/coreupdate`) and Read-Only Replacement-Gate Readiness Suite (`internal/gatecheck`)
 
-- **Status:** Accepted (Slice 2a–2c; Slice 2d scheduled)
+- **Status:** Accepted (Slice 2a–2d)
 - **Date:** 2026-12-26
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z5`, `Z8`, `D1`, `D7`, `E16`, `E17`, `N4`, `R7`, `R21`, `ADR-002`, `ADR-004`, `ADR-018`, `ADR-020`, `ADR-021`, `ADR-026`–`ADR-039`, `docs/ROADMAP.md` §4, `docs/OPEN-QUESTIONS.md`
@@ -30,7 +30,7 @@ Deliver Wave 2C (`P8 Slice 2a–2d`) with zero `go.mod`/`go.sum` changes and zer
 
 ### 3. Slice 2c — CLI, HTTP API (`0` Diff in `modules_wiring.go`) & Binary Smoke Test
 
-- **CLI (`cmd/synapse/{main,update_cmd,update_cmd_helpers,gate_cmd}.go`):** Repeatable `--pubkey`/`--pubkey-file` (plus optional `SYNAPSE_COREUPDATE_MINISIGN_PUB`, `_FILE`, `_ALLOW_LOOPBACK_HTTP`, `_CHANNEL`) combine into a `minisign.KeyRing`; URL, pre-trim rollback reason, and error-classification rules (`ErrUpstreamHTTP` + all 20 sentinels) match the HTTP API; CLI `update` mutations persist to `core_update_events` + `audit_logs` via detached 5s context when `synapse.db` exists. `synapse update status` avoids creating missing `--data-dir`; `synapse update confirm --healthz-url` caps `--timeout` at `60s`. `synapse gate {status,evaluate,export}` exits `0` on valid report (including `overall_verdict:"blocked"`) and `1` on runtime/input error. `/api/v2/core-update` manages the Core binary itself (distinct from Stage 6 `/api/v2/system-update` multi-node plans) and sets `Cache-Control: no-store` directly without `healthResponseWriter` `"mode":"shadow"` wrapping. Smoke test: `cmd/synapse/update_gate_smoke_test.go`.
+- **CLI (`cmd/synapse/{main,update_cmd,update_cmd_helpers,gate_cmd}.go`):** Repeatable `--pubkey`/`--pubkey-file` (plus optional `SYNAPSE_COREUPDATE_MINISIGN_PUB`, `_FILE`, `_ALLOW_LOOPBACK_HTTP`, `_CHANNEL`) combine into a `minisign.KeyRing`; URL, pre-trim rollback reason, and error-classification rules (`ErrUpstreamHTTP` + all 20 sentinels) match the HTTP API; CLI `update` mutations persist to `core_update_events` + `audit_logs` via detached 5s context when `synapse.db` exists. `synapse update status` avoids creating missing `--data-dir`; `synapse update confirm --healthz-url` caps `--timeout` at `60s` (HTTP API/UI `timeout_ms` caps at `25000` / `25s` below the `30s` HTTP mutation deadline). `synapse gate {status,evaluate,export}` exits `0` on valid report (including `overall_verdict:"blocked"`) and `1` on runtime/input error. `/api/v2/core-update` manages the Core binary itself (distinct from Stage 6 `/api/v2/system-update` multi-node plans) and sets `Cache-Control: no-store` directly without `healthResponseWriter` `"mode":"shadow"` wrapping. Smoke test: `cmd/synapse/update_gate_smoke_test.go`.
 
 | Route | Methods | Role | Status Codes |
 | :--- | :--- | :--- | :--- |
@@ -43,8 +43,8 @@ Deliver Wave 2C (`P8 Slice 2a–2d`) with zero `go.mod`/`go.sum` changes and zer
 
 ### 4. Slice 2d — Bilingual Embedded `Readiness` Tab (`TabID = "readiness"`)
 
-- Add `ui/src/{readinessApi,readinessHelpers}.ts`, single-line double-quoted `ui/src/i18n/readiness{En,De}.ts` (informal `"du"`, `0` formal `"Sie"`), `ui/src/components/Readiness{Views,Forms}.tsx`, `ui/src/__tests__/readinessHelpers.test.ts` (imported by `viewHelpers.test.ts` carrying `localizeApiError` + layout ratchets). Wire `ui/src/i18n/{en,de,runtime}.ts`, `ui/src/App.tsx`, `ui/src/components/AppTabPanels.tsx`, `ui/src/shadowSnapshot.ts`, `scripts/ui-check/{catalog,server,bootstrap,views,matrix,run}.mjs`, `scripts/ui-check/views.test.mjs`, and `scripts/ui-check/README.md` (`66` views / `89` pairs / `356` checks, `14/14` role checks incl. `readinessRoleCheck`; new views `readiness`, `readiness-stage`, `readiness-confirm`).
-- `ConfirmModal` bodies and inputs never echo keys, tokens, full digests, or checkpoint IDs; the Slots & Checkpoints table renders truncated 12-hex digests and safe checkpoint IDs.
+- Add `ui/src/{readinessApi,readinessHelpers}.ts` (`25` reason classes incl. `manual_rollback`, loopback-only `validateHealthzUrl`, IPv4-mapped IPv6 rejection, `ReadinessApiError.state`), single-line double-quoted `ui/src/i18n/readiness{En,De}.ts` (`159` keys, informal `"du"`, `0` formal `"Sie"`), `ui/src/components/Readiness{Views,TracksTable,Forms}.tsx` (empty audit chain rendered as `audit_chain_empty`, all 6 Section 4 criteria plus `reason_codes`/`notes`, `readiness_`-prefixed names, dirty-guarded async default sync), and `ui/src/__tests__/readinessHelpers.test.ts` (imported by `viewHelpers.test.ts` carrying `localizeApiError` + layout ratchets). Wire `ui/src/i18n/{en,de,runtime}.ts`, `ui/src/App.tsx`, `ui/src/components/AppTabPanels.tsx`, `ui/src/shadowSnapshot.ts`, `scripts/ui-check/{catalog,server,bootstrap,views,matrix,run}.mjs`, `scripts/ui-check/views.test.mjs`, and `scripts/ui-check/README.md` (`66` views / `89` pairs / `356` checks, `14/14` role checks incl. `readinessRoleCheck`; new views `readiness`, `readiness-stage`, `readiness-confirm`).
+- `ConfirmModal` bodies and inputs never echo keys, tokens, full digests, checkpoint IDs, or entered rollback reasons; the Slots & Checkpoints table renders truncated 12-hex digests and safe checkpoint IDs.
 
 ## Verification
 

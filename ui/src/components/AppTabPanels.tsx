@@ -35,6 +35,7 @@ import { HealthPanel } from "./HealthViews";
 import { LogsPanel } from "./LogsViews";
 import { PanicPanel } from "./PanicViews";
 import { ConnectServerPanel, ProjectsPanel } from "./ProjectsAndTokensViews";
+import { ReadinessPanel } from "./ReadinessViews";
 import { SecurityPanel } from "./SecurityViews";
 import { StacksPanel } from "./StacksViews";
 import { StatusPanel } from "./StatusViews";
@@ -89,6 +90,9 @@ export interface AppTabPanelsProps {
   stage6ApplierAvailable: boolean;
   archiveModuleAvailable: boolean;
   archivePolicyCount: number;
+  coreUpdateKeysConfigured: boolean;
+  coreUpdatePendingConfirmation: boolean;
+  gatesOverallVerdict: string;
   onWidgetsChanged: (items: WidgetItem[]) => void;
   onModuleAction: (name: string, action: "start" | "stop" | "restart") => Promise<void>;
   onRefreshDashboard: () => Promise<void>;
@@ -117,6 +121,7 @@ export function AppTabPanels(p: AppTabPanelsProps): React.ReactElement {
     ["secops", t("tabs.secops")],
     ["automation", t("tabs.automation")],
     ["archive", t("tabs.archive", { count: formatNumber(p.archivePolicyCount) })],
+    ["readiness", t("tabs.readiness")],
     ...(p.isAdmin ? ([["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] as Array<[TabID, string]>) : []),
     ["security", t("tabs.security_totp")],
   ];
@@ -186,6 +191,17 @@ export function AppTabPanels(p: AppTabPanelsProps): React.ReactElement {
       ) : null}
       {p.activeTab === "archive" ? (
         <ArchivePanel policyCount={p.archivePolicyCount} moduleAvailable={p.archiveModuleAvailable} isAdmin={p.isAdmin} csrfToken={p.csrfToken} onReload={p.onReloadShadow} onError={p.onError} />
+      ) : null}
+      {p.activeTab === "readiness" ? (
+        <ReadinessPanel
+          isAdmin={p.isAdmin}
+          csrfToken={p.csrfToken}
+          initialKeysConfigured={p.coreUpdateKeysConfigured}
+          initialPendingConfirmation={p.coreUpdatePendingConfirmation}
+          initialVerdict={p.gatesOverallVerdict}
+          onReload={p.onReloadShadow}
+          onError={p.onError}
+        />
       ) : null}
       {p.activeTab === "enroll" && p.isAdmin ? (
         <ConnectServerPanel projects={p.projects} csrfToken={p.csrfToken} onError={p.onError} />

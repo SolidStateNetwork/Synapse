@@ -83,6 +83,27 @@ export function createApiClient(base, fetchImpl = fetch) {
       if (!res.ok) throw new SeedError(`${method} ${path} -> ${res.status}: ${json?.error ?? text.slice(0, 200)}`);
       return json;
     },
+    async rawCall(method, path, opts = {}) {
+      const headers = { Origin: base, ...(opts.headers ?? {}) };
+      if (opts.body !== undefined && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+      }
+      if (opts.includeCookie !== false && cookie && !headers.Cookie) {
+        headers.Cookie = cookie;
+      }
+      if (opts.includeCsrf !== false && csrf && method !== "GET" && !headers["X-CSRF-Token"]) {
+        headers["X-CSRF-Token"] = csrf;
+      }
+      const res = await fetchImpl(base + path, {
+        method,
+        headers,
+        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      });
+      const text = await res.text();
+      return { status: res.status, headers: res.headers, text };
+    },
+    base,
+    fetchImpl,
   };
 }
 
@@ -301,6 +322,11 @@ export async function seedInstance(
     onSecuritySecrets = null,
     onStage6Secrets = null,
     onArchiveSecrets = null,
+    coreUpdateUrl = "",
+    coreUpdateManifestUrl = "",
+    coreUpdatePubKey = "",
+    operatorCreds = null,
+    onReadinessSecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -1007,6 +1033,136 @@ export async function seedInstance(
     }
   }
 
+  let readiness = null;
+  let readinessHttpChecks = null;
+  if (dataDir && coreUpdateManifestUrl) {
+    const pubLine = coreUpdatePubKey.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("untrusted comment:")) ?? "";
+    const redactions = [coreUpdatePubKey, pubLine, coreUpdateUrl, coreUpdateManifestUrl];
+    try {
+      const cuDir = path.join(dataDir, "core-updates");
+      const slotADir = path.join(cuDir, "slots", "slot-a");
+      fs.mkdirSync(slotADir, { recursive: true, mode: 0o700 });
+      const slotABin = path.join(slotADir, "synapse");
+      const slotABuf = Buffer.from('#!/bin/sh\necho "synapse 2.5.1"\n', "utf8");
+      const slotASha = crypto.createHash("sha256").update(slotABuf).digest("hex");
+      fs.writeFileSync(slotABin, slotABuf, { mode: 0o700 });
+      fs.writeFileSync(path.join(cuDir, "current"), "slots/slot-a/synapse\n", { mode: 0o600 });
+      const initState = {
+        channel: "stable",
+        active_slot: "a",
+        active_version: "2.5.1",
+        active_sha256: slotASha,
+        pending_confirmation: false,
+        updated_at: utcSecondIso(Date.now()),
+      };
+      fs.writeFileSync(path.join(cuDir, "update-state.json"), `${JSON.stringify(initState, null, 2)}\n`, { mode: 0o600 });
+
+      await api.call("POST", "/api/v2/gates/evaluate", { persist: true });
+      await api.call("POST", "/api/v2/core-update/check", { manifest_url: coreUpdateManifestUrl, channel: "stable" });
+      await api.call("POST", "/api/v2/core-update/stage", { manifest_url: coreUpdateManifestUrl, channel: "stable" });
+
+      const hasNoStore = (res) => (res.headers.get("cache-control") ?? "").includes("no-store");
+      const isAttachmentExport = (res) =>
+        res.status === 200 &&
+        (res.headers.get("content-disposition") ?? "").toLowerCase().includes("attachment") &&
+        res.headers.get("x-content-type-options") === "nosniff" &&
+        hasNoStore(res);
+
+      const adminCuGet = await api.rawCall("GET", "/api/v2/core-update");
+      const adminGatesGet = await api.rawCall("GET", "/api/v2/gates");
+      const unauthCu = await api.rawCall("GET", "/api/v2/core-update", { includeCookie: false, includeCsrf: false });
+      const unauthGates = await api.rawCall("GET", "/api/v2/gates", { includeCookie: false, includeCsrf: false });
+      const noCsrfGates = await api.rawCall("POST", "/api/v2/gates/evaluate", { includeCsrf: false, body: { persist: false } });
+      const noCsrfCu = await api.rawCall("POST", "/api/v2/core-update/check", {
+        includeCsrf: false,
+        body: { manifest_url: coreUpdateManifestUrl, channel: "stable" },
+      });
+      const bearerCu = await api.rawCall("GET", "/api/v2/core-update", { headers: { Authorization: "Bearer ui-check-forbidden" } });
+      const bearerGates = await api.rawCall("GET", "/api/v2/gates", { headers: { Authorization: "Bearer ui-check-forbidden" } });
+      const invalidTransport = await api.rawCall("POST", "/api/v2/core-update/check", {
+        body: { manifest_url: "http://example.invalid/channel.json", channel: "stable" },
+      });
+      const expJson = await api.rawCall("GET", "/api/v2/gates/export?format=json");
+      const expMd = await api.rawCall("GET", "/api/v2/gates/export?format=markdown");
+
+      let operatorOk = true;
+      let opStatuses = {};
+      if (operatorCreds && api.base) {
+        const opApi = createApiClient(api.base, api.fetchImpl);
+        await opApi.call("POST", "/api/v2/auth/login", { username: operatorCreds.username, password: operatorCreds.password });
+        const opCuGet = await opApi.rawCall("GET", "/api/v2/core-update");
+        const opGatesGet = await opApi.rawCall("GET", "/api/v2/gates");
+        const opExpJson = await opApi.rawCall("GET", "/api/v2/gates/export?format=json");
+        const opExpMd = await opApi.rawCall("GET", "/api/v2/gates/export?format=markdown");
+        const opCheck = await opApi.rawCall("POST", "/api/v2/core-update/check", { body: { manifest_url: coreUpdateManifestUrl, channel: "stable" } });
+        const opStage = await opApi.rawCall("POST", "/api/v2/core-update/stage", { body: { manifest_url: coreUpdateManifestUrl, channel: "stable" } });
+        const opApply = await opApi.rawCall("POST", "/api/v2/core-update/apply", { body: {} });
+        const opConfirm = await opApi.rawCall("POST", "/api/v2/core-update/confirm", { body: {} });
+        const opRollback = await opApi.rawCall("POST", "/api/v2/core-update/rollback", { body: {} });
+        const opEval = await opApi.rawCall("POST", "/api/v2/gates/evaluate", { body: { persist: false } });
+        opStatuses = {
+          cuGet: opCuGet.status,
+          gatesGet: opGatesGet.status,
+          expJson: opExpJson.status,
+          expMd: opExpMd.status,
+          check: opCheck.status,
+          stage: opStage.status,
+          apply: opApply.status,
+          confirm: opConfirm.status,
+          rollback: opRollback.status,
+          eval: opEval.status,
+        };
+        operatorOk =
+          opCuGet.status === 200 &&
+          hasNoStore(opCuGet) &&
+          opGatesGet.status === 200 &&
+          hasNoStore(opGatesGet) &&
+          isAttachmentExport(opExpJson) &&
+          isAttachmentExport(opExpMd) &&
+          opCheck.status === 403 &&
+          opStage.status === 403 &&
+          opApply.status === 403 &&
+          opConfirm.status === 403 &&
+          opRollback.status === 403 &&
+          opEval.status === 403;
+      }
+      const statusNoStoreOk = adminCuGet.status === 200 && hasNoStore(adminCuGet) && adminGatesGet.status === 200 && hasNoStore(adminGatesGet);
+      const expJsonOk = isAttachmentExport(expJson);
+      const expMdOk = isAttachmentExport(expMd);
+      const invalid422Ok = invalidTransport.status === 422;
+      readinessHttpChecks = {
+        ok:
+          statusNoStoreOk &&
+          unauthCu.status === 401 &&
+          unauthGates.status === 401 &&
+          noCsrfGates.status === 403 &&
+          noCsrfCu.status === 403 &&
+          bearerCu.status === 401 &&
+          bearerGates.status === 401 &&
+          invalid422Ok &&
+          expJsonOk &&
+          expMdOk &&
+          operatorOk,
+        statusNoStoreOk,
+        unauthCu: unauthCu.status,
+        unauthGates: unauthGates.status,
+        noCsrfGates: noCsrfGates.status,
+        noCsrfCu: noCsrfCu.status,
+        bearerCu: bearerCu.status,
+        bearerGates: bearerGates.status,
+        invalidTransport: invalidTransport.status,
+        expJsonOk,
+        expMdOk,
+        operatorOk,
+        opStatuses,
+      };
+      readiness = { seeded: true, httpChecksOk: readinessHttpChecks.ok };
+      onReadinessSecrets?.([coreUpdatePubKey, pubLine, coreUpdateManifestUrl, coreUpdateUrl].filter(Boolean));
+    } catch (err) {
+      throw new SeedError(redact(err.message, redactions));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -1069,5 +1225,7 @@ export async function seedInstance(
     archiveSnapshots,
     archiveReports,
     stage6,
+    readiness,
+    readinessHttpChecks,
   };
 }

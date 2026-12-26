@@ -23,6 +23,7 @@ export const TAB_LABELS = {
   secops: "tabs.secops",
   automation: "tabs.automation",
   archive: "tabs.archive",
+  readiness: "tabs.readiness",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -2013,6 +2014,104 @@ export const VIEWS = [
       }
     },
     cleanup: closeDialog,
+  },
+  {
+    id: "readiness",
+    phase: "session",
+    roles: BOTH,
+    tab: "readiness",
+    seeded: true,
+    description: "8-track replacement-gate matrix, Core A/B slots and checkpoints, combined history, dual-role exports, and role-gated update controls",
+    labels: [
+      "readiness.title",
+      "readiness.advisory_banner",
+      "readiness.operator_hint",
+      "readiness.export_json",
+      "readiness.export_markdown",
+      "readiness.stage_title",
+      "readiness.eval_title",
+      "readiness.controls_apply_btn",
+      "readiness.controls_rollback_btn",
+    ],
+    prepare: async (h) => {
+      await h.tab("readiness");
+      await heading(h, "readiness.title");
+      await h.page.locator("section[aria-labelledby=readiness-tracks-heading] tbody tr td[data-label]").first().waitFor();
+      await h.page.locator("section[aria-labelledby=readiness-slots-heading] tbody tr td[data-label]").first().waitFor();
+      await h.page.locator("section[aria-labelledby=readiness-history-heading] tbody tr td[data-label]").first().waitFor();
+      if (await h.hasReadinessSecretLeak()) {
+        throw new Error("Seeded core-update public key leaked into readiness DOM");
+      }
+    },
+    facts: async (h) => {
+      const tracksSec = h.page.locator("section[aria-labelledby=readiness-tracks-heading]");
+      const slotsSec = h.page.locator("section[aria-labelledby=readiness-slots-heading]");
+      const historySec = h.page.locator("section[aria-labelledby=readiness-history-heading]");
+      return {
+        tracks: await tracksSec.locator("tbody tr td[data-label]").count() > 0 ? await tracksSec.locator("tbody tr").count() : 0,
+        slots: await slotsSec.locator("tbody tr td[data-label]").count() > 0 ? await slotsSec.locator("tbody tr").count() : 0,
+        history: await historySec.locator("tbody tr td[data-label]").count() > 0 ? await historySec.locator("tbody tr").count() : 0,
+        exportButtons:
+          (await h.page.getByRole("button", { name: h.re("readiness.export_json") }).count()) +
+          (await h.page.getByRole("button", { name: h.re("readiness.export_markdown") }).count()),
+        stageForms: await h.page.getByRole("form", { name: h.re("readiness.stage_title") }).count(),
+        evalForms: await h.page.getByRole("form", { name: h.re("readiness.eval_title") }).count(),
+        applyButtons: await h.page.getByRole("button", { name: h.re("readiness.controls_apply_btn") }).count(),
+        rollbackButtons: await h.page.getByRole("button", { name: h.re("readiness.controls_rollback_btn") }).count(),
+        operatorHint: await h.page.getByText(h.re("readiness.operator_hint")).count(),
+        advisoryBanner: await h.page.getByRole("note").filter({ hasText: h.re("readiness.advisory_banner") }).count(),
+        rawSecretLeaks: (await h.hasReadinessSecretLeak()) ? 1 : 0,
+      };
+    },
+  },
+  {
+    id: "readiness-stage",
+    phase: "session",
+    roles: ADMIN,
+    tab: "readiness",
+    seeded: true,
+    description: "Admin Core update Check & Stage form focused on manifest URL input with zero key leaks",
+    labels: ["readiness.title", "readiness.stage_title"],
+    prepare: async (h) => {
+      await h.tab("readiness");
+      await heading(h, "readiness.title");
+      const form = h.page.getByRole("form", { name: h.re("readiness.stage_title") });
+      await form.waitFor();
+      await h.page.locator("#readiness-manifest-url").focus();
+      if (await h.hasReadinessSecretLeak()) {
+        throw new Error("Seeded core-update public key leaked into readiness-stage DOM");
+      }
+    },
+  },
+  {
+    id: "readiness-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "readiness",
+    seeded: true,
+    description: "Core update rollback ConfirmModal never echoes entered reason, checkpoint ID, or full SHA-256 digest and clears input on Escape",
+    labels: ["readiness.title", "readiness.controls_rollback_btn"],
+    prepare: async (h) => {
+      await h.tab("readiness");
+      await heading(h, "readiness.title");
+      const reasonInput = h.page.locator("#readiness-rollback-reason");
+      await reasonInput.fill("Planned verification check");
+      await openDialog(h, h.page.locator("#readiness-rollback-btn"));
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (/Planned verification check|chk-core-|[0-9a-f]{64}/i.test(dialogText)) {
+        throw new Error("Rollback ConfirmModal must never echo entered reason, checkpoint ID, or full 64-hex digest");
+      }
+      if (await h.hasReadinessSecretLeak()) {
+        throw new Error("Seeded core-update public key leaked into readiness-confirm DOM");
+      }
+    },
+    cleanup: async (h) => {
+      await closeDialog(h);
+      const val = await h.page.locator("#readiness-rollback-reason").inputValue();
+      if (val !== "") {
+        throw new Error(`Expected #readiness-rollback-reason to clear after Escape, got ${JSON.stringify(val)}`);
+      }
+    },
   },
   {
     id: "enroll",

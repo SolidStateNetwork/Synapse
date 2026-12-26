@@ -4,7 +4,7 @@ This document defines the read-only readiness gates and rollback procedures for 
 
 ## Policy Summary
 
-- Evaluation runs read-only through `internal/gatecheck` using `store.ReaderDB()` and `audit.Verify`, exposed via the `synapse gate {status,evaluate,export}` CLI and authenticated `/api/v2/gates`, `/api/v2/gates/status`, `/api/v2/gates/evaluate`, and `/api/v2/gates/export` HTTP endpoints (`ADR-040`).
+- Evaluation runs read-only through `internal/gatecheck` using `store.ReaderDB()` and `audit.Verify`, exposed via the `synapse gate {status,evaluate,export}` CLI, authenticated `/api/v2/gates`, `/api/v2/gates/status`, `/api/v2/gates/evaluate`, and `/api/v2/gates/export` HTTP endpoints, and the bilingual embedded `Readiness` tab (`TabID = "readiness"`, `ADR-040`).
 - Day targets (`14` standard shadow days, `28` panic shadow days, `30` warm-standby days) are advisory estimates under `E16 [OPEN]`.
 - Configurable targets must stay within `1` to `3650` days (`MaxDaysTarget = 3650`). Zero values resolve to the documented defaults.
 - `cutover_allowed` always remains `false`. No automated code path performs cut-over or decommissions a legacy service.

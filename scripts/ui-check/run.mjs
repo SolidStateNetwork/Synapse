@@ -29,6 +29,7 @@ import {
   healthRoleCheck,
   logsRoleCheck,
   panicRoleCheck,
+  readinessRoleCheck,
   runGroup,
   secopsRoleCheck,
   stacksRoleCheck,
@@ -42,6 +43,7 @@ import {
   buildUi,
   checkUiDrift,
   startFakeAIServer,
+  startFakeCoreUpdateServer,
   startFakeDeployRuntimeServer,
   startFakeEdgeRuntimeServer,
   startFakeGatewayServer,
@@ -213,6 +215,8 @@ async function main() {
       if (fakeSecurity) cleanups.push(fakeSecurity.close);
       const fakeStage6 = await startFakeStage6ApplierServer();
       cleanups.push(fakeStage6.close);
+      const fakeCoreUpdate = await startFakeCoreUpdateServer();
+      cleanups.push(fakeCoreUpdate.close);
       const server = await startServer({
         binary,
         dataDir,
@@ -224,6 +228,7 @@ async function main() {
         edgeFakeRuntimeUrl: fakeEdge?.url ?? "",
         securityFakeRuntimeUrl: fakeSecurity?.url ?? "",
         stage6FakeApplierUrl: fakeStage6.url,
+        coreUpdatePubKey: fakeCoreUpdate.pubKey,
       });
       cleanups.push(server.stop);
       base = server.base;
@@ -239,6 +244,7 @@ async function main() {
       ctxPending.fakeEdge = fakeEdge;
       ctxPending.fakeSecurity = fakeSecurity;
       ctxPending.fakeStage6 = fakeStage6;
+      ctxPending.fakeCoreUpdate = fakeCoreUpdate;
       ctxPending.dataDir = dataDir;
     }
 
@@ -264,6 +270,7 @@ async function main() {
     let seededSecuritySecrets = [];
     let seededArchiveSecrets = [];
     let seededStage6Secrets = [];
+    let seededReadinessSecrets = [];
     const checkBackupSecretLeak = (text) => {
       const pbs = ctxPending.fakePbs;
       return Boolean(pbs && (text.includes(pbs.authSecret) || text.includes(pbs.authId) || /PBSAPIToken=/i.test(text)));
@@ -288,6 +295,10 @@ async function main() {
       /\bsyn_pwh_[0-9a-f]{16,}\b/i.test(text) ||
       /\bsyn_bp_[0-9a-f]{16,}\b/i.test(text);
     const checkArchiveSecretLeak = (text) => seededArchiveSecrets.some((s) => Boolean(s && text.includes(s)));
+    const checkReadinessSecretLeak = (text) =>
+      seededReadinessSecrets.some((s) => Boolean(s && text.includes(s))) ||
+      Boolean(ctxPending.fakeCoreUpdate && text.includes(ctxPending.fakeCoreUpdate.url)) ||
+      /\b[0-9a-f]{64}\b/i.test(text);
     const ctx = {
       browser,
       AxeBuilder: pw.AxeBuilder,
@@ -316,6 +327,7 @@ async function main() {
       checkSecuritySecretLeak,
       checkArchiveSecretLeak,
       checkStage6SecretLeak,
+      checkReadinessSecretLeak,
       log,
       versions: meta.versions,
     };
@@ -353,6 +365,10 @@ async function main() {
           fakeEdgeUrl: ctxPending.fakeEdge?.url ?? "",
           fakeSecurityUrl: ctxPending.fakeSecurity?.url ?? "",
           fakeStage6Url: ctxPending.fakeStage6?.url ?? "",
+          coreUpdateUrl: ctxPending.fakeCoreUpdate?.url ?? "",
+          coreUpdateManifestUrl: ctxPending.fakeCoreUpdate?.manifestUrl ?? "",
+          coreUpdatePubKey: ctxPending.fakeCoreUpdate?.pubKey ?? "",
+          operatorCreds: boot.operator,
           onPanicSecrets: (secrets) => { seededPanicSecrets = secrets; },
           onStacksSecrets: (secrets) => { seededStacksSecrets = secrets; },
           onDeploySecrets: (secrets) => { seededDeploySecrets = secrets; },
@@ -360,6 +376,7 @@ async function main() {
           onSecuritySecrets: (secrets) => { seededSecuritySecrets = secrets; },
           onArchiveSecrets: (secrets) => { seededArchiveSecrets = secrets; },
           onStage6Secrets: (secrets) => { seededStage6Secrets = secrets; },
+          onReadinessSecrets: (secrets) => { seededReadinessSecrets = secrets; },
         });
         log(
           `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), ${seedFacts.deployPipelines} deploy pipeline(s), ${seedFacts.edgeAdapters} edge adapter(s), ${seedFacts.edgeRoutes} edge route(s), ${seedFacts.edgeDnsRecords} DNS record(s), ${seedFacts.edgeCertificates} cert(s), ${seedFacts.securityLapiTargets} LAPI target(s), ${seedFacts.securityFimBaselines} FIM baseline(s), ${seedFacts.securityBlocklist} blocklist entry(ies), ${seedFacts.securityFindings} security finding(s), ${seedFacts.securityScores} posture score(s), archive(${seedFacts.archivePolicies}p/${seedFacts.archiveRollups}r/${seedFacts.archiveSnapshots}s/${seedFacts.archiveReports}rep), stage6(${seedFacts.stage6 ? `${seedFacts.stage6.blueprints}bp/${seedFacts.stage6.playbooks}pb/${seedFacts.stage6.updatePlans}upd/${seedFacts.stage6.projectNodes}n/${seedFacts.stage6.cartridges}c/${seedFacts.stage6.lexiconDocs}d` : "off"}), 2 status pages, projects`
@@ -400,6 +417,7 @@ async function main() {
       secopsRoleCheck(rows, seedFacts),
       automationRoleCheck(rows, seedFacts),
       archiveRoleCheck(rows, seedFacts),
+      readinessRoleCheck(rows, seedFacts),
     ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);
