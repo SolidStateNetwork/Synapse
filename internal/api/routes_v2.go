@@ -86,7 +86,19 @@ func (s *Server) buildRouter() http.Handler {
 			s.handlePlaybooksRoute(w, r)
 		case "/api/v2/system-update":
 			s.handleSystemUpdateRoute(w, r)
+		case "/api/v2/core-update":
+			s.handleCoreUpdateRoute(w, r)
+		case "/api/v2/gates":
+			s.handleGatesRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/core-update/") {
+				s.handleCoreUpdateSubpath(w, r)
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/api/v2/gates/") {
+				s.handleGatesSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/blueprints/") {
 				s.handleBlueprintsSubpath(w, r)
 				return

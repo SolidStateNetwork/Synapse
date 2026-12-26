@@ -111,7 +111,7 @@ sudo SYNAPSE_JOIN_TOKEN="$SYNAPSE_JOIN_TOKEN" sh install-axon.sh --core https://
 unset SYNAPSE_JOIN_TOKEN
 ```
 
-See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/synapse` flags, source-built `.deb` and `.rpm` packages, `synapse install`, `synapse verify`, and standalone `synapse panic`.
+See the [Installation Guide](./docs/INSTALL.md) for the two-container lab, `cmd/synapse` flags, `.deb` and `.rpm` packages, `synapse install`, `synapse verify`, `synapse update`, `synapse gate`, and standalone `synapse panic`.
 
 ## For Developers
 

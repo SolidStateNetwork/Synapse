@@ -87,7 +87,7 @@ func hasMCPOrBearerAuthHeader(r *http.Request) bool {
 	}
 	for _, v := range r.Header.Values("Authorization") {
 		authz := strings.ToLower(strings.TrimSpace(v))
-		if authz == "bearer" || strings.HasPrefix(authz, "bearer ") {
+		if authz == "bearer" || strings.HasPrefix(authz, "bearer ") || strings.HasPrefix(authz, "bearer\t") {
 			return true
 		}
 	}

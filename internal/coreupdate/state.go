@@ -54,6 +54,8 @@ var (
 	ErrCandidateValidation = errors.New("coreupdate: candidate validation failed")
 	// ErrHealthCheckFailed indicates the loopback /healthz watchdog check failed or timed out.
 	ErrHealthCheckFailed = errors.New("coreupdate: health check failed")
+	// ErrUpstreamHTTP indicates the remote release server returned a non-200 HTTP status or transport failure.
+	ErrUpstreamHTTP = errors.New("coreupdate: upstream HTTP error")
 	// ErrLockBusy indicates another updater process currently holds .update.lock.
 	ErrLockBusy = errors.New("coreupdate: update lock busy")
 )
