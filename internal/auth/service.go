@@ -246,7 +246,7 @@ func (s *Service) SetupInitialAdmin(ctx context.Context, req SetupRequest) (*Aut
 			Action:  "auth.setup",
 			Status:  "denied",
 			Summary: "Rejected setup replay after initial bootstrap",
-			Details: map[string]any{"ip": req.IPAddress},
+			Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress)},
 		})
 		return nil, ErrSetupForbidden
 	}
@@ -265,7 +265,7 @@ func (s *Service) SetupInitialAdmin(ctx context.Context, req SetupRequest) (*Aut
 			Action:  "auth.setup",
 			Status:  "denied",
 			Summary: "Rejected setup attempt with invalid token",
-			Details: map[string]any{"ip": req.IPAddress},
+			Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress)},
 		})
 		return nil, ErrSetupForbidden
 	}
@@ -343,7 +343,7 @@ func (s *Service) SetupInitialAdmin(ctx context.Context, req SetupRequest) (*Aut
 		Target:  "users/" + createdAdmin.Username,
 		Status:  "ok",
 		Summary: "Completed one-time initial admin setup",
-		Details: map[string]any{"ip": req.IPAddress, "operator_created": opHash != ""},
+		Details: map[string]any{"ip_tag": s.redactAuditIP(req.IPAddress), "operator_created": opHash != ""},
 	})
 	return res, nil
 }

@@ -70,7 +70,7 @@ Every replacement track evaluates six criteria from `docs/ROADMAP.md` section 4:
 
 - Evidence tables: `archive_policies`, `archive_signed_digests`, `archive_compliance_reports`.
 - Live drill requirement: At least one row in `archive_signed_digests` with `verified = 1` and at least one row in `archive_compliance_reports`. Any report row counts toward drill evidence, including `attention_required` or `non_compliant` reports produced by a drill. Missing reports emit `compliance_report_missing`.
-- Open clean-room condition: Legacy `internal/auth` raw-`"ip"` handling remains an open item tracked for `422 clean_room_violation` remediation. Review this condition before approving archive cut-over.
+- Clean-room remediation (`[BB-128]`): New `internal/auth` audit entries replace raw client `"ip"` literals in `audit_logs.details_json` with Vault-HKDF-keyed `ip_tag` digests (`internal/auth/audit_redact.go`, failing closed to `"ip-unavailable"` if the Vault subkey is unavailable) and redact untrusted pre-lookup login targets (including embedded word-boundary secret-token patterns), so fresh audit chains seal from `seq=1` without `422 clean_room_violation`. `internal/gatecheck.Track8CleanRoomNote` was kept verbatim at `0` diff in PR 1 and still emits its pre-`[BB-128]` advisory wording covering historical pre-`[BB-128]` SQLite rows.
 - Rollback procedure: Keep legacy log export scripts active and read-only alongside sealed Core digest snapshots. Never delete sealed digest artifacts during rollback.
 
 ## Persistence and Audit Discipline
