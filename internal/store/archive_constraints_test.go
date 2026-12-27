@@ -21,8 +21,8 @@ func TestMigration0018ArchiveSchemaForbiddenColumnsAndIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AppliedMigrations: %v", err)
 	}
-	if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 19 {
-		t.Fatalf("applied=%d LatestSchemaVersion=%d, want 19", len(applied), LatestSchemaVersion)
+	if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 20 {
+		t.Fatalf("applied=%d LatestSchemaVersion=%d, want 20", len(applied), LatestSchemaVersion)
 	}
 	if applied[17].Version != 18 || applied[17].Name != "p8_archive" {
 		t.Fatalf("unexpected v18 migration metadata: %+v", applied[17])

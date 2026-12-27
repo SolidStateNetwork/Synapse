@@ -21,8 +21,8 @@ func TestMigration0019CoreUpdateGatesSchemaForbiddenColumnsAndIndexes(t *testing
 	if err != nil {
 		t.Fatalf("AppliedMigrations: %v", err)
 	}
-	if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 19 {
-		t.Fatalf("applied=%d LatestSchemaVersion=%d, want 19", len(applied), LatestSchemaVersion)
+	if len(applied) != LatestSchemaVersion || LatestSchemaVersion != 20 {
+		t.Fatalf("applied=%d LatestSchemaVersion=%d, want 20", len(applied), LatestSchemaVersion)
 	}
 	if applied[18].Version != 19 || applied[18].Name != "p8_coreupdate_gates" {
 		t.Fatalf("unexpected v19 migration metadata: %+v", applied[18])
@@ -210,8 +210,8 @@ func TestMigration0019UpgradeFromV18AndChecksumTamper(t *testing.T) {
 		t.Fatalf("upgrade v18->v19: %v", err)
 	}
 	applied, err := st.AppliedMigrations(ctx)
-	if err != nil || len(applied) != 19 || applied[18].Version != 19 || applied[18].Name != "p8_coreupdate_gates" {
-		t.Fatalf("expected v19 after upgrade, got len=%d err=%v", len(applied), err)
+	if err != nil || len(applied) != LatestSchemaVersion || applied[18].Version != 19 || applied[18].Name != "p8_coreupdate_gates" {
+		t.Fatalf("expected v19..v%d after upgrade, got len=%d err=%v", LatestSchemaVersion, len(applied), err)
 	}
 	var cnt int
 	if err := st.ReaderDB().QueryRowContext(ctx, `SELECT count(*) FROM archive_policies WHERE id='pol-keep'`).Scan(&cnt); err != nil || cnt != 1 {
