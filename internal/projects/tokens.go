@@ -10,9 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
@@ -31,20 +32,28 @@ const (
 	InternalTokenFilename = ".synapse-internal.token"
 	// MinInternalTokenLength matches the 32-character minimum enforced in P1c.
 	MinInternalTokenLength = 32
+	// MaxInternalTokenBytes caps accepted internal tokens matching gatewayembed/R15.
+	MaxInternalTokenBytes = 4096
 
-	defaultTokenTTLMinutes = 30
-	maxTokenTTLMinutes     = 1440
+	defaultTokenTTLMinutes  = 30
+	maxTokenTTLMinutes      = 1440
+	maxGatewayResponseBytes = 64 * 1024
+	maxIssuedJoinTokenBytes = 256
 
 	// HTTPSEnrollmentNotice reminds operators that enrollment commands remain strictly https:// + env-only (P1b/P1c).
 	HTTPSEnrollmentNotice = "Enrollment installer commands require https:// and read SYNAPSE_JOIN_TOKEN from the environment (never CLI arguments)."
 )
 
 var (
+	tokenProjectIDPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+
 	// ErrInvalidTokenTier indicates an unrecognized AutonomyTier value.
 	ErrInvalidTokenTier = errors.New("tokens: invalid tier (expected TIER_1_UNLEASHED, TIER_2_WORKSPACE_JAIL, or TIER_3_SUPERVISED)")
 	// ErrInvalidTokenTTL indicates ttl_minutes outside 1..1440.
 	ErrInvalidTokenTTL = errors.New("tokens: ttl_minutes must be between 1 and 1440")
-	// ErrGatewayTokenFailed indicates core-gateway is unreachable, misconfigured, or returned an error (never falls back to preview tokens).
+	// ErrInvalidTokenProjectID indicates an invalid or traversal-bearing project_id.
+	ErrInvalidTokenProjectID = errors.New("tokens: invalid project_id")
+	// ErrGatewayTokenFailed indicates core-gateway is unreachable, disabled, misconfigured, or returned an error (never falls back to preview tokens).
 	ErrGatewayTokenFailed = errors.New("tokens: core-gateway token issuance failed")
 )
 
@@ -74,6 +83,7 @@ type IssuedJoinToken struct {
 
 // TokenIssuer delegates join-token issuance to core-gateway 127.0.0.1:8082 without fallback tokens.
 type TokenIssuer struct {
+	disabled       bool
 	controlBaseURL string
 	dataDir        string
 	audit          *audit.Logger
@@ -81,21 +91,48 @@ type TokenIssuer struct {
 }
 
 // NewTokenIssuer validates GatewayControlURL and constructs a TokenIssuer.
+// Values "off" and "none" (case-insensitive) explicitly disable delegation without fallback tokens.
 func NewTokenIssuer(cfg TokenIssuerConfig) (*TokenIssuer, error) {
 	if cfg.Audit == nil {
 		return nil, errors.New("tokens: Audit logger is required")
 	}
 	rawURL := strings.TrimSpace(cfg.GatewayControlURL)
+	if strings.EqualFold(rawURL, "off") || strings.EqualFold(rawURL, "none") {
+		return &TokenIssuer{
+			disabled: true,
+			audit:    cfg.Audit,
+		}, nil
+	}
 	if rawURL == "" {
 		rawURL = DefaultGatewayControlURL
 	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return nil, fmt.Errorf("tokens: invalid gateway control URL %q", rawURL)
+	if hasTokenControlChar(cfg.GatewayControlURL) {
+		return nil, errors.New("tokens: invalid gateway control URL")
 	}
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Second}
+	parsed, err := url.Parse(rawURL)
+	isHTTP := parsed != nil && (parsed.Scheme == "http" || parsed.Scheme == "https")
+	hasCredsOrParams := parsed != nil && (parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "")
+	if err != nil || !isHTTP || parsed.Host == "" || hasCredsOrParams {
+		return nil, errors.New("tokens: invalid gateway control URL")
+	}
+
+	timeout := 5 * time.Second
+	var transport http.RoundTripper
+	if cfg.HTTPClient != nil {
+		transport = cfg.HTTPClient.Transport
+		if cfg.HTTPClient.Timeout > 0 && cfg.HTTPClient.Timeout < timeout {
+			timeout = cfg.HTTPClient.Timeout
+		}
+	}
+	if transport == nil {
+		transport = cloneNoProxyTransport()
+	}
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 	return &TokenIssuer{
 		controlBaseURL: strings.TrimRight(parsed.String(), "/"),
@@ -119,9 +156,12 @@ func (t *TokenIssuer) Issue(ctx context.Context, actor string, req IssueTokenReq
 	if ttlMin < 1 || ttlMin > maxTokenTTLMinutes {
 		return IssuedJoinToken{}, ErrInvalidTokenTTL
 	}
-	projectID := strings.TrimSpace(req.ProjectID)
-	if projectID == "" {
-		projectID = "default"
+	projectID, err := normalizeTokenProjectID(req.ProjectID)
+	if err != nil {
+		return IssuedJoinToken{}, err
+	}
+	if t == nil || t.disabled || t.controlBaseURL == "" {
+		return IssuedJoinToken{}, fmt.Errorf("%w: gateway control plane is disabled", ErrGatewayTokenFailed)
 	}
 
 	internalTok, tokErr := t.readInternalTokenReadOnly()
@@ -136,7 +176,7 @@ func (t *TokenIssuer) Issue(ctx context.Context, actor string, req IssueTokenReq
 	})
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, t.controlBaseURL+"/api/v1/tokens", bytes.NewReader(payloadBytes))
 	if err != nil {
-		return IssuedJoinToken{}, fmt.Errorf("%w: build request: %v", ErrGatewayTokenFailed, err)
+		return IssuedJoinToken{}, fmt.Errorf("%w: build request", ErrGatewayTokenFailed)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
@@ -148,9 +188,12 @@ func (t *TokenIssuer) Issue(ctx context.Context, actor string, req IssueTokenReq
 	}
 	defer resp.Body.Close()
 
-	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxGatewayResponseBytes+1))
 	if readErr != nil {
 		return IssuedJoinToken{}, fmt.Errorf("%w: read gateway response", ErrGatewayTokenFailed)
+	}
+	if len(respBody) > maxGatewayResponseBytes {
+		return IssuedJoinToken{}, fmt.Errorf("%w: gateway response exceeds size limit", ErrGatewayTokenFailed)
 	}
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		return IssuedJoinToken{}, fmt.Errorf("%w: core-gateway returned HTTP %d", ErrGatewayTokenFailed, resp.StatusCode)
@@ -165,18 +208,32 @@ func (t *TokenIssuer) Issue(ctx context.Context, actor string, req IssueTokenReq
 	if err := json.Unmarshal(respBody, &gwPayload); err != nil {
 		return IssuedJoinToken{}, fmt.Errorf("%w: invalid JSON from core-gateway", ErrGatewayTokenFailed)
 	}
+	if hasTokenControlChar(gwPayload.Token) || hasTokenControlChar(gwPayload.ExpiresAt) || hasTokenControlChar(gwPayload.ProjectID) || hasTokenControlChar(gwPayload.Tier) {
+		return IssuedJoinToken{}, fmt.Errorf("%w: invalid control characters in gateway response", ErrGatewayTokenFailed)
+	}
 	tokenVal := strings.TrimSpace(gwPayload.Token)
 	expiresAt := strings.TrimSpace(gwPayload.ExpiresAt)
-	if tokenVal == "" || expiresAt == "" {
-		return IssuedJoinToken{}, fmt.Errorf("%w: incomplete token response from core-gateway", ErrGatewayTokenFailed)
+	if tokenVal == "" || len(tokenVal) > maxIssuedJoinTokenBytes || !isPrintableNoWS(tokenVal) || expiresAt == "" {
+		return IssuedJoinToken{}, fmt.Errorf("%w: incomplete or invalid token response from core-gateway", ErrGatewayTokenFailed)
 	}
-	resolvedTier := strings.TrimSpace(gwPayload.Tier)
-	if resolvedTier == "" {
-		resolvedTier = string(tier)
+	if _, err := time.Parse(time.RFC3339Nano, expiresAt); err != nil {
+		return IssuedJoinToken{}, fmt.Errorf("%w: invalid expires_at from core-gateway", ErrGatewayTokenFailed)
 	}
-	resolvedProject := strings.TrimSpace(gwPayload.ProjectID)
-	if resolvedProject == "" {
-		resolvedProject = projectID
+	resolvedTier := tier
+	if strings.TrimSpace(gwPayload.Tier) != "" {
+		parsedTier, tierErr := normalizeTier(gwPayload.Tier)
+		if tierErr != nil {
+			return IssuedJoinToken{}, fmt.Errorf("%w: invalid tier from core-gateway", ErrGatewayTokenFailed)
+		}
+		resolvedTier = parsedTier
+	}
+	resolvedProject := projectID
+	if strings.TrimSpace(gwPayload.ProjectID) != "" {
+		parsedProj, projErr := normalizeTokenProjectID(gwPayload.ProjectID)
+		if projErr != nil {
+			return IssuedJoinToken{}, fmt.Errorf("%w: invalid project_id from core-gateway", ErrGatewayTokenFailed)
+		}
+		resolvedProject = parsedProj
 	}
 
 	// Never record the token value itself in logs or audit entries.
@@ -185,7 +242,7 @@ func (t *TokenIssuer) Issue(ctx context.Context, actor string, req IssueTokenReq
 		Action:  "token.issue",
 		Target:  resolvedProject,
 		Status:  "ok",
-		Summary: fmt.Sprintf("Issued one-time enrollment token (tier=%s, expires_at=%s)", resolvedTier, expiresAt),
+		Summary: fmt.Sprintf("Issued one-time enrollment token (tier=%s, expires_at=%s)", string(resolvedTier), expiresAt),
 	}); audErr != nil {
 		return IssuedJoinToken{}, fmt.Errorf("tokens: append audit entry: %w", audErr)
 	}
@@ -193,34 +250,93 @@ func (t *TokenIssuer) Issue(ctx context.Context, actor string, req IssueTokenReq
 	return IssuedJoinToken{
 		Token:            tokenVal,
 		ProjectID:        resolvedProject,
-		Tier:             resolvedTier,
+		Tier:             string(resolvedTier),
 		ExpiresAt:        expiresAt,
 		EnrollmentNotice: HTTPSEnrollmentNotice,
 	}, nil
 }
 
 func (t *TokenIssuer) readInternalTokenReadOnly() (string, error) {
-	if envTok := strings.TrimSpace(os.Getenv(InternalTokenEnvVar)); envTok != "" {
-		if len(envTok) < MinInternalTokenLength {
-			return "", errors.New("SYNAPSE_INTERNAL_TOKEN is shorter than 32 characters")
-		}
-		return envTok, nil
+	if rawEnv, set := os.LookupEnv(InternalTokenEnvVar); set && rawEnv != "" {
+		return validateInternalTokenValue(rawEnv, InternalTokenEnvVar)
 	}
 	if t.dataDir == "" {
 		return "", errors.New("data directory is not configured for .synapse-internal.token")
 	}
-	raw, err := os.ReadFile(filepath.Join(t.dataDir, InternalTokenFilename))
+	dirInfo, err := os.Lstat(t.dataDir)
 	if err != nil {
 		return "", errors.New(".synapse-internal.token is unavailable (start core-gateway first)")
 	}
-	trimmed := strings.TrimSpace(string(raw))
-	if len(trimmed) < MinInternalTokenLength {
-		return "", errors.New(".synapse-internal.token is shorter than 32 characters")
+	if dirInfo.Mode()&os.ModeSymlink != 0 || !dirInfo.IsDir() {
+		return "", errors.New("data directory must be a non-symlink directory")
+	}
+	root, err := os.OpenRoot(t.dataDir)
+	if err != nil {
+		return "", errors.New(".synapse-internal.token is unavailable (start core-gateway first)")
+	}
+	defer root.Close()
+
+	info, err := root.Lstat(InternalTokenFilename)
+	if err != nil {
+		return "", errors.New(".synapse-internal.token is unavailable (start core-gateway first)")
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return "", errors.New(".synapse-internal.token must be a regular non-symlink file")
+	}
+	f, err := root.Open(InternalTokenFilename)
+	if err != nil {
+		return "", errors.New(".synapse-internal.token is unavailable (start core-gateway first)")
+	}
+	defer f.Close()
+
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || !os.SameFile(info, st) {
+		return "", errors.New(".synapse-internal.token must be a regular non-symlink file")
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, MaxInternalTokenBytes+2))
+	if err != nil {
+		return "", errors.New("failed to read .synapse-internal.token")
+	}
+	trimmed := strings.TrimRight(string(raw), "\r\n")
+	return validateInternalTokenValue(trimmed, InternalTokenFilename)
+}
+
+func validateInternalTokenValue(raw, sourceLabel string) (string, error) {
+	if len(raw) < MinInternalTokenLength {
+		return "", fmt.Errorf("%s is shorter than %d characters", sourceLabel, MinInternalTokenLength)
+	}
+	if len(raw) > MaxInternalTokenBytes {
+		return "", fmt.Errorf("%s exceeds %d bytes", sourceLabel, MaxInternalTokenBytes)
+	}
+	if !isPrintableNoWS(raw) {
+		return "", fmt.Errorf("%s must contain only printable non-whitespace ASCII", sourceLabel)
+	}
+	for _, prefix := range []string{"syn_sess_", "syn_mcp_", "syn_join_", "syn_setup_"} {
+		if strings.HasPrefix(raw, prefix) {
+			return "", fmt.Errorf("%s uses a reserved token prefix", sourceLabel)
+		}
+	}
+	return raw, nil
+}
+
+func normalizeTokenProjectID(raw string) (string, error) {
+	if hasTokenControlChar(raw) {
+		return "", ErrInvalidTokenProjectID
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "default", nil
+	}
+	if !tokenProjectIDPattern.MatchString(trimmed) || strings.Contains(trimmed, "..") {
+		return "", ErrInvalidTokenProjectID
 	}
 	return trimmed, nil
 }
 
 func normalizeTier(raw string) (tunnelv1.AutonomyTier, error) {
+	if hasTokenControlChar(raw) {
+		return "", ErrInvalidTokenTier
+	}
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return tunnelv1.Tier2WorkspaceJail, nil
@@ -231,4 +347,34 @@ func normalizeTier(raw string) (tunnelv1.AutonomyTier, error) {
 	default:
 		return "", ErrInvalidTokenTier
 	}
+}
+
+func hasTokenControlChar(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPrintableNoWS(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x21 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneNoProxyTransport() *http.Transport {
+	if def, ok := http.DefaultTransport.(*http.Transport); ok && def != nil {
+		tr := def.Clone()
+		tr.Proxy = nil
+		return tr
+	}
+	return &http.Transport{Proxy: nil}
 }

@@ -136,9 +136,34 @@ func VerifyRequestHeaders(key []byte, h http.Header, method, reqPath string, now
 
 // StripClientFrontDoorHeaders removes every incoming X-Synapse-FD-* header regardless of casing.
 func StripClientFrontDoorHeaders(h http.Header) {
+	if h == nil {
+		return
+	}
 	for k := range h {
 		if strings.HasPrefix(strings.ToLower(k), "x-synapse-fd-") {
-			h.Del(k)
+			delete(h, k)
+		}
+	}
+}
+
+// StripEnrollmentCallerHeaders removes sensitive caller credentials, session cookies, CSRF tokens,
+// Front-Door signature headers, and internal/module tokens before forwarding to the enrollment listener.
+func StripEnrollmentCallerHeaders(h http.Header) {
+	if h == nil {
+		return
+	}
+	for k := range h {
+		lk := strings.ToLower(k)
+		switch {
+		case lk == "authorization",
+			lk == "proxy-authorization",
+			lk == "cookie",
+			lk == "x-csrf-token",
+			lk == "x-synapse-internal-token",
+			lk == "x-synapse-metrics-token",
+			lk == "x-synapse-module-token",
+			strings.HasPrefix(lk, "x-synapse-fd-"):
+			delete(h, k)
 		}
 	}
 }

@@ -217,6 +217,9 @@ func TestProjectsAndTokensAPIHandlersRBACCSRFAndGatewayFailures(t *testing.T) {
 	if rec := h.doJSON(t, http.MethodPost, "/api/v2/tokens", map[string]any{"tier": "INVALID"}, adminCookie, adminHdr); rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid tier expected 400, got %d", rec.Code)
 	}
+	if rec := h.doJSON(t, http.MethodPost, "/api/v2/tokens", map[string]any{"project_id": "../escape"}, adminCookie, adminHdr); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid project_id expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
 	recTok := h.doJSON(t, http.MethodPost, "/api/v2/tokens", map[string]any{
 		"project_id": "edge-cluster",
 		"tier":       "TIER_3_SUPERVISED",
@@ -232,6 +235,23 @@ func TestProjectsAndTokensAPIHandlersRBACCSRFAndGatewayFailures(t *testing.T) {
 	}, adminCookie, adminHdr)
 	if recTokFail.Code != http.StatusBadGateway || strings.Contains(recTokFail.Body.String(), "syn_join_") {
 		t.Fatalf("offline gateway expected 502 with ZERO fallback token, got %d: %s", recTokFail.Code, recTokFail.Body.String())
+	}
+
+	disabledIssuer, dErr := projects.NewTokenIssuer(projects.TokenIssuerConfig{
+		GatewayControlURL: "off",
+		DataDir:           dataDir,
+		Audit:             h.audit,
+	})
+	if dErr != nil {
+		t.Fatalf("NewTokenIssuer(off) failed: %v", dErr)
+	}
+	h.server.deps.Tokens = disabledIssuer
+	recTokOff := h.doJSON(t, http.MethodPost, "/api/v2/tokens", map[string]any{
+		"project_id": "edge-cluster",
+		"tier":       "TIER_2_WORKSPACE_JAIL",
+	}, adminCookie, adminHdr)
+	if recTokOff.Code != http.StatusBadGateway || strings.Contains(recTokOff.Body.String(), "syn_join_") {
+		t.Fatalf("disabled off TokenIssuer expected 502 with ZERO fallback token, got %d: %s", recTokOff.Code, recTokOff.Body.String())
 	}
 
 	// 6. Verify audit chain integrity and ensure plaintext join token never leaked into audit entries.

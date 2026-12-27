@@ -173,7 +173,8 @@ func (s *Server) handleTokensIssue(w http.ResponseWriter, r *http.Request, sess 
 	if err != nil {
 		switch {
 		case errors.Is(err, projects.ErrInvalidTokenTier),
-			errors.Is(err, projects.ErrInvalidTokenTTL):
+			errors.Is(err, projects.ErrInvalidTokenTTL),
+			errors.Is(err, projects.ErrInvalidTokenProjectID):
 			writeError(w, http.StatusBadRequest, err.Error())
 		default:
 			// Never synthesize a fallback preview token when core-gateway is unavailable.
