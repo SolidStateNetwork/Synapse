@@ -24,6 +24,7 @@ export const TAB_LABELS = {
   automation: "tabs.automation",
   archive: "tabs.archive",
   readiness: "tabs.readiness",
+  cockpit: "tabs.cockpit",
   enroll: "tabs.connect_server",
   audit: "tabs.audit_jobs",
   security: "tabs.security_totp",
@@ -2112,6 +2113,130 @@ export const VIEWS = [
         throw new Error(`Expected #readiness-rollback-reason to clear after Escape, got ${JSON.stringify(val)}`);
       }
     },
+  },
+  {
+    id: "cockpit",
+    phase: "session",
+    roles: BOTH,
+    tab: "cockpit",
+    seeded: true,
+    description: "Host Cockpit with SVG standard metric charts, services, upgrade plans, LiteLLM gateway checks, and N2 usage exports",
+    labels: [
+      "cockpit.title",
+      "cockpit.boundary_banner",
+      "cockpit.operator_hint",
+      "cockpit.services_title",
+      "cockpit.upgrades_title",
+      "cockpit.gateways_title",
+      "cockpit.usage_title",
+      "cockpit.usage_download_json",
+      "cockpit.usage_download_csv",
+      "cockpit.usage_persist_btn",
+      "cockpit.form_service_title",
+      "cockpit.form_upgrade_title",
+      "cockpit.form_gateway_title",
+      "cockpit.action_reload",
+      "cockpit.action_restart",
+      "cockpit.action_apply",
+      "cockpit.action_probe",
+      "cockpit.action_delete",
+    ],
+    prepare: async (h) => {
+      await h.tab("cockpit");
+      await heading(h, "cockpit.title");
+      await h.page.locator("svg[role=img]").first().waitFor();
+      await h.page.locator(`section[aria-label="${h.t("cockpit.services_title")}"] tbody tr td[data-label]`).first().waitFor();
+      await h.page.locator(`section[aria-label="${h.t("cockpit.upgrades_title")}"] tbody tr td[data-label]`).first().waitFor();
+      await h.page.locator(`section[aria-label="${h.t("cockpit.gateways_title")}"] tbody tr td[data-label]`).first().waitFor();
+      await h.page.locator(`section[aria-label="${h.t("cockpit.usage_title")}"] tbody tr td[data-label]`).first().waitFor();
+      if (await h.hasCockpitSecretLeak()) {
+        throw new Error("Seeded LiteLLM URL or API key leaked into cockpit DOM");
+      }
+    },
+    facts: async (h) => {
+      const countRows = async (labelKey) => {
+        const sec = h.page.locator(`section[aria-label="${h.t(labelKey)}"]`);
+        return (await sec.locator("tbody tr td[data-label]").count()) > 0 ? sec.locator("tbody tr").count() : 0;
+      };
+      const svcSec = h.page.locator(`section[aria-label="${h.t("cockpit.services_title")}"]`);
+      const upgSec = h.page.locator(`section[aria-label="${h.t("cockpit.upgrades_title")}"]`);
+      const gwSec = h.page.locator(`section[aria-label="${h.t("cockpit.gateways_title")}"]`);
+      return {
+        svgCharts: await h.page.locator("svg[role=img]").count(),
+        services: await countRows("cockpit.services_title"),
+        upgrades: await countRows("cockpit.upgrades_title"),
+        gateways: await countRows("cockpit.gateways_title"),
+        exports: await countRows("cockpit.usage_title"),
+        downloadButtons:
+          (await h.page.getByRole("button", { name: h.re("cockpit.usage_download_json") }).count()) +
+          (await h.page.getByRole("button", { name: h.re("cockpit.usage_download_csv") }).count()),
+        persistExportButtons: await h.page.getByRole("button", { name: h.re("cockpit.usage_persist_btn") }).count(),
+        serviceForms: await h.page.getByRole("form", { name: h.re("cockpit.form_service_title") }).count(),
+        upgradeForms: await h.page.getByRole("form", { name: h.re("cockpit.form_upgrade_title") }).count(),
+        gatewayForms: await h.page.getByRole("form", { name: h.re("cockpit.form_gateway_title") }).count(),
+        serviceActionButtons:
+          (await svcSec.getByRole("button", { name: h.re("cockpit.action_reload") }).count()) +
+          (await svcSec.getByRole("button", { name: h.re("cockpit.action_restart") }).count()) +
+          (await svcSec.getByRole("button", { name: h.re("cockpit.action_delete") }).count()),
+        upgradeActionButtons:
+          (await upgSec.getByRole("button", { name: h.re("cockpit.action_apply") }).count()) +
+          (await upgSec.getByRole("button", { name: h.re("cockpit.action_delete") }).count()),
+        gatewayActionButtons:
+          (await gwSec.getByRole("button", { name: h.re("cockpit.action_probe") }).count()) +
+          (await gwSec.getByRole("button", { name: h.re("cockpit.action_delete") }).count()),
+        boundaryBanner: await h.page.getByRole("note").filter({ hasText: h.re("cockpit.boundary_banner") }).count(),
+        operatorHint: await h.page.getByText(h.re("cockpit.operator_hint")).count(),
+        rawSecretLeaks: (await h.hasCockpitSecretLeak()) ? 1 : 0,
+      };
+    },
+  },
+  {
+    id: "cockpit-edit",
+    phase: "session",
+    roles: ADMIN,
+    tab: "cockpit",
+    seeded: true,
+    description: "Admin write-only LiteLLM/Bifrost gateway form focused on display name with password-masked URL and API key fields",
+    labels: ["cockpit.title", "cockpit.form_gateway_title"],
+    prepare: async (h) => {
+      await h.tab("cockpit");
+      await heading(h, "cockpit.title");
+      const form = h.page.getByRole("form", { name: h.re("cockpit.form_gateway_title") });
+      await form.waitFor();
+      await h.page.locator("#cockpit-gw-display").focus();
+      const urlType = await h.page.locator("#cockpit-gw-url").getAttribute("type");
+      const keyType = await h.page.locator("#cockpit-gw-key").getAttribute("type");
+      if (urlType !== "password" || keyType !== "password") {
+        throw new Error(`Expected write-only gateway fields to be type=password, got url=${urlType}, key=${keyType}`);
+      }
+      if (await h.hasCockpitSecretLeak()) {
+        throw new Error("Seeded LiteLLM URL or API key leaked into cockpit-edit DOM");
+      }
+    },
+  },
+  {
+    id: "cockpit-confirm",
+    phase: "session",
+    roles: ADMIN,
+    tab: "cockpit",
+    seeded: true,
+    description: "Cockpit service restart approval confirmation dialog with zero 64-hex digest or secret leaks",
+    labels: ["cockpit.title", "cockpit.services_title", "cockpit.action_restart"],
+    prepare: async (h) => {
+      await h.tab("cockpit");
+      await heading(h, "cockpit.title");
+      const svcSec = h.page.locator(`section[aria-label="${h.t("cockpit.services_title")}"]`);
+      await openDialog(h, svcSec.getByRole("button", { name: h.re("cockpit.action_restart") }).first());
+      await h.page.locator("#cockpit-confirm-approval-id").waitFor();
+      const dialogText = (await h.page.getByRole("dialog").textContent()) ?? "";
+      if (/[0-9a-f]{64}/i.test(dialogText)) {
+        throw new Error("Cockpit restart dialog must never echo a full 64-hex digest");
+      }
+      if (await h.hasCockpitSecretLeak()) {
+        throw new Error("Seeded LiteLLM URL or API key leaked into cockpit-confirm DOM");
+      }
+    },
+    cleanup: closeDialog,
   },
   {
     id: "enroll",

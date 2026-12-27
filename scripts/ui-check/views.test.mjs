@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCatalogs } from "./catalog.mjs";
-import { aiRoleCheck, alertsRoleCheck, archiveRoleCheck, automationRoleCheck, backupsRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, readinessRoleCheck, secopsRoleCheck, stacksRoleCheck } from "./matrix.mjs";
+import { aiRoleCheck, alertsRoleCheck, archiveRoleCheck, automationRoleCheck, backupsRoleCheck, cockpitRoleCheck, deployRoleCheck, edgeRoleCheck, healthRoleCheck, logsRoleCheck, panicRoleCheck, readinessRoleCheck, secopsRoleCheck, stacksRoleCheck } from "./matrix.mjs";
 import { ADMIN_ONLY_TABS, ALL_ROLES, TAB_LABELS, VIEWS, planViews } from "./views.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -190,7 +190,7 @@ test("alerts views cover alerts, alerts-edit, and alerts-confirm, and alertsRole
   assert.equal(leakedAdminControl.ok, false);
 });
 
-test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spawned matrix to 356 checks", () => {
+test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spawned matrix to 372 checks", () => {
   const ids = new Set(VIEWS.map((v) => v.id));
   for (const id of ["logs", "logs-edit", "logs-confirm"]) {
     assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
@@ -205,8 +205,8 @@ test("logs views cover logs, logs-edit, and logs-confirm, expanding the full spa
     mode: "spawned",
     haveCreds: { admin: true, operator: true },
   });
-  // 89 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 356 checks
-  assert.equal(spawned.planned.length * 4, 356);
+  // 93 planned (view, role) pairs x 2 widths (1440, 390) x 2 langs (de, en) = 372 checks
+  assert.equal(spawned.planned.length * 4, 372);
 });
 
 test("ai views cover ai, ai-provider-edit, and ai-confirm, with aiRoleCheck exported", () => {
@@ -382,4 +382,80 @@ test("readiness views cover readiness, readiness-stage, and readiness-confirm, a
     false
   );
 });
+
+test("cockpit views cover cockpit, cockpit-edit, and cockpit-confirm, and cockpitRoleCheck enforces RBAC, dual-role downloads, and zero leaks", () => {
+  const ids = new Set(VIEWS.map((v) => v.id));
+  for (const id of ["cockpit", "cockpit-edit", "cockpit-confirm"]) {
+    assert.ok(ids.has(id), `expected view ${id} in VIEWS`);
+  }
+  assert.deepEqual(VIEWS.find((v) => v.id === "cockpit")?.roles, ["admin", "operator"]);
+  assert.equal(VIEWS.find((v) => v.id === "cockpit")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "cockpit-edit")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "cockpit-edit")?.seeded, true);
+  assert.deepEqual(VIEWS.find((v) => v.id === "cockpit-confirm")?.roles, ["admin"]);
+  assert.equal(VIEWS.find((v) => v.id === "cockpit-confirm")?.seeded, true);
+
+  const seed = {
+    cockpitServices: 2,
+    cockpitUpgrades: 1,
+    cockpitGateways: 1,
+    cockpitExports: 1,
+    cockpitHttpChecks: { ok: true },
+  };
+  const adminFacts = {
+    svgCharts: 1,
+    services: 2,
+    upgrades: 1,
+    gateways: 1,
+    exports: 1,
+    downloadButtons: 2,
+    persistExportButtons: 1,
+    serviceForms: 1,
+    upgradeForms: 1,
+    gatewayForms: 1,
+    serviceActionButtons: 6,
+    upgradeActionButtons: 2,
+    gatewayActionButtons: 2,
+    boundaryBanner: 1,
+    operatorHint: 0,
+    rawSecretLeaks: 0,
+  };
+  const operatorFacts = {
+    svgCharts: 1,
+    services: 2,
+    upgrades: 1,
+    gateways: 1,
+    exports: 1,
+    downloadButtons: 2,
+    persistExportButtons: 0,
+    serviceForms: 0,
+    upgradeForms: 0,
+    gatewayForms: 0,
+    serviceActionButtons: 0,
+    upgradeActionButtons: 0,
+    gatewayActionButtons: 0,
+    boundaryBanner: 1,
+    operatorHint: 1,
+    rawSecretLeaks: 0,
+  };
+  const rows = [
+    { id: "cockpit", role: "admin", facts: adminFacts },
+    { id: "cockpit", role: "operator", facts: operatorFacts },
+  ];
+  assert.equal(cockpitRoleCheck(rows, seed)?.ok, true);
+  assert.equal(cockpitRoleCheck(rows, { ...seed, cockpitHttpChecks: { ok: false } })?.ok, false);
+  assert.equal(
+    cockpitRoleCheck([rows[0], { id: "cockpit", role: "operator", facts: { ...operatorFacts, downloadButtons: 1 } }], seed)?.ok,
+    false
+  );
+  assert.equal(
+    cockpitRoleCheck([rows[0], { id: "cockpit", role: "operator", facts: { ...operatorFacts, serviceForms: 1 } }], seed)?.ok,
+    false
+  );
+  assert.equal(
+    cockpitRoleCheck([rows[0], { id: "cockpit", role: "operator", facts: { ...operatorFacts, rawSecretLeaks: 1 } }], seed)?.ok,
+    false
+  );
+});
+
 

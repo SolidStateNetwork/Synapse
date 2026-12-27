@@ -586,6 +586,65 @@ export async function startFakeCoreUpdateServer() {
   };
 }
 
+/** Loopback-only fake Cockpit applier and strict approval verifier server (127.0.0.1:0). */
+export async function startFakeCockpitRuntimeServer() {
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "POST" && pathname === "/approval/verify") {
+      res.writeHead(200);
+      // parseCockpitApprovedJSON requires strict single-key {"approved": <bool>}.
+      res.end(JSON.stringify({ approved: true }));
+      return;
+    }
+    if (req.method === "POST" && (pathname === "/services/apply" || pathname === "/upgrades/apply")) {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** Loopback-only fake LiteLLM OpenAI-compat gateway server (127.0.0.1:0) with per-run secret token. */
+export async function startFakeLiteLLMServer() {
+  const apiKey = `sk-litellm-uicheck-${crypto.randomBytes(12).toString("hex")}`;
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    res.setHeader("Content-Type", "application/json");
+    if (req.method === "GET" && pathname === "/health") {
+      res.writeHead(200);
+      res.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+    if (req.method === "GET" && pathname === "/v1/models") {
+      const auth = Array.isArray(req.headers.authorization) ? req.headers.authorization[0] : req.headers.authorization;
+      if (auth !== `Bearer ${apiKey}`) {
+        res.writeHead(401);
+        res.end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
+      res.writeHead(200);
+      res.end(JSON.stringify({ data: [{ id: "gpt-4o-mini" }, { id: "claude-sonnet" }] }));
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ error: "not found" }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    apiKey,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 export function binaryName(platform = process.platform) {
   return platform === "win32" ? "synapse.exe" : "synapse";
 }
@@ -676,6 +735,7 @@ export function startServer({
   securityFakeRuntimeUrl = "",
   stage6FakeApplierUrl = "",
   coreUpdatePubKey = "",
+  cockpitFakeRuntimeUrl = "",
   timeoutMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
@@ -697,6 +757,9 @@ export function startServer({
       SYNAPSE_STAGE6_LOCAL_MANIFEST_DIR: "",
       SYNAPSE_COREUPDATE_MINISIGN_PUB: coreUpdatePubKey || "",
       SYNAPSE_COREUPDATE_ALLOW_LOOPBACK_HTTP: coreUpdatePubKey ? "1" : "",
+      SYNAPSE_COCKPIT_FAKE_RUNTIME_URL: cockpitFakeRuntimeUrl || "",
+      SYNAPSE_COCKPIT_LOCAL_MANIFEST_DIR: "",
+      SYNAPSE_COCKPIT_ALLOW_LOOPBACK_HTTP: cockpitFakeRuntimeUrl ? "1" : "",
     };
     const args = ["--listen", "127.0.0.1:0", "--data-dir", dataDir, "--modules", modules.join(",")];
     if (gatewayControlUrl) {

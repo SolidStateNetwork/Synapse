@@ -1,6 +1,6 @@
 # ADR-041: P8 Host Cockpit, Standard SVG Metric Charts, Optional `LiteLLM`/`Bifrost` Verifier, and `N2` ERP Usage Export (`internal/cockpitsvc`)
 
-- **Status:** Proposed (Slice 3a–3d)
+- **Status:** Accepted (Slice 3a–3d)
 - **Date:** 2026-12-27
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z3`, `Z4`, `Z5`, `Z6`, `Z8`, `D1`, `N2`, `N4`, `N7`, `R21`, `ADR-002`, `ADR-004`, `ADR-008`, `ADR-013`, `ADR-018`, `ADR-020`, `ADR-027`, `ADR-030`, `ADR-033`, `ADR-039`, `ADR-040`, `docs/TOOL-REPLACEMENT.md`, `docs/ROADMAP.md`
@@ -74,7 +74,7 @@ Deliver Wave 2D (`P8 Slice 3a–3d`) as a pure-Go Core package `internal/cockpit
 
 ### 4. Slice 3d — Bilingual Embedded `Cockpit` Tab (`TabID = "cockpit"`)
 
-- Pure React 19 + existing CSS custom properties (`0` diff on `ui/src/styles.css`, `ui/package*.json`, `ui/src/__tests__/{i18n,layout}.test.ts`), informal German `"du"` (`0` formal `"Sie"`), accessible pure SVG charts (`<svg role="img" aria-labelledby="...">` + `<title>`/`<desc>`) + `.syn-table.syn-table-stack` summaries, write-only `LiteLLM`/`Bifrost` form, secret-free `ConfirmModal`, dual-role `N2` usage export (`JSON`/`CSV`), `runtimeErrors.ts` extraction, `ui/src/__tests__/cockpitHelpers.test.ts` (imported via `viewHelpers.test.ts`), deterministic `internal/ui/static/` rebuild, and `scripts/ui-check/` expansion (`views.test.mjs`: `372`, `README.md`) to **`372/372 clean`** (`15/15` role checks `ok`, `cockpit`, `cockpit-edit`, `cockpit-confirm`).
+- Pure React 19 + existing CSS custom properties (`0` diff on `ui/src/styles.css`, `ui/package*.json`, `ui/src/__tests__/{i18n,layout}.test.ts`), informal German `"du"` (`0` formal `"Sie"`), accessible pure SVG charts (`<svg role="img" aria-labelledby="...">` + `<title>`/`<desc>`) + `.syn-table.syn-table-stack` summaries, write-only `LiteLLM`/`Bifrost` form (`type="password"` URL & API key cleared on submit; `PATCH` enable/disable toggle stays API/CLI-only in Slice 3d), ARIA `TIER_3` approval dialog (`#cockpit-confirm-approval-id`, Tab/Shift+Tab focus trap, focus restoration, Escape-dismissible, zero 64-hex digest echo) for service restarts & upgrade applies plus secret-free `ConfirmModal` for deletions, dual-role `N2` usage export (`JSON`/`CSV`), `runtimeErrors.ts` extraction, `ui/src/__tests__/cockpitHelpers.test.ts` (imported via `viewHelpers.test.ts`), deterministic `internal/ui/static/` rebuild, and `scripts/ui-check/` expansion (`views.test.mjs`: `372`, `README.md`) to **`372/372 clean`** (`15/15` role checks `ok`, `cockpit`, `cockpit-edit`, `cockpit-confirm`).
 
 ## Verification
 

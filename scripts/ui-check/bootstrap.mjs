@@ -325,8 +325,12 @@ export async function seedInstance(
     coreUpdateUrl = "",
     coreUpdateManifestUrl = "",
     coreUpdatePubKey = "",
+    fakeCockpitUrl = "",
+    fakeLiteLLMUrl = "",
+    fakeLiteLLMApiKey = "",
     operatorCreds = null,
     onReadinessSecrets = null,
+    onCockpitSecrets = null,
   }
 ) {
   for (const p of PROJECT_FIXTURES) await api.call("POST", "/api/v2/projects", p);
@@ -1163,6 +1167,185 @@ export async function seedInstance(
     }
   }
 
+  let cockpitServices = 0;
+  let cockpitUpgrades = 0;
+  let cockpitGateways = 0;
+  let cockpitExports = 0;
+  let cockpitHttpChecks = null;
+  if (fakeLiteLLMUrl && fakeLiteLLMApiKey) {
+    const redactions = [fakeLiteLLMApiKey, fakeLiteLLMUrl, fakeCockpitUrl].filter(Boolean);
+    try {
+      const sshdRes = await api.call("POST", "/api/v2/cockpit/services", {
+        project_id: "default",
+        node_id: "edge-node-01",
+        unit_name: "sshd.service",
+        display_name: "OpenSSH Daemon",
+      });
+      if (!sshdRes?.service?.life_support) {
+        throw new SeedError("sshd.service must be server-marked life_support=true");
+      }
+      const nginxRes = await api.call("POST", "/api/v2/cockpit/services", {
+        project_id: "default",
+        node_id: "edge-node-01",
+        unit_name: "nginx.service",
+        display_name: "Edge Nginx Proxy",
+      });
+      const nginxId = nginxRes?.service?.id;
+      if (!nginxId) throw new SeedError("nginx.service response lacks service.id");
+      if (fakeCockpitUrl) {
+        const reloadRes = await api.call("POST", `/api/v2/cockpit/services/${encodeURIComponent(nginxId)}/action`, {
+          action: "reload",
+        });
+        if (!String(reloadRes?.result?.checkpoint_id ?? "").startsWith("chk-")) {
+          throw new SeedError("nginx reload did not record an ADR-004 chk- checkpoint");
+        }
+      }
+      cockpitServices = 2;
+
+      const upgRes = await api.call("POST", "/api/v2/cockpit/upgrades", {
+        project_id: "default",
+        node_id: "edge-node-01",
+        mode: "security_only",
+        reboot_policy: "never",
+        packages: ["nginx", "openssl"],
+      });
+      if (!upgRes?.upgrade?.id) throw new SeedError("upgrade create response lacks upgrade.id");
+      cockpitUpgrades = 1;
+
+      const gwRes = await api.call("POST", "/api/v2/cockpit/gateways", {
+        kind: "litellm",
+        display_name: "Local LiteLLM Proxy",
+        base_url: fakeLiteLLMUrl,
+        api_key: fakeLiteLLMApiKey,
+        allow_loopback_http: true,
+      });
+      const gwId = gwRes?.gateway?.id;
+      if (!gwId) throw new SeedError("gateway create response lacks gateway.id");
+      const probeRes = await api.call("POST", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}/probe`, {});
+      if (!probeRes?.result?.reachable || probeRes?.result?.model_count !== 2) {
+        throw new SeedError(`LiteLLM probe unexpected result: ${JSON.stringify(probeRes?.result ?? null)}`);
+      }
+      cockpitGateways = 1;
+
+      const nowMs = Date.now();
+      const expStart = utcSecondIso(nowMs - 24 * 3600_000);
+      const expEnd = utcSecondIso(nowMs + 3600_000);
+      const expRes = await api.call("POST", "/api/v2/usage-export", {
+        tenant_id: "default",
+        period_start: expStart,
+        period_end: expEnd,
+        format: "json",
+      });
+      if (!expRes?.export?.id || !expRes?.content_hash) {
+        throw new SeedError("usage export response lacks export.id or content_hash");
+      }
+      cockpitExports = 1;
+
+      const hasNoStore = (res) => /no-store/i.test(res.headers.get("cache-control") ?? "");
+      const hasNosniff = (res) => /nosniff/i.test(res.headers.get("x-content-type-options") ?? "");
+      const adminOverview = await api.rawCall("GET", "/api/v2/cockpit");
+      const adminChart = await api.rawCall("GET", "/api/v2/cockpit/charts?metric=cpu_percent&window=24h");
+      const dlPath = `/api/v2/usage-export/download?tenant_id=default&period_start=${encodeURIComponent(expStart)}&period_end=${encodeURIComponent(expEnd)}`;
+      const adminDlJson = await api.rawCall("GET", `${dlPath}&format=json`);
+      const unauthGet = await api.rawCall("GET", "/api/v2/cockpit", { includeCookie: false });
+      const bearerGet = await api.rawCall("GET", "/api/v2/cockpit", {
+        includeCookie: false,
+        headers: { Authorization: "Bearer forged-cockpit-token" },
+      });
+      const noCsrfPost = await api.rawCall("POST", "/api/v2/cockpit/services", {
+        includeCsrf: false,
+        body: { project_id: "default", node_id: "edge-node-01", unit_name: "caddy.service", display_name: "NoCSRF" },
+      });
+      const sshdId = sshdRes?.service?.id;
+      if (!sshdId) throw new SeedError("sshd.service response lacks service.id");
+      const antiLockout = await api.rawCall("POST", `/api/v2/cockpit/services/${encodeURIComponent(sshdId)}/action`, {
+        body: { action: "restart", approval_id: "apr-bypass-attempt" },
+      });
+      const invalidTransport = await api.rawCall("POST", "/api/v2/cockpit/gateways", {
+        body: {
+          kind: "litellm",
+          display_name: "Bad HTTP Remote",
+          base_url: "http://198.51.100.10:4000",
+          allow_loopback_http: false,
+        },
+      });
+      let operatorOk = true;
+      if (operatorCreds) {
+        const opApi = createApiClient(api.base, api.fetchImpl);
+        await opApi.call("POST", "/api/v2/auth/login", {
+          username: operatorCreds.username,
+          password: operatorCreds.password,
+        });
+        const opOverview = await opApi.rawCall("GET", "/api/v2/cockpit");
+        const opChart = await opApi.rawCall("GET", "/api/v2/cockpit/charts?metric=cpu_percent&window=24h");
+        const opExports = await opApi.rawCall("GET", "/api/v2/usage-export");
+        const opDlJson = await opApi.rawCall("GET", `${dlPath}&format=json`);
+        const opDlCsv = await opApi.rawCall("GET", `${dlPath}&format=csv`);
+        const opPostSvc = await opApi.rawCall("POST", "/api/v2/cockpit/services", {
+          body: { project_id: "default", node_id: "edge-node-01", unit_name: "caddy.service", display_name: "Op" },
+        });
+        const opPostUpg = await opApi.rawCall("POST", "/api/v2/cockpit/upgrades", {
+          body: { project_id: "default", node_id: "edge-node-01", mode: "security_only", reboot_policy: "never", packages: ["curl"] },
+        });
+        const opPostGw = await opApi.rawCall("POST", "/api/v2/cockpit/gateways", {
+          body: { kind: "litellm", display_name: "OpGw", base_url: fakeLiteLLMUrl, allow_loopback_http: true },
+        });
+        const opPostExp = await opApi.rawCall("POST", "/api/v2/usage-export", {
+          body: { tenant_id: "default", period_start: expStart, period_end: expEnd, format: "json" },
+        });
+        const opSvcAction = await opApi.rawCall("POST", `/api/v2/cockpit/services/${encodeURIComponent(nginxId)}/action`, {
+          body: { action: "reload" },
+        });
+        const opUpgApply = await opApi.rawCall("POST", `/api/v2/cockpit/upgrades/${encodeURIComponent(upgRes.upgrade.id)}/apply`, {
+          body: { approval_id: "apr-op-blocked" },
+        });
+        const opGwProbe = await opApi.rawCall("POST", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}/probe`, {});
+        const opDelSvc = await opApi.rawCall("DELETE", `/api/v2/cockpit/services/${encodeURIComponent(nginxId)}`);
+        const opDelUpg = await opApi.rawCall("DELETE", `/api/v2/cockpit/upgrades/${encodeURIComponent(upgRes.upgrade.id)}`);
+        const opDelGw = await opApi.rawCall("DELETE", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}`);
+        const sha256Hex = (body) => crypto.createHash("sha256").update(body, "utf8").digest("hex");
+        const adminJsonSha = adminDlJson.headers.get("x-synapse-content-sha256") ?? "";
+        const opJsonSha = opDlJson.headers.get("x-synapse-content-sha256") ?? "";
+        const opCsvSha = opDlCsv.headers.get("x-synapse-content-sha256") ?? "";
+        const shaOk =
+          adminJsonSha === expRes.content_hash &&
+          sha256Hex(adminDlJson.text) === adminJsonSha &&
+          opJsonSha === expRes.content_hash &&
+          sha256Hex(opDlJson.text) === opJsonSha &&
+          /^[0-9a-f]{64}$/.test(opCsvSha) &&
+          sha256Hex(opDlCsv.text) === opCsvSha;
+        operatorOk =
+          opOverview.status === 200 && hasNoStore(opOverview) &&
+          opChart.status === 200 && hasNoStore(opChart) &&
+          opExports.status === 200 && hasNoStore(opExports) &&
+          opDlJson.status === 200 && hasNoStore(opDlJson) && hasNosniff(opDlJson) &&
+          opDlCsv.status === 200 && hasNoStore(opDlCsv) && hasNosniff(opDlCsv) &&
+          shaOk &&
+          opPostSvc.status === 403 && opPostUpg.status === 403 && opPostGw.status === 403 && opPostExp.status === 403 &&
+          opSvcAction.status === 403 && opUpgApply.status === 403 && opGwProbe.status === 403 &&
+          opDelSvc.status === 403 && opDelUpg.status === 403 && opDelGw.status === 403;
+      }
+      cockpitHttpChecks = {
+        ok:
+          adminOverview.status === 200 && hasNoStore(adminOverview) &&
+          adminChart.status === 200 && hasNoStore(adminChart) &&
+          adminDlJson.status === 200 && hasNoStore(adminDlJson) && hasNosniff(adminDlJson) && Boolean(adminDlJson.headers.get("x-synapse-content-sha256")) &&
+          unauthGet.status === 401 &&
+          bearerGet.status === 401 &&
+          noCsrfPost.status === 403 &&
+          antiLockout.status === 422 &&
+          invalidTransport.status === 400 &&
+          operatorOk,
+        antiLockout: antiLockout.status,
+        invalidTransport: invalidTransport.status,
+        operatorOk,
+      };
+      onCockpitSecrets?.([fakeLiteLLMApiKey, fakeLiteLLMUrl]);
+    } catch (err) {
+      throw new SeedError(redact(err.message, redactions));
+    }
+  }
+
   await api.call("POST", "/api/v2/status/pages", { slug: "operations", title: "Operations Status" });
   for (const c of STATUS_COMPONENTS) await api.call("POST", "/api/v2/status/pages/operations/components", c);
   await api.call("POST", "/api/v2/status/pages/operations/incidents", {
@@ -1227,5 +1410,10 @@ export async function seedInstance(
     stage6,
     readiness,
     readinessHttpChecks,
+    cockpitServices,
+    cockpitUpgrades,
+    cockpitGateways,
+    cockpitExports,
+    cockpitHttpChecks,
   };
 }

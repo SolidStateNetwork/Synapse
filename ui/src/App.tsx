@@ -47,6 +47,7 @@ export type TabID =
   | "automation"
   | "archive"
   | "readiness"
+  | "cockpit"
   | "enroll"
   | "audit"
   | "security";

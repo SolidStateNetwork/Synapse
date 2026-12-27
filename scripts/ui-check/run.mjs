@@ -23,6 +23,7 @@ import {
   archiveRoleCheck,
   automationRoleCheck,
   backupsRoleCheck,
+  cockpitRoleCheck,
   deployRoleCheck,
   edgeRoleCheck,
   ensureDir,
@@ -43,10 +44,12 @@ import {
   buildUi,
   checkUiDrift,
   startFakeAIServer,
+  startFakeCockpitRuntimeServer,
   startFakeCoreUpdateServer,
   startFakeDeployRuntimeServer,
   startFakeEdgeRuntimeServer,
   startFakeGatewayServer,
+  startFakeLiteLLMServer,
   startFakePBSServer,
   startFakeSecurityRuntimeServer,
   startFakeStacksRuntimeServer,
@@ -217,6 +220,10 @@ async function main() {
       cleanups.push(fakeStage6.close);
       const fakeCoreUpdate = await startFakeCoreUpdateServer();
       cleanups.push(fakeCoreUpdate.close);
+      const fakeCockpit = await startFakeCockpitRuntimeServer();
+      cleanups.push(fakeCockpit.close);
+      const fakeLiteLLM = await startFakeLiteLLMServer();
+      cleanups.push(fakeLiteLLM.close);
       const server = await startServer({
         binary,
         dataDir,
@@ -229,6 +236,7 @@ async function main() {
         securityFakeRuntimeUrl: fakeSecurity?.url ?? "",
         stage6FakeApplierUrl: fakeStage6.url,
         coreUpdatePubKey: fakeCoreUpdate.pubKey,
+        cockpitFakeRuntimeUrl: fakeCockpit.url,
       });
       cleanups.push(server.stop);
       base = server.base;
@@ -245,6 +253,8 @@ async function main() {
       ctxPending.fakeSecurity = fakeSecurity;
       ctxPending.fakeStage6 = fakeStage6;
       ctxPending.fakeCoreUpdate = fakeCoreUpdate;
+      ctxPending.fakeCockpit = fakeCockpit;
+      ctxPending.fakeLiteLLM = fakeLiteLLM;
       ctxPending.dataDir = dataDir;
     }
 
@@ -271,6 +281,7 @@ async function main() {
     let seededArchiveSecrets = [];
     let seededStage6Secrets = [];
     let seededReadinessSecrets = [];
+    let seededCockpitSecrets = [];
     const checkBackupSecretLeak = (text) => {
       const pbs = ctxPending.fakePbs;
       return Boolean(pbs && (text.includes(pbs.authSecret) || text.includes(pbs.authId) || /PBSAPIToken=/i.test(text)));
@@ -298,6 +309,11 @@ async function main() {
     const checkReadinessSecretLeak = (text) =>
       seededReadinessSecrets.some((s) => Boolean(s && text.includes(s))) ||
       Boolean(ctxPending.fakeCoreUpdate && text.includes(ctxPending.fakeCoreUpdate.url)) ||
+      /\b[0-9a-f]{64}\b/i.test(text);
+    const checkCockpitSecretLeak = (text) =>
+      seededCockpitSecrets.some((s) => Boolean(s && text.includes(s))) ||
+      Boolean(ctxPending.fakeLiteLLM && (text.includes(ctxPending.fakeLiteLLM.url) || text.includes(ctxPending.fakeLiteLLM.apiKey))) ||
+      Boolean(ctxPending.fakeCockpit && text.includes(ctxPending.fakeCockpit.url)) ||
       /\b[0-9a-f]{64}\b/i.test(text);
     const ctx = {
       browser,
@@ -328,6 +344,7 @@ async function main() {
       checkArchiveSecretLeak,
       checkStage6SecretLeak,
       checkReadinessSecretLeak,
+      checkCockpitSecretLeak,
       log,
       versions: meta.versions,
     };
@@ -368,6 +385,9 @@ async function main() {
           coreUpdateUrl: ctxPending.fakeCoreUpdate?.url ?? "",
           coreUpdateManifestUrl: ctxPending.fakeCoreUpdate?.manifestUrl ?? "",
           coreUpdatePubKey: ctxPending.fakeCoreUpdate?.pubKey ?? "",
+          fakeCockpitUrl: ctxPending.fakeCockpit?.url ?? "",
+          fakeLiteLLMUrl: ctxPending.fakeLiteLLM?.url ?? "",
+          fakeLiteLLMApiKey: ctxPending.fakeLiteLLM?.apiKey ?? "",
           operatorCreds: boot.operator,
           onPanicSecrets: (secrets) => { seededPanicSecrets = secrets; },
           onStacksSecrets: (secrets) => { seededStacksSecrets = secrets; },
@@ -377,9 +397,10 @@ async function main() {
           onArchiveSecrets: (secrets) => { seededArchiveSecrets = secrets; },
           onStage6Secrets: (secrets) => { seededStage6Secrets = secrets; },
           onReadinessSecrets: (secrets) => { seededReadinessSecrets = secrets; },
+          onCockpitSecrets: (secrets) => { seededCockpitSecrets = secrets; },
         });
         log(
-          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), ${seedFacts.deployPipelines} deploy pipeline(s), ${seedFacts.edgeAdapters} edge adapter(s), ${seedFacts.edgeRoutes} edge route(s), ${seedFacts.edgeDnsRecords} DNS record(s), ${seedFacts.edgeCertificates} cert(s), ${seedFacts.securityLapiTargets} LAPI target(s), ${seedFacts.securityFimBaselines} FIM baseline(s), ${seedFacts.securityBlocklist} blocklist entry(ies), ${seedFacts.securityFindings} security finding(s), ${seedFacts.securityScores} posture score(s), archive(${seedFacts.archivePolicies}p/${seedFacts.archiveRollups}r/${seedFacts.archiveSnapshots}s/${seedFacts.archiveReports}rep), stage6(${seedFacts.stage6 ? `${seedFacts.stage6.blueprints}bp/${seedFacts.stage6.playbooks}pb/${seedFacts.stage6.updatePlans}upd/${seedFacts.stage6.projectNodes}n/${seedFacts.stage6.cartridges}c/${seedFacts.stage6.lexiconDocs}d` : "off"}), 2 status pages, projects`
+          `[ui-check] seeded ${seedFacts.widgets} widgets, ${seedFacts.healthMonitors} health monitors, ${seedFacts.healthHosts} host telemetry snapshots, ${seedFacts.alertRules} alert rules, ${seedFacts.logQueries} saved log queries, ${seedFacts.logBookmarks} log bookmarks, ${seedFacts.aiProviders} AI provider(s), ${seedFacts.aiBudgets} AI budget(s), ${seedFacts.aiMcpKeys} MCP key(s), ${seedFacts.backupPolicies} backup policy(ies) (${seedFacts.backupRuns} run, ${seedFacts.backupVerifyResults} PBS verify, ${seedFacts.backupDrills} drill), ${seedFacts.panicStates} panic state(s) (${seedFacts.panicActions} action, ${seedFacts.panicDrills} drill, ${seedFacts.panicVerifications} verify), ${seedFacts.stacks} stack(s), ${seedFacts.deployPipelines} deploy pipeline(s), ${seedFacts.edgeAdapters} edge adapter(s), ${seedFacts.edgeRoutes} edge route(s), ${seedFacts.edgeDnsRecords} DNS record(s), ${seedFacts.edgeCertificates} cert(s), ${seedFacts.securityLapiTargets} LAPI target(s), ${seedFacts.securityFimBaselines} FIM baseline(s), ${seedFacts.securityBlocklist} blocklist entry(ies), ${seedFacts.securityFindings} security finding(s), ${seedFacts.securityScores} posture score(s), archive(${seedFacts.archivePolicies}p/${seedFacts.archiveRollups}r/${seedFacts.archiveSnapshots}s/${seedFacts.archiveReports}rep), stage6(${seedFacts.stage6 ? `${seedFacts.stage6.blueprints}bp/${seedFacts.stage6.playbooks}pb/${seedFacts.stage6.updatePlans}upd/${seedFacts.stage6.projectNodes}n/${seedFacts.stage6.cartridges}c/${seedFacts.stage6.lexiconDocs}d` : "off"}), cockpit(${seedFacts.cockpitServices}svc/${seedFacts.cockpitUpgrades}upg/${seedFacts.cockpitGateways}gw/${seedFacts.cockpitExports}exp), 2 status pages, projects`
         );
       } else {
         ctx.seeded = false;
@@ -418,6 +439,7 @@ async function main() {
       automationRoleCheck(rows, seedFacts),
       archiveRoleCheck(rows, seedFacts),
       readinessRoleCheck(rows, seedFacts),
+      cockpitRoleCheck(rows, seedFacts),
     ].filter(Boolean);
     mark("capturesMs", tPhase);
     meta.durationMs = Math.round(performance.now() - t0);
