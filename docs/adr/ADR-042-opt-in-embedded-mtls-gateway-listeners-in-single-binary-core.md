@@ -1,6 +1,6 @@
 # ADR-042: Opt-In In-Process Embedded mTLS Gateway Listeners in Single-Binary Core (`internal/gatewayembed`, `--embed-gateway`)
 
-- **Status:** Accepted (PR 1 Engine; CLI Wiring in PR 2)
+- **Status:** Accepted
 - **Date:** 2026-12-27
 - **Deciders:** the project owner
 - **Plan Reference:** `Z0`, `Z8`, `D3`, `D7`, `D9`, `E19`, `R15`, `R19`, `R21`, `R24`, `ADR-001`, `ADR-010`, `ADR-014`, `ADR-016`, `ADR-022`, `ADR-024`, `docs/ROADMAP.md` (`P2c`), `docs/OPEN-QUESTIONS.md` (`E19`)
@@ -81,10 +81,11 @@ The enrollment mux serves **exclusively** public node-enrollment routes (`--enro
   - `--enroll-listen` / `SYNAPSE_ENROLL_HTTP_ADDR` (default `":8081"`).
   - `--gateway-control-listen` / `SYNAPSE_GATEWAY_CONTROL_ADDR` (fallback `SYNAPSE_GATEWAY_HTTP_ADDR`, default `"127.0.0.1:8082"`).
   - `--tunnel-listen` / `SYNAPSE_TUNNEL_LISTEN_ADDR` (default `":8443"`).
-  - `--gateway-url` registered as an alias for `--gateway-control-url` (`CORE_GATEWAY_URL`); conflicting values passed simultaneously fail startup.
-- Explicit flag/env detection uses `fs.Visit` and `os.LookupEnv` (not string emptiness, since `frontdoor_flags.go` pre-populates `defaultControl`).
+  - `--gateway-url` registered as an alias for `--gateway-control-url` (`CORE_GATEWAY_URL`); conflicting values passed simultaneously fail startup. When `--embed-gateway` is enabled, explicitly empty `--gateway-control-url`, `--gateway-url`, `--enroll-listen`, `--gateway-control-listen`, or `--tunnel-listen` flags fail closed, and invalid `SYNAPSE_EMBED_GATEWAY` errors omit raw values.
+- Explicit flag/env detection uses `fs.Visit` and `hasNonEmptyEnv` (`os.LookupEnv` + `strings.TrimSpace(val) != ""`, not string emptiness, since `frontdoor_flags.go` pre-populates `defaultControl`).
 - When `--embed-gateway` is active:
-  - Starts **after** `cmd/synapse/main.go:178` (`EnsureSetupToken`) and **before** `cmd/synapse/main.go:188` (`initSupervisorAndModules`), registering `defer stopEmbedGW()` using a fresh `context.WithTimeout(context.Background(), 5*time.Second)` (never the canceled signal `ctx`) so LIFO defer unwinds `httpSrv.Shutdown` -> `cleanupFD()` -> `domain.stop()` -> `outbox.Stop()`/`sup.Shutdown()` -> `stopEmbedGW()` -> `st.Close()`.
+  - Emits a warning to `stderr` whenever the bound enrollment listener is non-loopback plain HTTP (terminate TLS via reverse proxy or bind `127.0.0.1`).
+  - Starts **after** `cmd/synapse/main.go:178` (`EnsureSetupToken`) and **before** `initSupervisorAndModules`, registering `defer stopEmbedGW()` using a fresh `context.WithTimeout(context.Background(), 5*time.Second)` (never the canceled signal `ctx`) so LIFO defer unwinds `httpSrv.Shutdown` -> `cleanupFD()` -> `domain.stop()` -> `outbox.Stop()`/`sup.Shutdown()` -> `stopEmbedGW()` -> `st.Close()`. Shutdown errors are logged to `stderr`.
   - Unless `--gateway-control-url`, `--gateway-url`, or `CORE_GATEWAY_URL` was explicitly set, sets `fdFlags.gatewayControlURL = rt.ControlHTTPURL()` (wiring `tokIssuer`, `domainServicesConfig.gatewayControlURL` / `healthsvc.GatewayHostSource`, and `GatewayDebug`).
   - Unless `--gateway-enroll-url` or `SYNAPSE_GATEWAY_ENROLL_URL` was explicitly set (and `"off"`/`"none"` stays opted out), sets `fdFlags.gatewayEnrollURL = rt.LocalEnrollHTTPURL()` for `frontdoor` enrollment allowlist forwarding (`/api/v1/bootstrap/csr`).
   - Shares `rt.Hub()` directly as `nodeHub` with `api.NewServer` and `buildMCPBridge`.
@@ -92,11 +93,11 @@ The enrollment mux serves **exclusively** public node-enrollment routes (`--enro
 ## Verification
 
 - **PR 1 (`internal/gatewayembed`):**
-  - `gofmt -l internal/gatewayembed` (empty) and `go test -p 1 -race -cover -count=1 ./internal/gatewayembed` (`>= 90.0%` statement coverage): token env/file/whitespace/length/symlink/race, `R15` split mux (`404` on control/install/dl/api-v1-metrics on enrollment mux), CSR pre-validation without token burn, `req.Tier` self-escalation rejection (`403`), `project_id` traversal rejection, `serial_hex` canonicalization & offline CN revocation, `/metrics` default `404`, `?token=` `401` even with valid header, IP-free/hostname-free OpenMetrics & JSON schemas, `GET /api/v1/tokens` secret redaction (`"syn_join_..."`), loopback bind guard (incl. IPv4-mapped IPv6 rejection), `/preview/` write deadline clearing, partial-start cleanup, idempotent LIFO `Shutdown(ctx)`, and real mTLS 1.3 + reverse Yamux handshake/heartbeat/revocation.
+  - `gofmt -l internal/gatewayembed` (empty) and `go test -p 1 -race -cover -count=1 ./internal/gatewayembed` (`>= 90.0%` statement coverage): token env/file/whitespace/length/symlink/race, `R15` split mux (`404` on control/install/dl/api-v1-metrics on enrollment mux), CSR pre-validation without token burn, `req.Tier` self-escalation rejection (`403`), `project_id` traversal rejection, `serial_hex` canonicalization & offline CN revocation, `/metrics` default `404`, `?token=` `401` even with valid header, IP-free/hostname-free OpenMetrics & JSON schemas, `GET /api/v1/tokens` secret redaction (`"syn_join_..."`), loopback bind guard (incl. IPv4-mapped IPv6 rejection), `/preview/` write deadline clearing, partial-start cleanup, idempotent LIFO `Shutdown(ctx)`, and real mTLS 1.3 + reverse Yamux handshake/heartbeat/revocation (rejecting timeout false positives).
   - 4-module `go vet`, 4-platform `CGO_ENABLED=0 go build ./cmd/synapse`, lexicon/inventory/render/skills/unittest, CI zero-secret grep, zero-diff taboo check, and `cd apps/core-web && npm test`.
 - **PR 2 (`cmd/synapse`):**
-  - `cmd/synapse/gateway_embed_wiring_test.go` (default-off zero-listener/zero-file behavior, `SYNAPSE_EMBED_GATEWAY=1` & invalid env failure, explicit `fs.Visit`/`os.LookupEnv` overrides, `--gateway-enroll-url=off`, conflicting alias error, non-loopback control refusal).
-  - `cmd/synapse/gateway_embed_smoke_test.go` (`CGO_ENABLED=0` standalone `synapse --embed-gateway` binary on ephemeral loopback ports, setup+login, `POST /api/v2/tokens`, ECDSA P-256 CSR bootstrap + `404` control on enroll port + `401` replay via frontdoor, real mTLS 1.3 + reverse Yamux heartbeat, visible in `GET /api/v2/nodes`, `POST /api/v2/mcp`, `GET /api/v2/debug`, and `GET /api/v2/health/hosts`, revoke/evict -> `CRL.json` + reconnect handshake failure, explicit `SIGINT` exit `0`, `--verify-audit` `"valid":true`, and zero token/key leaks across stdout, stderr, HTTP responses, and SQLite).
+  - `cmd/synapse/gateway_embed_wiring_test.go` (default-off helper zero-listener/zero-file behavior, `SYNAPSE_EMBED_GATEWAY=1` & redacted invalid env failure, explicit `fs.Visit`/`hasNonEmptyEnv` incl. whitespace-only env overrides, `--gateway-enroll-url=off`, conflicting alias error, empty visited flag rejection, non-loopback control refusal, non-loopback plain-HTTP enroll warning).
+  - `cmd/synapse/gateway_embed_smoke_test.go` (`CGO_ENABLED=0` standalone `synapse --embed-gateway` binary on ephemeral loopback ports, setup+login, `POST /api/v2/tokens`, ECDSA P-256 CSR bootstrap + `404` control/`install.sh` on enroll port + `401` replay via frontdoor, real mTLS 1.3 + reverse Yamux heartbeat, visible in `GET /api/v2/nodes`, `POST /api/v2/mcp`, `GET /api/v2/debug`, and `GET /api/v2/health/hosts`, revoke/evict -> `CRL.json` containing `smoke-node-01` + non-timeout reconnect rejection, explicit `SIGINT` exit `0`, `--verify-audit` `"valid":true`, and zero token/key leaks across stdout, stderr, `--verify-audit` stdout/stderr, HTTP responses, `CRL.json`, and SQLite).
 
 ## Consequences
 

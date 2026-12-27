@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -22,7 +21,6 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/events"
 	"github.com/SolidStateNetwork/Synapse/internal/frontdoor"
-	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/jobs"
 	"github.com/SolidStateNetwork/Synapse/internal/projects"
 	"github.com/SolidStateNetwork/Synapse/internal/store"
@@ -112,6 +110,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	verifyAuditOnly := fs.Bool("verify-audit", false, "Verify SQLite SHA-256 audit log integrity and exit")
 	showVersion := fs.Bool("version", false, "Print version information and exit")
 	fdFlags := registerFrontDoorFlags(fs)
+	gwEmbedFlags := registerGatewayEmbedFlags(fs)
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -121,6 +120,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	if !*verifyAuditOnly {
+		if err := resolveGatewayEmbedAndAliasFlags(fs, gwEmbedFlags, fdFlags); err != nil {
+			return err
+		}
 		if err := frontdoor.ValidateListenSecurity(*listenAddr, fdFlags.tlsMode, fdFlags.insecureHTTP); err != nil {
 			return err
 		}
@@ -176,6 +178,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if _, setupNeeded, setupErr := authSvc.EnsureSetupToken(ctx); setupErr == nil && setupNeeded {
 		_, _ = fmt.Fprintf(stderr, "[synapse] initial admin setup required; read one-time 0600 token at %s\n", authSvc.SetupTokenPath())
 	}
+	embedGW, stopEmbedGW, err := startEmbeddedGatewayIfEnabled(gwEmbedFlags, fdFlags, dataDir, version, stderr)
+	if err != nil {
+		return err
+	}
+	defer stopEmbedGW()
 
 	outbox, err := events.New(st, events.Config{})
 	if err != nil {
@@ -211,7 +218,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	defer domain.stop()
 	outbox.Start(ctx)
 
-	nodeHub := hub.NewHub(filepath.Join(dataDir, "projects"))
+	nodeHub := resolveCoreNodeHub(embedGW, dataDir)
 	projSvc, err := projects.NewService(st, aud)
 	if err != nil {
 		return fmt.Errorf("init project registry: %w", err)

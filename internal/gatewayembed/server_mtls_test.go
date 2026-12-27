@@ -241,6 +241,8 @@ func TestServerFullMTLS13YamuxLifecycleRevokeAndLIFOShutdown(t *testing.T) {
 		var one [1]byte
 		if _, readErr := conn.Read(one[:]); readErr == nil {
 			t.Fatal("expected revoked client certificate connection to be rejected by server CRL check")
+		} else if nErr, ok := readErr.(net.Error); ok && nErr.Timeout() {
+			t.Fatalf("expected CRL TLS rejection alert or close, got timeout: %v", readErr)
 		}
 	}
 
