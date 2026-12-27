@@ -135,3 +135,4 @@ import "./securityHelpers.test.ts";
 import "./stage6Helpers.test.ts";
 import "./archiveHelpers.test.ts";
 import "./readinessHelpers.test.ts";
+import "./cockpitHelpers.test.ts";

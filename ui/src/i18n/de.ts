@@ -2,6 +2,7 @@ import { aiDe } from "./aiDe.ts";
 import { alertsDe } from "./alertsDe.ts";
 import { archiveDe } from "./archiveDe.ts";
 import { backupsDe } from "./backupsDe.ts";
+import { cockpitDe } from "./cockpitDe.ts";
 import { deployDe } from "./deployDe.ts";
 import { edgeDe } from "./edgeDe.ts";
 import type { TranslationCatalog } from "./en.ts";
@@ -17,6 +18,7 @@ export const de: TranslationCatalog = {
   ...alertsDe,
   ...archiveDe,
   ...backupsDe,
+  ...cockpitDe,
   ...deployDe,
   ...edgeDe,
   ...logsDe,
@@ -49,6 +51,7 @@ export const de: TranslationCatalog = {
   "tabs.automation": "Automatisierung",
   "tabs.archive": "Archiv ({count})",
   "tabs.readiness": "Bereitschaft",
+  "tabs.cockpit": "Cockpit",
 
   "setup.title": "Synapse Core — Ersteinrichtung",
   "setup.subtitle":

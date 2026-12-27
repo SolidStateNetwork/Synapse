@@ -28,6 +28,7 @@ import { ArchivePanel } from "./ArchiveViews";
 import { TOTPManagementCard } from "./AuthViews";
 import { AutomationPanel } from "./AutomationViews";
 import { BackupsPanel } from "./BackupsViews";
+import { CockpitPanel } from "./CockpitViews";
 import { AuditAndJobsAdminPanel, ModulesPanel, NodesReadOnlyPanel } from "./DashboardViews";
 import { DeployPanel } from "./DeployViews";
 import { EdgePanel } from "./EdgeViews";
@@ -122,6 +123,7 @@ export function AppTabPanels(p: AppTabPanelsProps): React.ReactElement {
     ["automation", t("tabs.automation")],
     ["archive", t("tabs.archive", { count: formatNumber(p.archivePolicyCount) })],
     ["readiness", t("tabs.readiness")],
+    ["cockpit", t("tabs.cockpit")],
     ...(p.isAdmin ? ([["enroll", t("tabs.connect_server")], ["audit", t("tabs.audit_jobs")]] as Array<[TabID, string]>) : []),
     ["security", t("tabs.security_totp")],
   ];
@@ -199,6 +201,14 @@ export function AppTabPanels(p: AppTabPanelsProps): React.ReactElement {
           initialKeysConfigured={p.coreUpdateKeysConfigured}
           initialPendingConfirmation={p.coreUpdatePendingConfirmation}
           initialVerdict={p.gatesOverallVerdict}
+          onReload={p.onReloadShadow}
+          onError={p.onError}
+        />
+      ) : null}
+      {p.activeTab === "cockpit" ? (
+        <CockpitPanel
+          isAdmin={p.isAdmin}
+          csrfToken={p.csrfToken}
           onReload={p.onReloadShadow}
           onError={p.onError}
         />

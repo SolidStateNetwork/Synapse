@@ -42,6 +42,7 @@ function makeHelpers({
   checkStage6SecretLeak,
   checkArchiveSecretLeak,
   checkReadinessSecretLeak,
+  checkCockpitSecretLeak,
 }) {
   const tr = createTranslator(catalogs, lang);
   const nav = () => page.getByRole("navigation", { name: tr.re("app.nav_label") });
@@ -111,6 +112,12 @@ function makeHelpers({
     hasReadinessSecretLeak: async () =>
       Boolean(
         checkReadinessSecretLeak?.(
+          await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
+        )
+      ),
+    hasCockpitSecretLeak: async () =>
+      Boolean(
+        checkCockpitSecretLeak?.(
           await page.evaluate(() => `${document.documentElement.outerHTML}\n${document.body.textContent}`)
         )
       ),
@@ -205,6 +212,7 @@ export async function runGroup(ctx, { width, lang, role, items, creds }) {
     checkStage6SecretLeak: ctx.checkStage6SecretLeak,
     checkArchiveSecretLeak: ctx.checkArchiveSecretLeak,
     checkReadinessSecretLeak: ctx.checkReadinessSecretLeak,
+    checkCockpitSecretLeak: ctx.checkCockpitSecretLeak,
   });
   const local = { ...ctx, collector };
   const rows = [];
@@ -833,6 +841,57 @@ export function readinessRoleCheck(rows, seedFacts) {
     id: "readiness-role-rbac",
     ok: httpOk && adminOk && operatorOk,
     detail: `admin sees 8 tracks, slots/history, 2 exports, advisory banner + stage/eval/apply/rollback controls (${adminOk ? "ok" : "mismatch"}); operator sees read-only tables + 2 exports and 0 mutating controls (${operatorOk ? "ok" : "mismatch"}); live HTTP security probes (${httpOk ? "ok" : "mismatch"})`,
+  };
+}
+
+/** Admin sees Cockpit SVG chart, tables, dual-role downloads, and mutating forms/actions; operator is read-only with dual-role downloads and 0 mutating controls. */
+export function cockpitRoleCheck(rows, seedFacts) {
+  const byRole = (role) => rows.filter((r) => r.id === "cockpit" && r.role === role && r.facts).map((r) => r.facts);
+  const admin = byRole("admin");
+  const operator = byRole("operator");
+  if (!seedFacts?.cockpitHttpChecks || admin.length === 0 || operator.length === 0) return null;
+  const httpOk = seedFacts.cockpitHttpChecks.ok === true;
+  const expectSvcs = seedFacts.cockpitServices ?? 0;
+  const expectUpgs = seedFacts.cockpitUpgrades ?? 0;
+  const expectGws = seedFacts.cockpitGateways ?? 0;
+  const expectExps = seedFacts.cockpitExports ?? 0;
+  const sharedOk = (f) =>
+    f.svgCharts >= 1 &&
+    f.services >= expectSvcs &&
+    f.upgrades >= expectUpgs &&
+    f.gateways >= expectGws &&
+    f.exports >= expectExps &&
+    f.downloadButtons === 2 &&
+    f.boundaryBanner === 1 &&
+    f.rawSecretLeaks === 0;
+  const adminOk = admin.every(
+    (f) =>
+      sharedOk(f) &&
+      f.persistExportButtons === 1 &&
+      f.serviceForms === 1 &&
+      f.upgradeForms === 1 &&
+      f.gatewayForms === 1 &&
+      f.serviceActionButtons === expectSvcs * 3 &&
+      f.upgradeActionButtons === expectUpgs * 2 &&
+      f.gatewayActionButtons === expectGws * 2 &&
+      f.operatorHint === 0
+  );
+  const operatorOk = operator.every(
+    (f) =>
+      sharedOk(f) &&
+      f.persistExportButtons === 0 &&
+      f.serviceForms === 0 &&
+      f.upgradeForms === 0 &&
+      f.gatewayForms === 0 &&
+      f.serviceActionButtons === 0 &&
+      f.upgradeActionButtons === 0 &&
+      f.gatewayActionButtons === 0 &&
+      f.operatorHint === 1
+  );
+  return {
+    id: "cockpit-role-rbac",
+    ok: httpOk && adminOk && operatorOk,
+    detail: `admin sees SVG chart, ${expectSvcs} svc/${expectUpgs} upg/${expectGws} gw/${expectExps} exp, 2 downloads, boundary banner + 3 forms/actions and 0 secret leaks (${adminOk ? "ok" : "mismatch"}); operator sees read-only tables + 2 downloads and 0 mutating controls (${operatorOk ? "ok" : "mismatch"}); live HTTP security probes (${httpOk ? "ok" : "mismatch"})`,
   };
 }
 

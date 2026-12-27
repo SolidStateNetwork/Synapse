@@ -2,6 +2,7 @@ import { aiEn } from "./aiEn.ts";
 import { alertsEn } from "./alertsEn.ts";
 import { archiveEn } from "./archiveEn.ts";
 import { backupsEn } from "./backupsEn.ts";
+import { cockpitEn } from "./cockpitEn.ts";
 import { deployEn } from "./deployEn.ts";
 import { edgeEn } from "./edgeEn.ts";
 import { logsEn } from "./logsEn.ts";
@@ -16,6 +17,7 @@ export const en = {
   ...alertsEn,
   ...archiveEn,
   ...backupsEn,
+  ...cockpitEn,
   ...deployEn,
   ...edgeEn,
   ...logsEn,
@@ -48,6 +50,7 @@ export const en = {
   "tabs.automation": "Automation",
   "tabs.archive": "Archive ({count})",
   "tabs.readiness": "Readiness",
+  "tabs.cockpit": "Cockpit",
 
   "setup.title": "Synapse Core — First-Start Setup",
   "setup.subtitle":
