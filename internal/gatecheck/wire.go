@@ -39,8 +39,8 @@ const (
 	// StatusParallelActive marks criterion 5 (warm standby), which never auto-passes.
 	StatusParallelActive = "parallel_active"
 
-	// Track8CleanRoomNote documents the open internal/auth raw-"ip" clean-room condition.
-	Track8CleanRoomNote = "open_condition: internal/auth legacy raw-ip handling remains subject to 422 clean_room_violation remediation before archive cut-over review"
+	// Track8CleanRoomNote documents [BB-128] auth audit IP redaction and the advisory check for historical pre-[BB-128] DB rows.
+	Track8CleanRoomNote = "advisory_history_check: new internal/auth writes emit HMAC ip_tag digests ([BB-128]); historical pre-[BB-128] audit_logs rows with raw-ip literals remain subject to 422 clean_room_violation review before archive cut-over"
 )
 
 var (
