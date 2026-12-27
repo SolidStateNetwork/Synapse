@@ -2,7 +2,7 @@
 
 Back to [README](../README.md) · Documentation index: [docs/README.md](./README.md)
 
-This document describes the active capabilities verified in Synapse `v2.5.1` alongside the `P0` through `P8` Go Core and opt-in shadow capabilities across `62` Go packages (`cmd/synapse`, including `synapse install`, `synapse verify`, `synapse update`, `synapse gate`, `synapse usage export`, standalone `synapse panic`, and `axon update`) and all `14` implemented `module.v1` modules. It also covers the role model, node autonomy tiers, and `module.v1` child-process isolation.
+This document describes the active capabilities verified in Synapse `v2.5.1` alongside the `P0` through `P8` Go Core and opt-in shadow capabilities across `63` Go packages (`cmd/synapse`, including `synapse install`, `synapse verify`, `synapse update`, `synapse gate`, `synapse usage export`, standalone `synapse panic`, and `axon update`) and all `14` implemented `module.v1` modules. It also covers the role model, node autonomy tiers, and `module.v1` child-process isolation.
 
 ## Core Capabilities Verified in `v2.5.1`
 
