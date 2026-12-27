@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P8 Slice 3b Migration `0020_p8_cockpit_usage.sql` & `internal/cockpitsvc` Service Orchestration, `BB-131`)
+
+- Add forward-only SQLite migration `internal/store/migrations/0020_p8_cockpit_usage.sql` (`LatestSchemaVersion = 20`: secret/URL/command/IP-free `cockpit_service_units`, `cockpit_upgrade_plans`, `cockpit_gateway_checks`, `erp_usage_exports` with CHECKs and `4` indexes), `internal/store/cockpit_{usage,usage_exports,telemetry}.go` (hard cap `200` on units; FIFO `200` on plans, checks, and exports; `julianday` pre-filtered tenant-scoped telemetry reads), and full constraint/upgrade/FIFO tests.
+- Implement full `internal/cockpitsvc` DB/Vault/Audit/Outbox orchestration (`service.go`, `charts_query.go`, `services_upgrades.go`, `gateways_vault.go`, `usage_service.go`, strict `N4` imports, `0` `os/exec`, `62` packages unchanged): canonical `ADR-002` anti-lockout persisting `blocked`, availability checks before consuming single-use `TIER_3_SUPERVISED` approvals, `ADR-004` Pre-Flight Checkpoints, checked `outbox.PublishTx`, Vault-backed write-only `LiteLLM`/`Bifrost` registry (`scope = "cockpit"`, `purpose = "core:cockpit:gateways"`, max `50`, `defer clear`, immutable `id`/`kind`, blank-preserving `PATCH`), and `N2` `GenerateUsageExport`/`DownloadUsageExport`. Rotate `[BB-065]`–`[BB-070]` unchanged to `memory/archive/BLACKBOX-BB-065-to-BB-070.md`.
+
 ### Added (P8 Slice 3a `ADR-041` & Pure-Go `internal/cockpitsvc` Evaluators, `BB-130`)
 
 - Author [`docs/adr/ADR-041-p8-host-cockpit-standard-charts-and-erp-usage-export.md`](./docs/adr/ADR-041-p8-host-cockpit-standard-charts-and-erp-usage-export.md) (`35` rebuild ADRs in `.agents/rules/reference/inventory.md`, pre-code zero-context Goldfish Mode 1 `spec-audit` saved to `test-results/goldfish/2026-12-27-spec-audit-adr-041.md`) and update `ADR-037` status in `docs/DECISIONS.md` to `Accepted (Slice 4a–4d)`.
