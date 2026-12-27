@@ -1,6 +1,6 @@
 # Open Questions (`[OPEN]`)
 
-> **Status:** Active decision backlog as of `2026-12-27` (Plan Section 9; updated through `P8` Slice 3d / `[BB-135]`).  
+> **Status:** Active decision backlog as of `2026-12-27` (Plan Section 9; updated through Wave 3D / `ADR-042` / `[BB-137]`).  
 > Questions marked `[OPEN]` require explicit validation or sign-off by the project owner before their target phase completes.
 
 ## 1. Active Open Questions
@@ -47,8 +47,9 @@
   - `cmd/synapse` (`internal/auth`, `internal/vault`, `internal/audit`, `internal/api`) implements the final Go authentication schema: `Argon2id` (`m=65536`, `t=3`, `p=4`), one-time `0600` `.synapse-setup.token` bootstrap (`403` on replay), `12 h` `__Host-synapse_session` cookies (`HttpOnly`, `Secure`, `SameSite=Lax`, `SHA-256` hashed in SQLite), Vault-HMAC `X-CSRF-Token` enforcement, Vault-encrypted RFC 6238 TOTP + 8 single-use recovery codes, sliding-window login rate limiting, and `admin`/`operator` RBAC (`/api/v2/auth/*`, `/api/v2/audit`, `/api/v2/nodes`).
 - **`P2c` Strangler Stage 1 Front-Door Switch-Over ([`ADR-024`](./adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md)):**
   - When `--legacy-web-url` on `cmd/synapse` and `SYNAPSE_FRONT_DOOR=1` on `apps/core-web` are enabled, Go Core fronts Next.js, validates `__Host-synapse_session` + `X-CSRF-Token`/same-origin headers, answers `/api/auth` directly for Next.js `AuthGate` compatibility (`302 / -> /core/` when unauthenticated), strips inbound `X-Synapse-FD-*` headers and session cookies, and signs `X-Synapse-FD-{User,Role,Ts,Sig}` (`HMAC-SHA256`, `±60 s` window, key derived via `HKDF-SHA256` from read-only `.synapse-internal.token`) verified by `apps/core-web/src/middleware.ts`.
-- **Remaining Scope for `P3`–`P7` (`[OPEN]`):** Port the 4 legacy Next.js route handlers that still read `src/lib/auth.ts` directly (`app/api/auth`, `app/api/mcp`, `app/api/orchestrator`, `app/api/playbooks/webhook`), merge `core-gateway` listeners in-process into `cmd/synapse`, and retire `apps/core-web` in `P7` (`Stage 6`).
-- **Target Phase:** `P3`–`P7` _(Stage 1 Front-Door complete in `P2c`)_
+- **In-Process Embedded Gateway Listeners ([`ADR-042`](./adr/ADR-042-opt-in-embedded-mtls-gateway-listeners-in-single-binary-core.md), Wave 3D):** Opt-in `cmd/synapse --embed-gateway` (`SYNAPSE_EMBED_GATEWAY=1`, default `false`) embeds the strict `R15`-split enrollment HTTP mux, loopback-only control HTTP mux, and mTLS 1.3 + Yamux tunnel listener in-process via `internal/gatewayembed` (**63rd** Go package) while keeping Stage 1 external `core-gateway` mode unchanged by default.
+- **Remaining Scope for `P3`–`P7` (`[OPEN]`):** Port the 4 legacy Next.js route handlers that still read `src/lib/auth.ts` directly (`app/api/auth`, `app/api/mcp`, `app/api/orchestrator`, `app/api/playbooks/webhook`) and retire `apps/core-web` in `P7` (`Stage 6`).
+- **Target Phase:** `P3`–`P7` _(Stage 1 Front-Door complete in `P2c`; opt-in embedded gateway delivered via `ADR-042`)_
 - **Status:** `[STAGE 1 RESOLVED -> ADR-022, ADR-023, ADR-024]`
 
 _(Note: The planned `notify` directory stub is permanently consolidated into `modules/alerts` per [`ADR-028`](./adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md); see [`../modules/notify/README.md`](../modules/notify/README.md).)_
