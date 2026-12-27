@@ -72,7 +72,8 @@ Alongside the `v2.5.1` Compose runtime, the static Go Core binary (`cmd/synapse`
 <summary>SQLite WAL load results, module.v1 isolation, and Linux packages</summary>
 
 - Sustains `100,240` concurrent mixed SQLite WAL writes across `50` simulated nodes and `4` OS subprocesses in CI (`R11-Load`) with zero `SQLITE_BUSY` errors and intact audit chains.
-- Supervises `module.v1` child processes (`modules/echo`) over `0600` local Unix sockets with scrubbed environments, domain-separated `HKDF-SHA256` Vault subkeys, timeouts, and circuit breakers.
+- Supervises 14 `module.v1` processes (`echo` default, plus opt-in `widgets`, `status`, `health`, `alerts`, `logs`, `ai`, `backup`, `panic`, `stacks`, `deploy`, `edge`, `security`, `archive`).
+- Isolates each module over `0600` local Unix sockets with scrubbed environments, domain-separated `HKDF-SHA256` Vault subkeys, timeouts, and circuit breakers.
 - Ships an embedded bilingual React 19 UI under a zero-inline CSP, opt-in Front-Door TLS or ACME termination (`--tls-mode off|file|acme`), and zero-dependency `.deb` and `.rpm` packages (`synapse install`).
 
 </details>
@@ -89,7 +90,7 @@ Alongside the `v2.5.1` Compose runtime, the static Go Core binary (`cmd/synapse`
 | **Active Release**        | `2.5.1` (`v2.5.1`) synchronized across Go binaries, `apps/core-web`, `ui`, and `packages/mcp-server`                                                                                                        |
 | **Core and Agent Stack**  | Static Go (`CGO_ENABLED=0`), pure-Go SQLite WAL, Next.js 15 / React 19 / TypeScript 5.7, Vite 6 embedded SPA                                                                                                |
 | **Runtime and Packaging** | Default Docker Compose stack (`:3000`, `:8081`, `:8443`, `127.0.0.1:8082`) plus `cmd/synapse` (`127.0.0.1:8090`, source-built `.deb` and `.rpm`)                                                            |
-| **Roadmap Status**        | Slices `P2a` through `P2c` complete, opt-in shadow modules active via `--modules echo,widgets,status,health,alerts,logs,ai,backup,panic,stacks,deploy,edge,security,archive`, and remaining phases tracked in [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
+| **Roadmap Status**        | `P0`–`P2c` complete and `P3`–`P8` module/`Slice 1–3` code delivered (`14` modules via `--modules echo,widgets,status,health,alerts,logs,ai,backup,panic,stacks,deploy,edge,security,archive`, `synapse update`, `synapse gate`, `axon update`); optional `P8` HA/NATS and Wave 3B gates precede `P9`–`P11` in [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
 
 ## Quick Start
 
