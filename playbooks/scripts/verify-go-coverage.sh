@@ -17,8 +17,16 @@ for mod in . proto apps/core-gateway agents/axon; do
     echo "::error::No Go packages found in ${mod}"
     exit 1
   fi
+  tested=0
   while IFS= read -r pkg; do
     [ -n "${pkg}" ] || continue
+    case "${pkg}" in
+      */node_modules/* | */node_modules)
+        echo "Skipping vendored node_modules package: ${pkg}"
+        continue
+        ;;
+    esac
+    tested=$((tested + 1))
     set +e
     out="$(go test -C "$mod" -race -cover "${pkg}" 2>&1)"
     status=$?
@@ -40,6 +48,10 @@ for mod in . proto apps/core-gateway agents/axon; do
       FAILED=1
     fi
   done <<< "${pkgs}"
+  if [ "${tested}" -eq 0 ]; then
+    echo "::error::No first-party Go packages found in ${mod}"
+    exit 1
+  fi
 done
 
 exit "${FAILED}"

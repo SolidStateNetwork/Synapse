@@ -1225,6 +1225,42 @@ export async function seedInstance(
       if (!probeRes?.result?.reachable || probeRes?.result?.model_count !== 2) {
         throw new SeedError(`LiteLLM probe unexpected result: ${JSON.stringify(probeRes?.result ?? null)}`);
       }
+      const disableGw = await api.rawCall("PATCH", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}`, {
+        body: { enabled: false },
+      });
+      const disabledProbe = await api.rawCall("POST", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}/probe`, {});
+      const reenableGw = await api.rawCall("PATCH", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}`, {
+        body: { enabled: true },
+      });
+      if (reenableGw.status !== 200) {
+        throw new SeedError(`gateway re-enable PATCH returned unexpected HTTP ${reenableGw.status}`);
+      }
+      const parseJsonSafe = (text) => {
+        try {
+          return JSON.parse(text);
+        } catch {
+          return null;
+        }
+      };
+      const disableBody = disableGw.status === 200 ? parseJsonSafe(disableGw.text) : null;
+      const reenableBody = parseJsonSafe(reenableGw.text);
+      const patchLeakFree =
+        !disableGw.text.includes(fakeLiteLLMApiKey) &&
+        !disableGw.text.includes(fakeLiteLLMUrl) &&
+        !reenableGw.text.includes(fakeLiteLLMApiKey) &&
+        !reenableGw.text.includes(fakeLiteLLMUrl);
+      const reprobeRes = await api.call("POST", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}/probe`, {});
+      const toggleRoundTripOk =
+        disableGw.status === 200 &&
+        disableBody?.gateway?.enabled === false &&
+        disableBody?.gateway?.has_api_key === true &&
+        disabledProbe.status === 422 &&
+        reenableGw.status === 200 &&
+        reenableBody?.gateway?.enabled === true &&
+        reenableBody?.gateway?.has_api_key === true &&
+        patchLeakFree &&
+        reprobeRes?.result?.reachable === true &&
+        reprobeRes?.result?.model_count === 2;
       cockpitGateways = 1;
 
       const nowMs = Date.now();
@@ -1255,6 +1291,10 @@ export async function seedInstance(
       const noCsrfPost = await api.rawCall("POST", "/api/v2/cockpit/services", {
         includeCsrf: false,
         body: { project_id: "default", node_id: "edge-node-01", unit_name: "caddy.service", display_name: "NoCSRF" },
+      });
+      const noCsrfPatch = await api.rawCall("PATCH", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}`, {
+        includeCsrf: false,
+        body: { enabled: true },
       });
       const sshdId = sshdRes?.service?.id;
       if (!sshdId) throw new SeedError("sshd.service response lacks service.id");
@@ -1299,6 +1339,9 @@ export async function seedInstance(
         const opUpgApply = await opApi.rawCall("POST", `/api/v2/cockpit/upgrades/${encodeURIComponent(upgRes.upgrade.id)}/apply`, {
           body: { approval_id: "apr-op-blocked" },
         });
+        const opPatchGw = await opApi.rawCall("PATCH", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}`, {
+          body: { enabled: false },
+        });
         const opGwProbe = await opApi.rawCall("POST", `/api/v2/cockpit/gateways/${encodeURIComponent(gwId)}/probe`, {});
         const opDelSvc = await opApi.rawCall("DELETE", `/api/v2/cockpit/services/${encodeURIComponent(nginxId)}`);
         const opDelUpg = await opApi.rawCall("DELETE", `/api/v2/cockpit/upgrades/${encodeURIComponent(upgRes.upgrade.id)}`);
@@ -1322,22 +1365,25 @@ export async function seedInstance(
           opDlCsv.status === 200 && hasNoStore(opDlCsv) && hasNosniff(opDlCsv) &&
           shaOk &&
           opPostSvc.status === 403 && opPostUpg.status === 403 && opPostGw.status === 403 && opPostExp.status === 403 &&
-          opSvcAction.status === 403 && opUpgApply.status === 403 && opGwProbe.status === 403 &&
+          opSvcAction.status === 403 && opUpgApply.status === 403 && opPatchGw.status === 403 && opGwProbe.status === 403 &&
           opDelSvc.status === 403 && opDelUpg.status === 403 && opDelGw.status === 403;
       }
       cockpitHttpChecks = {
         ok:
+          toggleRoundTripOk &&
           adminOverview.status === 200 && hasNoStore(adminOverview) &&
           adminChart.status === 200 && hasNoStore(adminChart) &&
           adminDlJson.status === 200 && hasNoStore(adminDlJson) && hasNosniff(adminDlJson) && Boolean(adminDlJson.headers.get("x-synapse-content-sha256")) &&
           unauthGet.status === 401 &&
           bearerGet.status === 401 &&
           noCsrfPost.status === 403 &&
+          noCsrfPatch.status === 403 &&
           antiLockout.status === 422 &&
           invalidTransport.status === 400 &&
           operatorOk,
         antiLockout: antiLockout.status,
         invalidTransport: invalidTransport.status,
+        toggleRoundTripOk,
         operatorOk,
       };
       onCockpitSecrets?.([fakeLiteLLMApiKey, fakeLiteLLMUrl]);

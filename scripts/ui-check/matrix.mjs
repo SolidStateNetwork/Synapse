@@ -873,7 +873,8 @@ export function cockpitRoleCheck(rows, seedFacts) {
       f.gatewayForms === 1 &&
       f.serviceActionButtons === expectSvcs * 3 &&
       f.upgradeActionButtons === expectUpgs * 2 &&
-      f.gatewayActionButtons === expectGws * 2 &&
+      f.gatewayToggleButtons === expectGws &&
+      f.gatewayActionButtons === expectGws * 3 &&
       f.operatorHint === 0
   );
   const operatorOk = operator.every(
@@ -885,13 +886,14 @@ export function cockpitRoleCheck(rows, seedFacts) {
       f.gatewayForms === 0 &&
       f.serviceActionButtons === 0 &&
       f.upgradeActionButtons === 0 &&
+      f.gatewayToggleButtons === 0 &&
       f.gatewayActionButtons === 0 &&
       f.operatorHint === 1
   );
   return {
     id: "cockpit-role-rbac",
     ok: httpOk && adminOk && operatorOk,
-    detail: `admin sees SVG chart, ${expectSvcs} svc/${expectUpgs} upg/${expectGws} gw/${expectExps} exp, 2 downloads, boundary banner + 3 forms/actions and 0 secret leaks (${adminOk ? "ok" : "mismatch"}); operator sees read-only tables + 2 downloads and 0 mutating controls (${operatorOk ? "ok" : "mismatch"}); live HTTP security probes (${httpOk ? "ok" : "mismatch"})`,
+    detail: `admin sees SVG chart, ${expectSvcs} svc/${expectUpgs} upg/${expectGws} gw/${expectExps} exp, 2 downloads, boundary banner + 3 forms/actions incl. toggle and 0 secret leaks (${adminOk ? "ok" : "mismatch"}); operator sees read-only tables + 2 downloads and 0 mutating controls (${operatorOk ? "ok" : "mismatch"}); live HTTP security probes (${httpOk ? "ok" : "mismatch"})`,
   };
 }
 

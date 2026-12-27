@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   type CockpitChartSeries,
+  type CockpitGatewayView,
   type CockpitOverviewResponse,
   applyCockpitUpgrade,
   createCockpitGateway,
@@ -13,16 +14,21 @@ import {
   executeCockpitServiceAction,
   getCockpitChart,
   getCockpitOverview,
+  patchCockpitGateway,
   probeCockpitGateway,
   registerCockpitService,
 } from "../cockpitApi";
 import {
   type CockpitMetric,
   type CockpitWindow,
+  applyPatchedGateway,
   badgeClassForServiceStatus,
   badgeClassForUpgradeStatus,
   defaultExportWindow,
   formatMicroUsd,
+  gatewayAccessibleTarget,
+  gatewayToggleKeys,
+  gatewayToggleNextState,
   isValidCockpitSlug,
   isValidRfc3339Utc,
   triggerCockpitDownload,
@@ -40,7 +46,7 @@ export interface CockpitPanelProps {
 }
 
 export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitPanelProps): React.ReactElement {
-  const { t, formatDateTime, formatNumber } = useI18n();
+  const { t, formatDateTime, formatNumber, localizeError } = useI18n();
   const [overview, setOverview] = useState<CockpitOverviewResponse | null>(null);
   const [metric, setMetric] = useState<CockpitMetric>("cpu_percent");
   const [windowRange, setWindowRange] = useState<CockpitWindow>("24h");
@@ -49,6 +55,8 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
   const [chartLoading, setChartLoading] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [togglingGatewayId, setTogglingGatewayId] = useState<string | null>(null);
+  const [gatewayToggleRawErr, setGatewayToggleRawErr] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<CockpitConfirmState>(null);
 
@@ -88,6 +96,7 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
   async function refreshAll(): Promise<void> {
     setReloading(true);
     onError(null);
+    setGatewayToggleRawErr(null);
     setNotice(null);
     try {
       await onReload();
@@ -101,6 +110,7 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
   async function runAction(fn: () => Promise<string>): Promise<boolean> {
     setBusy(true);
     setNotice(null);
+    setGatewayToggleRawErr(null);
     onError(null);
     try {
       const msg = await fn();
@@ -111,6 +121,28 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
       onError(err);
       return false;
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleGateway(g: CockpitGatewayView): Promise<void> {
+    if (!isAdmin || busy || togglingGatewayId !== null) return;
+    setTogglingGatewayId(g.id);
+    setBusy(true);
+    setGatewayToggleRawErr(null);
+    setNotice(null);
+    onError(null);
+    try {
+      const nextEnabled = gatewayToggleNextState(g.enabled);
+      const keys = gatewayToggleKeys(g.enabled);
+      const res = await patchCockpitGateway(g.id, { enabled: nextEnabled }, csrfToken);
+      setOverview((prev) => (prev ? { ...prev, gateways: applyPatchedGateway(prev.gateways, res.gateway) } : prev));
+      setNotice(t(keys.noticeKey, { name: gatewayAccessibleTarget(res.gateway) }));
+      await loadOverview();
+    } catch (err) {
+      setGatewayToggleRawErr(err);
+    } finally {
+      setTogglingGatewayId(null);
       setBusy(false);
     }
   }
@@ -164,6 +196,7 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
   async function handleDownloadExport(fmt: "json" | "csv"): Promise<void> {
     if (!validateExportInputs()) return;
     setBusy(true);
+    setGatewayToggleRawErr(null);
     onError(null);
     try {
       const res = await downloadUsageExportRaw({
@@ -186,6 +219,7 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
   const upgrades = overview?.upgrades ?? [];
   const gateways = overview?.gateways ?? [];
   const exports = overview?.usage_exports ?? [];
+  const gatewayToggleErr = gatewayToggleRawErr !== null ? localizeError(gatewayToggleRawErr) : null;
 
   return (
     <div className="syn-stack">
@@ -195,7 +229,12 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
             <h1 className="syn-title">{t("cockpit.title")}</h1>
             <p className="syn-subtitle">{t("cockpit.subtitle")}</p>
           </div>
-          <button type="button" className="syn-btn" disabled={reloading} onClick={() => { void refreshAll(); }}>
+          <button
+            type="button"
+            className="syn-btn"
+            disabled={reloading || busy || togglingGatewayId !== null}
+            onClick={() => { void refreshAll(); }}
+          >
             {reloading ? t("cockpit.refreshing") : t("cockpit.refresh_button")}
           </button>
         </div>
@@ -337,6 +376,7 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
       <section className="syn-card syn-stack" aria-label={t("cockpit.gateways_title")}>
         <h2 className="syn-title">{t("cockpit.gateways_title")}</h2>
         <p className="syn-subtitle">{t("cockpit.gateways_subtitle")}</p>
+        {gatewayToggleErr ? <div className="syn-alert syn-alert-err" role="alert">{gatewayToggleErr}</div> : null}
         <div className="syn-table-wrap" role="region" tabIndex={0} aria-label={t("cockpit.gateways_region_label")}>
           <table className="syn-table syn-table-stack">
             <thead>
@@ -351,36 +391,51 @@ export function CockpitPanel({ isAdmin, csrfToken, onReload, onError }: CockpitP
             <tbody>
               {gateways.length === 0 ? (
                 <tr><td colSpan={isAdmin ? 5 : 4}>{t("cockpit.gateways_empty")}</td></tr>
-              ) : gateways.map((g) => (
-                <tr key={g.id}>
-                  <td data-label={t("cockpit.gateways_col_name")}>
-                    <span className="syn-ref">{g.display_name}</span>
-                    <div className="syn-subtitle syn-mono">{g.kind}</div>
-                  </td>
-                  <td data-label={t("cockpit.gateways_col_key")} className="syn-nowrap">{g.has_api_key ? t("cockpit.key_stored") : t("cockpit.key_none")}</td>
-                  <td data-label={t("cockpit.gateways_col_state")}>
-                    <span className={g.enabled ? "syn-badge syn-badge-ok syn-nowrap" : "syn-badge syn-badge-muted syn-nowrap"}>
-                      {g.enabled ? t("cockpit.gw_enabled") : t("cockpit.gw_disabled")}
-                    </span>
-                    {g.allow_loopback_http ? <div className="syn-subtitle syn-mono">loopback HTTP</div> : null}
-                  </td>
-                  <td data-label={t("cockpit.gateways_col_check")} className="syn-nowrap">
-                    {g.last_check
-                      ? g.last_check.reachable && !g.last_check.error_class
-                        ? t("cockpit.gw_ok")
-                        : t("cockpit.gw_fail", { error: g.last_check.error_class || "unreachable" })
-                      : t("cockpit.gw_unchecked")}
-                  </td>
-                  {isAdmin ? (
-                    <td data-label={t("cockpit.gateways_col_actions")}>
-                      <div className="syn-actions">
-                        <button type="button" className="syn-btn syn-btn-sm" disabled={busy || !g.enabled} onClick={() => { void runAction(async () => { const res = await probeCockpitGateway(g.id, csrfToken); return t("cockpit.notice_probe_done", { status: res.result.ok ? "ok" : res.result.error_class || "failed" }); }); }}>{t("cockpit.action_probe")}</button>
-                        <button type="button" className="syn-btn syn-btn-sm" disabled={busy} onClick={() => setConfirm({ kind: "delete_gateway", id: g.id, label: g.display_name })}>{t("cockpit.action_delete")}</button>
-                      </div>
+              ) : gateways.map((g) => {
+                const toggleKeys = gatewayToggleKeys(g.enabled);
+                const gwTarget = gatewayAccessibleTarget(g);
+                const isToggling = togglingGatewayId === g.id;
+                return (
+                  <tr key={g.id}>
+                    <td data-label={t("cockpit.gateways_col_name")}>
+                      <span className="syn-ref">{g.display_name}</span>
+                      <div className="syn-subtitle syn-mono">{g.kind}</div>
                     </td>
-                  ) : null}
-                </tr>
-              ))}
+                    <td data-label={t("cockpit.gateways_col_key")} className="syn-nowrap">{g.has_api_key ? t("cockpit.key_stored") : t("cockpit.key_none")}</td>
+                    <td data-label={t("cockpit.gateways_col_state")}>
+                      <span className={g.enabled ? "syn-badge syn-badge-ok syn-nowrap" : "syn-badge syn-badge-muted syn-nowrap"}>
+                        {g.enabled ? t("cockpit.gw_enabled") : t("cockpit.gw_disabled")}
+                      </span>
+                      {g.allow_loopback_http ? <div className="syn-subtitle syn-mono">loopback HTTP</div> : null}
+                    </td>
+                    <td data-label={t("cockpit.gateways_col_check")} className="syn-nowrap">
+                      {g.last_check
+                        ? g.last_check.reachable && !g.last_check.error_class
+                          ? t("cockpit.gw_ok")
+                          : t("cockpit.gw_fail", { error: g.last_check.error_class || "unreachable" })
+                        : t("cockpit.gw_unchecked")}
+                    </td>
+                    {isAdmin ? (
+                      <td data-label={t("cockpit.gateways_col_actions")}>
+                        <div className="syn-actions">
+                          <button
+                            type="button"
+                            className="syn-btn syn-btn-sm"
+                            disabled={busy || togglingGatewayId !== null}
+                            aria-busy={isToggling || undefined}
+                            aria-label={isToggling ? t("cockpit.gw_toggling_aria", { name: gwTarget }) : t(toggleKeys.ariaKey, { name: gwTarget })}
+                            onClick={() => { void handleToggleGateway(g); }}
+                          >
+                            {isToggling ? t("cockpit.gw_toggling") : t(toggleKeys.actionKey)}
+                          </button>
+                          <button type="button" className="syn-btn syn-btn-sm" disabled={busy || togglingGatewayId !== null || !g.enabled} onClick={() => { void runAction(async () => { const res = await probeCockpitGateway(g.id, csrfToken); return t("cockpit.notice_probe_done", { status: res.result.ok ? "ok" : res.result.error_class || "failed" }); }); }}>{t("cockpit.action_probe")}</button>
+                          <button type="button" className="syn-btn syn-btn-sm" disabled={busy || togglingGatewayId !== null} onClick={() => setConfirm({ kind: "delete_gateway", id: g.id, label: g.display_name })}>{t("cockpit.action_delete")}</button>
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

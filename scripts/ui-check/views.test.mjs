@@ -415,7 +415,8 @@ test("cockpit views cover cockpit, cockpit-edit, and cockpit-confirm, and cockpi
     gatewayForms: 1,
     serviceActionButtons: 6,
     upgradeActionButtons: 2,
-    gatewayActionButtons: 2,
+    gatewayToggleButtons: 1,
+    gatewayActionButtons: 3,
     boundaryBanner: 1,
     operatorHint: 0,
     rawSecretLeaks: 0,
@@ -433,6 +434,7 @@ test("cockpit views cover cockpit, cockpit-edit, and cockpit-confirm, and cockpi
     gatewayForms: 0,
     serviceActionButtons: 0,
     upgradeActionButtons: 0,
+    gatewayToggleButtons: 0,
     gatewayActionButtons: 0,
     boundaryBanner: 1,
     operatorHint: 1,
@@ -453,9 +455,11 @@ test("cockpit views cover cockpit, cockpit-edit, and cockpit-confirm, and cockpi
     false
   );
   assert.equal(
+    cockpitRoleCheck([rows[0], { id: "cockpit", role: "operator", facts: { ...operatorFacts, gatewayToggleButtons: 1 } }], seed)?.ok,
+    false
+  );
+  assert.equal(
     cockpitRoleCheck([rows[0], { id: "cockpit", role: "operator", facts: { ...operatorFacts, rawSecretLeaks: 1 } }], seed)?.ok,
     false
   );
 });
-
-
