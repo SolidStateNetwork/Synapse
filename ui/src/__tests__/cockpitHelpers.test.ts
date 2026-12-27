@@ -4,12 +4,16 @@ import { ApiV2Error } from "../api.ts";
 import {
   COCKPIT_METRICS,
   COCKPIT_WINDOWS,
+  applyPatchedGateway,
   badgeClassForServiceStatus,
   badgeClassForUpgradeStatus,
   buildSvgChartGeometry,
   defaultExportWindow,
   formatChartValue,
   formatMicroUsd,
+  gatewayAccessibleTarget,
+  gatewayToggleKeys,
+  gatewayToggleNextState,
   isValidCockpitSlug,
   isValidRfc3339Utc,
   isValidUnitName,
@@ -17,7 +21,23 @@ import {
   sanitizeCockpitFilename,
   truncateHash12,
 } from "../cockpitHelpers.ts";
-import { downloadUsageExportRaw, getCockpitChart } from "../cockpitApi.ts";
+import {
+  type CockpitGatewayView,
+  applyCockpitUpgrade,
+  createCockpitGateway,
+  createCockpitUpgrade,
+  createUsageExport,
+  deleteCockpitGateway,
+  deleteCockpitService,
+  deleteCockpitUpgrade,
+  downloadUsageExportRaw,
+  executeCockpitServiceAction,
+  getCockpitChart,
+  getCockpitOverview,
+  patchCockpitGateway,
+  probeCockpitGateway,
+  registerCockpitService,
+} from "../cockpitApi.ts";
 import { de } from "../i18n/de.ts";
 import { en } from "../i18n/en.ts";
 import { localizeApiError, translate } from "../i18n/runtime.ts";
@@ -203,4 +223,217 @@ test("cockpitApi encodes chart queries, sanitizes downloads, preserves 422, and 
     ),
     (err: unknown) => err instanceof ApiV2Error && err.isNetworkError === true && err.status === 0
   );
+});
+
+test("patchCockpitGateway sends PATCH { enabled } only with CSRF and propagates 422 without mapping to 401", async () => {
+  let seenUrl = "";
+  let seenMethod = "";
+  let seenCsrf = "";
+  let seenBody = "";
+  const updated: CockpitGatewayView = {
+    id: "gw/test 1",
+    kind: "litellm",
+    display_name: "Local LiteLLM",
+    has_api_key: true,
+    allow_loopback_http: true,
+    enabled: false,
+    updated_at: "2026-12-27T12:00:00Z",
+  };
+  const res = await patchCockpitGateway(
+    "gw/test 1",
+    { enabled: false },
+    "csrf-token-123",
+    {
+      fetchImpl: async (url, init) => {
+        seenUrl = String(url);
+        seenMethod = init?.method ?? "";
+        const headers = new Headers(init?.headers);
+        seenCsrf = headers.get("X-CSRF-Token") ?? "";
+        seenBody = String(init?.body ?? "");
+        return new Response(JSON.stringify({ ok: true, gateway: updated }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    }
+  );
+  assert.equal(seenUrl, "/api/v2/cockpit/gateways/gw%2Ftest%201");
+  assert.equal(seenMethod, "PATCH");
+  assert.equal(seenCsrf, "csrf-token-123");
+  assert.deepEqual(JSON.parse(seenBody), { enabled: false });
+  assert.equal(res.gateway.enabled, false);
+
+  await assert.rejects(
+    patchCockpitGateway(
+      "gw-1",
+      { enabled: true },
+      "csrf-token-123",
+      {
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ error: "clean-room policy violation" }), {
+            status: 422,
+            headers: { "Content-Type": "application/json" },
+          }),
+      }
+    ),
+    (err: unknown) => {
+      if (!(err instanceof ApiV2Error) || err.status !== 422) return false;
+      const msg = localizeApiError(err, (k, v) => translate("en", k, v));
+      assert.notEqual(msg, en["error.http_401"]);
+      assert.equal(msg, en["cockpit.err_clean_room"]);
+      return true;
+    }
+  );
+
+  await assert.rejects(
+    patchCockpitGateway(
+      "gw-1",
+      { enabled: false },
+      "csrf-token-123",
+      {
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ error: "insufficient permissions" }), {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+          }),
+      }
+    ),
+    (err: unknown) => err instanceof ApiV2Error && err.status === 403
+  );
+});
+
+test("gateway toggle helpers, German copy, and WCAG 2.5.3 Label-in-Name stay consistent", () => {
+  assert.equal(gatewayToggleNextState(true), false);
+  assert.equal(gatewayToggleNextState(false), true);
+  assert.equal(gatewayAccessibleTarget({ id: "gw-1", display_name: "  Primary  " }), "Primary");
+  assert.equal(gatewayAccessibleTarget({ id: "gw-1", display_name: "   " }), "gw-1");
+  assert.equal(gatewayAccessibleTarget({ id: "gw-2", display_name: null }), "gw-2");
+
+  const whenEnabled = gatewayToggleKeys(true);
+  assert.equal(whenEnabled.actionKey, "cockpit.action_disable");
+  assert.equal(whenEnabled.ariaKey, "cockpit.gw_disable_aria");
+  assert.equal(whenEnabled.noticeKey, "cockpit.notice_gw_disabled");
+
+  const whenDisabled = gatewayToggleKeys(false);
+  assert.equal(whenDisabled.actionKey, "cockpit.action_enable");
+  assert.equal(whenDisabled.ariaKey, "cockpit.gw_enable_aria");
+  assert.equal(whenDisabled.noticeKey, "cockpit.notice_gw_enabled");
+
+  const gwA: CockpitGatewayView = {
+    id: "gw-a",
+    kind: "litellm",
+    display_name: "GW A",
+    has_api_key: true,
+    allow_loopback_http: false,
+    enabled: true,
+    updated_at: "2026-12-27T12:00:00Z",
+  };
+  const gwB: CockpitGatewayView = { ...gwA, id: "gw-b", display_name: "GW B", enabled: false };
+  const replaced = applyPatchedGateway([gwA, gwB], { ...gwA, enabled: false });
+  assert.equal(replaced.length, 2);
+  assert.equal(replaced[0].enabled, false);
+  assert.equal(replaced[1].enabled, false);
+  assert.equal(gwA.enabled, true);
+
+  const formalRe = /\b(?:Sie|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres|Ihnen)\b/;
+  for (const key of [
+    "cockpit.action_enable",
+    "cockpit.action_disable",
+    "cockpit.gw_toggling",
+    "cockpit.gw_enable_aria",
+    "cockpit.gw_disable_aria",
+    "cockpit.gw_toggling_aria",
+    "cockpit.notice_gw_enabled",
+    "cockpit.notice_gw_disabled",
+    "cockpit.err_gateway_disabled",
+  ] as const) {
+    assert.equal(formalRe.test(de[key]), false, `formal salutation forbidden in de['${key}']`);
+  }
+
+  for (const lang of ["en", "de"] as const) {
+    const enableVisible = translate(lang, "cockpit.action_enable").toLowerCase();
+    const enableAria = translate(lang, "cockpit.gw_enable_aria", { name: "GW A" }).toLowerCase();
+    assert.ok(enableAria.includes(enableVisible), `${lang}: enable aria-label must contain visible label`);
+
+    const disableVisible = translate(lang, "cockpit.action_disable").toLowerCase();
+    const disableAria = translate(lang, "cockpit.gw_disable_aria", { name: "GW A" }).toLowerCase();
+    assert.ok(disableAria.includes(disableVisible), `${lang}: disable aria-label must contain visible label`);
+
+    const togglingVisible = translate(lang, "cockpit.gw_toggling")
+      .toLowerCase()
+      .replace(/[.…]+$/u, "")
+      .trim();
+    const togglingAria = translate(lang, "cockpit.gw_toggling_aria", { name: "GW A" }).toLowerCase();
+    assert.ok(
+      togglingAria.includes(togglingVisible),
+      `${lang}: toggling aria-label must contain visible label without trailing ellipsis`
+    );
+  }
+});
+
+test("remaining cockpitApi wrappers construct expected methods, URLs, bodies, and CSRF headers", async () => {
+  const calls: Array<{ url: string; method: string; csrf: string | null; body: string | null }> = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const hdrs = new Headers(init?.headers);
+    calls.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      csrf: hdrs.get("X-CSRF-Token"),
+      body: typeof init?.body === "string" ? init.body : null,
+    });
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    await getCockpitOverview();
+    await registerCockpitService(
+      { project_id: "default", node_id: "node-1", unit_name: "nginx.service", display_name: "Nginx" },
+      "csrf-a"
+    );
+    await deleteCockpitService("svc/1", "csrf-a");
+    await executeCockpitServiceAction("svc/1", { action: "reload" }, "csrf-a");
+    await createCockpitUpgrade(
+      { project_id: "default", node_id: "node-1", mode: "security_only", reboot_policy: "never", packages: ["openssl"] },
+      "csrf-a"
+    );
+    await deleteCockpitUpgrade("upg/1", "csrf-a");
+    await applyCockpitUpgrade("upg/1", "apr-123", "csrf-a");
+    await createCockpitGateway(
+      { kind: "litellm", display_name: "GW", base_url: "http://127.0.0.1:4000", allow_loopback_http: true },
+      "csrf-a"
+    );
+    await deleteCockpitGateway("gw/1", "csrf-a");
+    await probeCockpitGateway("gw/1", "csrf-a");
+    await createUsageExport(
+      { tenant_id: "default", period_start: "2026-12-01T00:00:00Z", period_end: "2026-12-02T00:00:00Z", format: "json" },
+      "csrf-a"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  assert.equal(calls.length, 11);
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.url}`),
+    [
+      "GET /api/v2/cockpit",
+      "POST /api/v2/cockpit/services",
+      "DELETE /api/v2/cockpit/services/svc%2F1",
+      "POST /api/v2/cockpit/services/svc%2F1/action",
+      "POST /api/v2/cockpit/upgrades",
+      "DELETE /api/v2/cockpit/upgrades/upg%2F1",
+      "POST /api/v2/cockpit/upgrades/upg%2F1/apply",
+      "POST /api/v2/cockpit/gateways",
+      "DELETE /api/v2/cockpit/gateways/gw%2F1",
+      "POST /api/v2/cockpit/gateways/gw%2F1/probe",
+      "POST /api/v2/usage-export",
+    ]
+  );
+  assert.equal(calls[0].csrf, null);
+  for (const c of calls.slice(1)) assert.equal(c.csrf, "csrf-a");
+  assert.deepEqual(JSON.parse(calls[6].body ?? "{}"), { approval_id: "apr-123" });
 });

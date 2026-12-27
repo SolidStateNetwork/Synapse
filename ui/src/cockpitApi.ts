@@ -234,6 +234,20 @@ export function createCockpitGateway(
   return requestApiV2("/cockpit/gateways", { method: "POST", body, csrfToken });
 }
 
+export function patchCockpitGateway(
+  id: string,
+  body: { enabled: boolean },
+  csrfToken: string,
+  opts: CockpitCallOpts = {}
+): Promise<{ ok: boolean; gateway: CockpitGatewayView }> {
+  return requestApiV2(`/cockpit/gateways/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: { enabled: Boolean(body.enabled) },
+    csrfToken,
+    fetchImpl: opts.fetchImpl,
+  });
+}
+
 export function deleteCockpitGateway(id: string, csrfToken: string): Promise<{ ok: boolean; deleted: string }> {
   return requestApiV2(`/cockpit/gateways/${encodeURIComponent(id)}`, { method: "DELETE", csrfToken });
 }

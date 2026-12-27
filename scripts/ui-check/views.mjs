@@ -2139,6 +2139,10 @@ export const VIEWS = [
       "cockpit.action_restart",
       "cockpit.action_apply",
       "cockpit.action_probe",
+      "cockpit.action_enable",
+      "cockpit.action_disable",
+      "cockpit.gw_enable_aria",
+      "cockpit.gw_disable_aria",
       "cockpit.action_delete",
     ],
     prepare: async (h) => {
@@ -2161,6 +2165,9 @@ export const VIEWS = [
       const svcSec = h.page.locator(`section[aria-label="${h.t("cockpit.services_title")}"]`);
       const upgSec = h.page.locator(`section[aria-label="${h.t("cockpit.upgrades_title")}"]`);
       const gwSec = h.page.locator(`section[aria-label="${h.t("cockpit.gateways_title")}"]`);
+      const gatewayToggleButtons =
+        (await gwSec.getByRole("button", { name: h.re("cockpit.gw_enable_aria") }).count()) +
+        (await gwSec.getByRole("button", { name: h.re("cockpit.gw_disable_aria") }).count());
       return {
         svgCharts: await h.page.locator("svg[role=img]").count(),
         services: await countRows("cockpit.services_title"),
@@ -2181,7 +2188,9 @@ export const VIEWS = [
         upgradeActionButtons:
           (await upgSec.getByRole("button", { name: h.re("cockpit.action_apply") }).count()) +
           (await upgSec.getByRole("button", { name: h.re("cockpit.action_delete") }).count()),
+        gatewayToggleButtons,
         gatewayActionButtons:
+          gatewayToggleButtons +
           (await gwSec.getByRole("button", { name: h.re("cockpit.action_probe") }).count()) +
           (await gwSec.getByRole("button", { name: h.re("cockpit.action_delete") }).count()),
         boundaryBanner: await h.page.getByRole("note").filter({ hasText: h.re("cockpit.boundary_banner") }).count(),
@@ -2197,10 +2206,27 @@ export const VIEWS = [
     tab: "cockpit",
     seeded: true,
     description: "Admin write-only LiteLLM/Bifrost gateway form focused on display name with password-masked URL and API key fields",
-    labels: ["cockpit.title", "cockpit.form_gateway_title"],
+    labels: ["cockpit.title", "cockpit.form_gateway_title", "cockpit.gw_enable_aria", "cockpit.gw_disable_aria"],
     prepare: async (h) => {
       await h.tab("cockpit");
       await heading(h, "cockpit.title");
+      const gwSec = h.page.locator(`section[aria-label="${h.t("cockpit.gateways_title")}"]`);
+      await gwSec.getByRole("button", { name: h.re("cockpit.gw_disable_aria") }).first().click();
+      await gwSec.getByRole("button", { name: h.re("cockpit.gw_enable_aria") }).first().waitFor();
+      try {
+        if (!(await gwSec.getByRole("button", { name: h.re("cockpit.action_probe") }).first().isDisabled())) {
+          throw new Error("Expected Probe button to be disabled after disabling gateway");
+        }
+      } finally {
+        const reenableBtn = gwSec.getByRole("button", { name: h.re("cockpit.gw_enable_aria") }).first();
+        if (await reenableBtn.isVisible().catch(() => false)) {
+          await reenableBtn.click();
+          await gwSec.getByRole("button", { name: h.re("cockpit.gw_disable_aria") }).first().waitFor();
+        }
+      }
+      if (await gwSec.getByRole("button", { name: h.re("cockpit.action_probe") }).first().isDisabled()) {
+        throw new Error("Expected Probe button to be re-enabled after enabling gateway");
+      }
       const form = h.page.getByRole("form", { name: h.re("cockpit.form_gateway_title") });
       await form.waitFor();
       await h.page.locator("#cockpit-gw-display").focus();

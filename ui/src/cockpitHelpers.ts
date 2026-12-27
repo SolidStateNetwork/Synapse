@@ -1,4 +1,4 @@
-import type { CockpitChartBucket, CockpitDownloadResult } from "./cockpitApi.ts";
+import type { CockpitChartBucket, CockpitDownloadResult, CockpitGatewayView } from "./cockpitApi.ts";
 
 export const COCKPIT_METRICS = [
   "cpu_percent",
@@ -181,4 +181,41 @@ export function triggerCockpitDownload(res: CockpitDownloadResult): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function gatewayToggleNextState(enabled: boolean): boolean {
+  return !enabled;
+}
+
+export function gatewayAccessibleTarget(gateway: { id: string; display_name?: string | null }): string {
+  const name = (gateway.display_name ?? "").trim();
+  return name || gateway.id.trim();
+}
+
+export interface GatewayToggleKeys {
+  actionKey: "cockpit.action_disable" | "cockpit.action_enable";
+  ariaKey: "cockpit.gw_disable_aria" | "cockpit.gw_enable_aria";
+  noticeKey: "cockpit.notice_gw_disabled" | "cockpit.notice_gw_enabled";
+}
+
+export function gatewayToggleKeys(enabled: boolean): GatewayToggleKeys {
+  if (enabled) {
+    return {
+      actionKey: "cockpit.action_disable",
+      ariaKey: "cockpit.gw_disable_aria",
+      noticeKey: "cockpit.notice_gw_disabled",
+    };
+  }
+  return {
+    actionKey: "cockpit.action_enable",
+    ariaKey: "cockpit.gw_enable_aria",
+    noticeKey: "cockpit.notice_gw_enabled",
+  };
+}
+
+export function applyPatchedGateway(
+  gateways: CockpitGatewayView[],
+  updated: CockpitGatewayView
+): CockpitGatewayView[] {
+  return gateways.map((gw) => (gw.id === updated.id ? updated : gw));
 }
