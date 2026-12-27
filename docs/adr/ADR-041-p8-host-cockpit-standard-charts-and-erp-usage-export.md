@@ -54,23 +54,23 @@ Deliver Wave 2D (`P8 Slice 3a–3d`) as a pure-Go Core package `internal/cockpit
 
 - **`cmd/synapse/cockpit_runtime.go` (`0` `os/exec`, `0` diff in `cmd/synapse/modules_wiring.go`):** Dedicated `cockpitCheckpointCoordinator` recording actor `"cockpitsvc"`. `SYNAPSE_COCKPIT_FAKE_RUNTIME_URL` (loopback-pinned, `5s` timeout, redirects blocked, `1 MiB` cap, fail-closed startup error without fallback) serves `/services/apply`, `/upgrades/apply`, and `/approval/verify` (`{"approved": true}`). `SYNAPSE_COCKPIT_LOCAL_MANIFEST_DIR` (`"1"` -> `<DataDir>/cockpit-manifests` or non-symlink abs path) uses `os.OpenRoot` `0700`/`0600` atomic writes (`Approvals: nil` closed by default). Startup conflict error if both env vars are set. `SYNAPSE_COCKPIT_ALLOW_LOOPBACK_HTTP=1` opts in to loopback `LiteLLM`/`Bifrost` probes.
 - **CLI `synapse usage export` (`cmd/synapse/usage_cmd.go`):** `--data-dir`, `--tenant-id`, `--from`/`--period-start`, `--to`/`--period-end`, `--format json|csv`, `--json`, `--persist`; zero CLI secret flags (`R21`), deterministic stdout.
-- **HTTP Routes (direct `Cache-Control: no-store` without `"mode":"shadow"` wrapping, `hasMCPOrBearerAuthHeader` `401`, `422` never `401`, `1 MiB` `413`, `DisallowUnknownFields` `400`, `30s+5s` deadlines, `limit` outside `1..200` -> `400`, `DELETE`/re-apply on `applied` upgrade plan -> `409`, `POST /gateways/{id}/probe` returns `200` with `ok:false`/`error_class` on upstream errors, read-only `GET /usage-export/download` with slug-sanitized CRLF-free `Content-Disposition`):**
+- **HTTP Routes (direct `Cache-Control: no-store` without `"mode":"shadow"` wrapping, `hasMCPOrBearerAuthHeader` `401`, `422` never `401`, disabled-gateway probes return `ErrGatewayDisabled` -> `422`, nil cockpit service returns `503` on all routes, `1 MiB` `413` on all JSON POST/PATCH routes incl. `/probe`, `DisallowUnknownFields` `400`, `30s+5s` deadlines, `limit` outside `1..200` -> `400`, `DELETE`/re-apply on `applied` upgrade plan -> `409`, `POST /gateways/{id}/probe` returns `200` with `ok:false`/`error_class` on upstream errors, read-only `GET /usage-export/download` with slug-sanitized CRLF-free `Content-Disposition`, `GET /gateways` returns `200` with `gateways: []` when Vault is unavailable):**
 
 | Route | Methods | Role | Status Codes |
 | :--- | :--- | :--- | :--- |
-| `/api/v2/cockpit`, `/api/v2/cockpit/status` | `GET` | `operator`/`admin` | `200`, `401`, `405`, `500` |
-| `/api/v2/cockpit/charts?metric=&window=&node_id=` | `GET` | `operator`/`admin` | `200`, `400`, `401`, `405`, `500` |
-| `/api/v2/cockpit/services` | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `409`, `413`, `422`, `500` |
-| `/api/v2/cockpit/services/{id}` | `DELETE` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `500` |
+| `/api/v2/cockpit`, `/api/v2/cockpit/status` | `GET` | `operator`/`admin` | `200`, `401`, `405`, `500`, `503` |
+| `/api/v2/cockpit/charts?metric=&window=&node_id=[&tenant_id=]` | `GET` | `operator`/`admin` | `200`, `400`, `401`, `405`, `500`, `503` |
+| `/api/v2/cockpit/services` (`?project_id=&node_id=&limit=`) | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `409`, `413`, `422`, `500`, `503` |
+| `/api/v2/cockpit/services/{id}` | `DELETE` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `500`, `503` |
 | `/api/v2/cockpit/services/{id}/action` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `409`, `413`, `422`, `500`, `502`, `503` |
-| `/api/v2/cockpit/upgrades` | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `409`, `413`, `422`, `500` |
-| `/api/v2/cockpit/upgrades/{id}` | `DELETE` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `409`, `500` |
+| `/api/v2/cockpit/upgrades` (`?project_id=&limit=`) | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `409`, `413`, `422`, `500`, `503` |
+| `/api/v2/cockpit/upgrades/{id}` | `DELETE` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `409`, `500`, `503` |
 | `/api/v2/cockpit/upgrades/{id}/apply` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `409`, `413`, `422`, `500`, `502`, `503` |
-| `/api/v2/cockpit/gateways` | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `409`, `413`, `422`, `500`, `503` |
+| `/api/v2/cockpit/gateways` (`?gateway_id=&check_limit=&limit=`) | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `409`, `413`, `422`, `500`, `503` |
 | `/api/v2/cockpit/gateways/{id}` | `PATCH` / `DELETE` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `413`, `422`, `500`, `503` |
-| `/api/v2/cockpit/gateways/{id}/probe` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `422`, `500`, `503` |
-| `/api/v2/usage-export` (`?limit=1..200`) | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `413`, `422`, `500` |
-| `/api/v2/usage-export/download?format=json\|csv&period_start=&period_end=[&tenant_id=]` | `GET` | `operator`/`admin` | `200` (raw attachment, `nosniff`, `no-store`, `X-Synapse-Content-SHA256`), `400`, `401`, `405`, `422`, `500` |
+| `/api/v2/cockpit/gateways/{id}/probe` | `POST` | `admin`+CSRF | `200`, `400`, `401`, `403`, `404`, `405`, `413`, `422`, `500`, `503` |
+| `/api/v2/usage-export` (`?tenant_id=&limit=1..200`) | `GET` / `POST` | `operator`/`admin` / `admin`+CSRF | `200`/`201`, `400`, `401`, `403`, `405`, `413`, `422`, `500`, `503` |
+| `/api/v2/usage-export/download?format=json\|csv&period_start=&period_end=[&tenant_id=]` | `GET` | `operator`/`admin` | `200` (raw attachment, `nosniff`, `no-store`, `X-Synapse-Content-SHA256`), `400`, `401`, `405`, `422`, `500`, `503` |
 
 ### 4. Slice 3d — Bilingual Embedded `Cockpit` Tab (`TabID = "cockpit"`)
 

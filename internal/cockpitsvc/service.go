@@ -44,6 +44,7 @@ var (
 	ErrCheckpointUnavailable = errors.New("cockpit: pre-flight checkpoint unavailable")
 	ErrVaultUnavailable      = errors.New("cockpit: vault secret store unavailable")
 	ErrApplierFailed         = errors.New("cockpit: runtime applier failed")
+	ErrGatewayDisabled       = errors.New("cockpit: gateway is disabled")
 )
 
 // SecretStore matches *vault.Vault directly without importing internal/vault (N4).

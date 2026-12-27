@@ -90,7 +90,19 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleCoreUpdateRoute(w, r)
 		case "/api/v2/gates":
 			s.handleGatesRoute(w, r)
+		case "/api/v2/cockpit":
+			s.handleCockpitRoute(w, r)
+		case "/api/v2/usage-export":
+			s.handleUsageExportRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/cockpit/") {
+				s.handleCockpitSubpath(w, r)
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/api/v2/usage-export/") {
+				s.handleUsageExportSubpath(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/core-update/") {
 				s.handleCoreUpdateSubpath(w, r)
 				return

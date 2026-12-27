@@ -322,10 +322,14 @@ func (s *Service) ListGatewayChecks(ctx context.Context, gatewayID string, limit
 	return s.store.ListCockpitGatewayChecks(ctx, strings.TrimSpace(gatewayID), limit)
 }
 
-// ProbeRegisteredGateway executes a read-only /health + /v1/models check using Vault credentials
-// and persists a secret-free/URL-free check row in cockpit_gateway_checks. Manual probes are
-// permitted on disabled gateways so admins can verify connectivity before enabling them.
+// ProbeRegisteredGateway executes a read-only /health + /v1/models check on an enabled Vault-stored gateway
+// using DefaultGatewayTimeout and persists a secret-free/URL-free check row in cockpit_gateway_checks.
 func (s *Service) ProbeRegisteredGateway(ctx context.Context, actor, id string) (GatewayProbeOutcome, error) {
+	return s.ProbeRegisteredGatewayWithTimeout(ctx, actor, id, 0)
+}
+
+// ProbeRegisteredGatewayWithTimeout verifies an enabled Vault-backed gateway with an optional timeout override (ms).
+func (s *Service) ProbeRegisteredGatewayWithTimeout(ctx context.Context, actor, id string, timeoutMS int) (GatewayProbeOutcome, error) {
 	if s.secrets == nil {
 		return GatewayProbeOutcome{}, ErrVaultUnavailable
 	}
@@ -338,6 +342,12 @@ func (s *Service) ProbeRegisteredGateway(ctx context.Context, actor, id string) 
 	if err != nil {
 		return GatewayProbeOutcome{}, err
 	}
+	if !rec.Enabled {
+		return GatewayProbeOutcome{}, ErrGatewayDisabled
+	}
+	if timeoutMS <= 0 {
+		timeoutMS = DefaultGatewayTimeout
+	}
 	var keyBytes []byte
 	if rec.APIKey != "" {
 		keyBytes = []byte(rec.APIKey)
@@ -347,7 +357,7 @@ func (s *Service) ProbeRegisteredGateway(ctx context.Context, actor, id string) 
 		Kind:              rec.Kind,
 		BaseURL:           rec.BaseURL,
 		APIKey:            keyBytes,
-		TimeoutMS:         DefaultGatewayTimeout,
+		TimeoutMS:         timeoutMS,
 		AllowLoopbackHTTP: allowLB,
 	}, GatewayVerifierConfig{Lookup: s.lookup, Now: s.now})
 

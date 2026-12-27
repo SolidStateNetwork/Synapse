@@ -14,6 +14,7 @@ import (
 	"github.com/SolidStateNetwork/Synapse/internal/audit"
 	"github.com/SolidStateNetwork/Synapse/internal/auth"
 	"github.com/SolidStateNetwork/Synapse/internal/backupsvc"
+	"github.com/SolidStateNetwork/Synapse/internal/cockpitsvc"
 	"github.com/SolidStateNetwork/Synapse/internal/coreupdate"
 	"github.com/SolidStateNetwork/Synapse/internal/deploysvc"
 	"github.com/SolidStateNetwork/Synapse/internal/edgesvc"
@@ -94,6 +95,7 @@ type Dependencies struct {
 	Archive      *archivesvc.Service
 	Stage6       *stage6svc.Service
 	CoreUpdate   *coreupdate.Manager
+	Cockpit      *cockpitsvc.Service
 	Secrets      mcp.SecretStore
 	MCPBridge    mcp.MutationBridge
 	MCP          *mcp.Server
@@ -120,6 +122,7 @@ type Server struct {
 	archiveMutationTimeoutOverride    time.Duration
 	stage6MutationTimeoutOverride     time.Duration
 	coreUpdateMutationTimeoutOverride time.Duration
+	cockpitMutationTimeoutOverride    time.Duration
 }
 
 // NewServer constructs a hardened Server with strict CSP, zero wildcard CORS, and RBAC/CSRF gates.
