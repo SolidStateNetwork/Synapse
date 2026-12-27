@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Added (P8 Slice 3c Closed-by-Default Cockpit Runtime, `synapse usage export` CLI & `/api/v2/cockpit*` API, `BB-132`)
+
+- Add closed-by-default host cockpit runtime `cmd/synapse/cockpit_runtime.go` (`0` `os/exec`, `0` diff in `cmd/synapse/modules_wiring.go`, dedicated `cockpitCheckpointCoordinator` actor `"cockpitsvc"` normalizing valid `ADR-041` slugs for `opsguard`, fail-closed loopback-pinned `SYNAPSE_COCKPIT_FAKE_RUNTIME_URL`, `os.OpenRoot` `0700`/`0600` `O_EXCL`+`Sync` `SYNAPSE_COCKPIT_LOCAL_MANIFEST_DIR` with `Approvals: nil`, startup conflict error, `SYNAPSE_COCKPIT_ALLOW_LOOPBACK_HTTP=1`) and secret-free `synapse usage export` CLI (`cmd/synapse/usage_cmd.go`: `--data-dir`, `--tenant-id`, `--from`/`--period-start`, `--to`/`--period-end`, `--format json|csv`, `--json` conflict check, read-only DB existence check, `--persist`).
+- Add `ErrGatewayDisabled` + `ProbeRegisteredGatewayWithTimeout` in `internal/cockpitsvc` and authenticated `/api/v2/cockpit*` & `/api/v2/usage-export*` routes in `internal/api/handlers_cockpit{,_helpers,_actions}.go` (`routes_v2.go`, `server.go`): direct `Cache-Control: no-store`, `hasMCPOrBearerAuthHeader` `401`, `422` never `401`, `defer clear(raw)`, deferred `APIKey` clear, `1 MiB` `413`, `DisallowUnknownFields`, `30s+5s` deadlines, `200` on upstream probe errors, raw unwrapped `JSON`/`CSV` downloads (`nosniff`, `no-store`, `X-Synapse-Content-SHA256`, CRLF-free slug-sanitized `Content-Disposition`), plus compiled `CGO_ENABLED=0` binary smoke verification (`cmd/synapse/cockpit_smoke_test.go`). Sync `ADR-041` §3 route table.
+
 ### Added (P8 Slice 3b Migration `0020_p8_cockpit_usage.sql` & `internal/cockpitsvc` Service Orchestration, `BB-131`)
 
 - Add forward-only SQLite migration `internal/store/migrations/0020_p8_cockpit_usage.sql` (`LatestSchemaVersion = 20`: secret/URL/command/IP-free `cockpit_service_units`, `cockpit_upgrade_plans`, `cockpit_gateway_checks`, `erp_usage_exports` with CHECKs and `4` indexes), `internal/store/cockpit_{usage,usage_exports,telemetry}.go` (hard cap `200` on units; FIFO `200` on plans, checks, and exports; `julianday` pre-filtered tenant-scoped telemetry reads), and full constraint/upgrade/FIFO tests.

@@ -90,6 +90,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "gate" {
 		return runGateSubcommand(ctx, args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "usage" {
+		return runUsageSubcommand(ctx, args[1:], stdout, stderr)
+	}
 
 	fs := flag.NewFlagSet("synapse", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -231,6 +234,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("init core update manager: %w", err)
 	}
+	cockpitSvc, err := initCockpitServiceFromEnv(dataDir, st, v, aud, outbox, domain.opsGuard)
+	if err != nil {
+		return fmt.Errorf("init cockpit service: %w", err)
+	}
 
 	srvAPI, err := api.NewServer(api.Dependencies{
 		Store:      st,
@@ -258,6 +265,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Archive:    domain.archive,
 		Stage6:     domain.stage6,
 		CoreUpdate: coreUpdateMgr,
+		Cockpit:    cockpitSvc,
 		Secrets:    v,
 		MCPBridge:  buildMCPBridge(nodeHub, domain, tokIssuer, nil),
 		Version:    version,

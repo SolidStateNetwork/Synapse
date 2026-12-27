@@ -74,6 +74,13 @@ func TestGatewaysVaultCRUDProbeAndZeroLeaks(t *testing.T) {
 	if checks, err := svc.ListGatewayChecks(ctx, "gw-1", 10); err != nil || len(checks) != 1 {
 		t.Fatalf("ListGatewayChecks: %+v err=%v", checks, err)
 	}
+	disabled := false
+	if _, err := svc.PatchGateway(ctx, "admin", "gw-1", GatewayInput{Enabled: &disabled}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ProbeRegisteredGateway(ctx, "admin", "gw-1"); !errors.Is(err, ErrGatewayDisabled) {
+		t.Fatalf("expected ErrGatewayDisabled on disabled gateway, got %v", err)
+	}
 	if err := svc.DeleteGateway(ctx, "admin", "gw-1"); err != nil {
 		t.Fatal(err)
 	}
