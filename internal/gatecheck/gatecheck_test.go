@@ -162,10 +162,11 @@ func TestEvaluateEmptyStoreBlocksOnEmptyAuditAndZeroWindows(t *testing.T) {
 		t.Fatalf("expected zero persisted evaluations, got %d (%v)", len(evals), err)
 	}
 
-	// Track 8 must carry open internal/auth raw-"ip" clean-room note.
+	// Track 8 must reflect [BB-128] auth audit IP redaction plus historical pre-[BB-128] DB advisory.
 	t8 := rep.Tracks[7]
-	if t8.ID != "archive_compliance" || len(t8.Notes) == 0 || !strings.Contains(strings.Join(t8.Notes, " "), "clean_room_violation") {
-		t.Fatalf("track 8 missing clean-room note: %+v", t8)
+	joinedNotes := strings.Join(t8.Notes, " ")
+	if t8.ID != "archive_compliance" || len(t8.Notes) == 0 || !strings.Contains(joinedNotes, "[BB-128]") || !strings.Contains(joinedNotes, "clean_room_violation") {
+		t.Fatalf("track 8 missing [BB-128] clean-room advisory note: %+v", t8)
 	}
 }
 
