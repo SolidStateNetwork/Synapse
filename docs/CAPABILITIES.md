@@ -2,7 +2,7 @@
 
 Back to [README](../README.md) · Documentation index: [docs/README.md](./README.md)
 
-This document describes the active capabilities verified in Synapse `v2.5.1` alongside the `P2a` through `P2c` Go Core (`cmd/synapse`). It also covers the role model, node autonomy tiers, and `module.v1` child-process isolation.
+This document describes the active capabilities verified in Synapse `v2.5.1` alongside the `P0` through `P8` Go Core and opt-in shadow capabilities across `62` Go packages (`cmd/synapse`, including `synapse install`, `synapse verify`, `synapse update`, `synapse gate`, `synapse usage export`, standalone `synapse panic`, and `axon update`) and all `14` implemented `module.v1` modules. It also covers the role model, node autonomy tiers, and `module.v1` child-process isolation.
 
 ## Core Capabilities Verified in `v2.5.1`
 
@@ -67,7 +67,7 @@ Every enrolled `axon` node runs under one of three deterministic enforcement tie
 
 ### Supervised `module.v1` Child-Process Isolation (`internal/modules`)
 
-Go Core supervises `module.v1` modules ([module.v1 contract](./contracts/module.v1.md), reference module `modules/echo`) as separate OS child processes:
+Go Core supervises `14` implemented `module.v1` modules ([module.v1 contract](./contracts/module.v1.md): `modules/echo` enabled by default, plus opt-in shadow modules `widgets`, `status`, `health`, `alerts`, `logs`, `ai`, `backup`, `panic`, `stacks`, `deploy`, `edge`, `security`, and `archive`; `modules/workloads` is planned post-`P10` per [workloads.p11.md](./contracts/workloads.p11.md)) as separate OS child processes:
 
 - Communication runs over `0600` local Unix domain sockets, with a `127.0.0.1` loopback HTTP fallback when socket paths exceed OS length limits.
 - Child environments scrub master, internal, and join tokens and inject a fresh 256-bit `SYNAPSE_MODULE_TOKEN` per spawn.

@@ -37,6 +37,14 @@
 
 ## 📜 Chronological Engineering Log (Newest First)
 
+### [BB-135] 2026-12-27 15:17 (UTC) – [ARCH-LEXICON / DOCS / README / v2.5.1] Wave 3C PR 2: Roadmap, Capabilities, `README.md`, `E12` & `strangler-roadmap` SVG Sync
+- **Actor:** AI Engineering Agent
+- **Type:** `ARCHITECTURE` | `RELEASE`
+- **Affected Modules:** `ARCH-LEXICON`
+- **Goal / Context:** Deliver Wave 3C PR 2 (`docs/sync-roadmap-capabilities-and-diagram`): synchronize `strangler-roadmap.mmd`/SVGs, `docs/ROADMAP.md`, `docs/CAPABILITIES.md`, `README.md`, `docs/OPEN-QUESTIONS.md` (`E12`), `docs/README.md`, and `docs/DEPENDENCIES.md` with the real `P0`–`P8` standalone code state (`14` `module.v1` modules, `62` Go packages, `synapse update`/`gate`/`usage export`, `axon update`) while keeping sentence 1 after `# Synapse` in `README.md` unchanged and `ADR-023` + all §3 taboo/locked paths at zero diff.
+- **Completed Steps:** Updated `scripts/readme/diagrams/strangler-roadmap.mmd` (`6` nodes, `accTitle` + `accDescr`), regenerated `docs/readme/diagrams/strangler-roadmap-{light,dark}.svg` via `cd apps/core-web && npm run readme:diagrams` (`npm run readme:diagrams:check` passed), updated `docs/ROADMAP.md` (*Progress at a Glance* clarifying delivered `P3`–`P8` module/`Slice 1–3` code vs. deferred optional `P8` HA/NATS/Cockpit replacement & `P3b Slice 4b` signing + `<img alt>` matching `accDescr` verbatim), `docs/CAPABILITIES.md` (`P0`–`P8`, `62` Go packages, `14` `module.v1` modules, new CLI commands), `README.md` (all `14` modules in `<details>` and updated `Roadmap Status` row; `150 <= 220` lines; L8 verbatim), `docs/OPEN-QUESTIONS.md` (moved `E12` to `Resolved Questions` citing `[BB-086]`, `ADR-009` `ADR-009-built-in-chat-and-permissive-ui-sources.md`, `ADR-030`, first-party `AIChatSection.tsx`), `docs/README.md` (`v2.5.1`, `P11`), `docs/DEPENDENCIES.md` (`2026-12-27`), `CHANGELOG.md`, and `memory/{PROJECT_STATE,MILESTONES}.md`.
+- **Verification:** `npm run readme:diagrams:check` verified `10` deterministic Light/Dark SVGs; parallel Goldfish Mode 2 `drift-report` & `differential-review` saved to `test-results/goldfish/2026-12-27-{drift-report,differential-review}-wave3c-pr2.md` with broken `ADR-009` link and `P8` scope wording resolved pre-commit; sequential `apps/core-web` and governance/lexicon/skills/unittest gates executed immediately before commit.
+
 ### [BB-134] 2026-12-27 14:44 (UTC) – [SYNAPSE-CORE-P8 / UI / CI / ARCH-LEXICON / v2.5.1] Wave 3C PR 1: Coverage `node_modules` Filter, Lexicon Packing & Cockpit Admin Gateway Toggle
 - **Actor:** AI Engineering Agent
 - **Type:** `UI` | `FEATURE` | `TEST`

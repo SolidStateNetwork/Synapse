@@ -4,6 +4,11 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Changed (Wave 3C PR 2: Roadmap, Capabilities, `README.md`, `E12` & Diagram SVG Sync, `BB-135`)
+
+- Update `scripts/readme/diagrams/strangler-roadmap.mmd` (`6` nodes, `P0`–`P8` standalone code delivered, `P9`–`P11` gated by shadow Replacement Gates) and regenerate exclusively `docs/readme/diagrams/strangler-roadmap-{light,dark}.svg` via `cd apps/core-web && npm run readme:diagrams` (`npm run readme:diagrams:check` passing).
+- Sync `docs/ROADMAP.md` (*Progress at a Glance* and `<img alt>` matching `accDescr` verbatim), `docs/CAPABILITIES.md` (`P0`–`P8`, `62` Go packages, `14` implemented `module.v1` modules, `synapse update`/`gate`/`usage export`, `axon update`), `README.md` (all `14` `module.v1` modules in the Go Core `<details>` block and `Roadmap Status` row; sentence 1 after `# Synapse` kept verbatim for `.github/repo-settings.json` parity; `150 <= 220` lines), `docs/OPEN-QUESTIONS.md` (move `E12` from `[OPEN]` to `Resolved Questions` citing `P5 Slice 3` `[BB-086]`, `ADR-009`, `ADR-030`, and 100% first-party `ui/src/components/AIChatSection.tsx` with zero Open WebUI code `N6`), `docs/README.md`, and `docs/DEPENDENCIES.md`. `ADR-023` untouched.
+
 ### Fixed & Added (Wave 3C Pre-Shadow Polish: Coverage `node_modules` Filter & Cockpit Admin Gateway Toggle, `BB-134`)
 
 - Exclude vendored `*/node_modules/*` Go packages in `playbooks/scripts/verify-go-coverage.sh` with a `tested=0` vacuous-pass guard so `apps/core-web/node_modules/flatted/golang/pkg/flatted` no longer breaks local `-race` coverage runs (`shellcheck -S warning` and `bash -n` exit `0`; `35` first-party packages passed `>= 90.1%` locally with `flatted` skipped before the 10-min command timeout; full 62-package sweep verified in CI). Horizontally pack `REQUIRED_FILES` in `playbooks/scripts/verify-lexicon-completeness.py` (`250 -> 207` lines, `< 300`, adding `playbooks/scripts/verify-go-coverage.sh`, zero entries dropped).

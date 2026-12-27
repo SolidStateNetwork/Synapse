@@ -1,6 +1,6 @@
 # Open Questions (`[OPEN]`)
 
-> **Status:** Active decision backlog as of `2026-12-10` (Plan Section 9).  
+> **Status:** Active decision backlog as of `2026-12-27` (Plan Section 9; updated through `P8` Slice 3d / `[BB-135]`).  
 > Questions marked `[OPEN]` require explicit validation or sign-off by the project owner before their target phase completes.
 
 ## 1. Active Open Questions
@@ -27,14 +27,6 @@
 - **Options:** (1) Build a minimal read-only central status panel; (2) omit and monitor instances individually or via existing alerting.
 - **Recommendation (from plan):** Optional enhancement; defer until customer rollout.
 - **Target Phase:** `P10`
-- **Status:** `[OPEN]`
-
-### `E12` — Embedded Chat UI Component Base (`[OPEN]`)
-
-- **Context:** `ADR-009` (`D2`, `N6`) prohibits copying Open WebUI code and requires building the embedded `ai` chat UI strictly from own code or permissive `MIT` / `Apache-2.0` components recorded in `THIRD_PARTY_NOTICES`.
-- **Options:** (1) Adopt `assistant-ui` (`MIT`) or `LibreChat`/`vercel/chatbot` (`MIT`/`Apache-2.0`) primitives after license verification; (2) build lightweight custom React chat components directly on existing Synapse UI primitives.
-- **Recommendation (from plan):** Perform explicit license check before reusing any third-party file and record notices in `THIRD_PARTY_NOTICES`.
-- **Target Phase:** `P5`
 - **Status:** `[OPEN]`
 
 ### `E16` — Replacement Gate Durations (`[OPEN]`)
@@ -70,6 +62,7 @@ _(Note: The planned `notify` directory stub is permanently consolidated into `mo
 - **`E6`** (external tool tiles) — resolved → [`ADR-012`](./adr/ADR-012-widgets-module-for-external-tools.md), [`ADR-013`](./adr/ADR-013-build-over-buy-principle.md)
 - **`E8`** (SQLite vs. PostgreSQL in customer deployments) — resolved → [`ADR-011`](./adr/ADR-011-sqlite-default-postgres-optional-and-outbox-bus.md), [`ADR-020`](./adr/ADR-020-pure-go-sqlite-driver-and-forward-only-migrations.md)
 - **`E10`** (Dockge / Dozzle replacement) — resolved → [`TOOL-REPLACEMENT.md`](./TOOL-REPLACEMENT.md) (class `(a)`, replaced after Replacement Gate in `P4` / `P7`)
+- **`E12`** (embedded chat UI component base) — resolved in `P5 Slice 3` (`[BB-086]`) → [`ADR-009`](./adr/ADR-009-built-in-chat-and-permissive-ui-sources.md), [`ADR-030`](./adr/ADR-030-p5-go-ai-provider-module-and-fail-isolated-execution.md): implemented as a 100% first-party React 19 + `--syn-*` embedded chat UI (`ui/src/components/AIChatSection.tsx`) with zero Open WebUI code (`N6`) and zero new third-party dependencies.
 - **`E14`** (Go toolchain unification version) — resolved → [`ADR-019`](./adr/ADR-019-unify-go-toolchain-on-current-stable.md)
 - **`E15`** (confirm class `(c)` boundaries) — resolved → [`ADR-018`](./adr/ADR-018-do-not-build-security-and-storage-cores.md)
 - **`E17`** (release binary signing tool: `minisign` `Ed25519`, rollout in `P3`) — resolved → [`ADR-021`](./adr/ADR-021-release-binary-signing-with-minisign.md)

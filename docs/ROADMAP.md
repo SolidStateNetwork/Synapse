@@ -8,11 +8,11 @@ Delivery proceeds from high-utility, low-risk **read-only modules** in shadow mo
 
 ### Progress at a Glance
 
-Slices `P0` through `P2c` are complete on `main`, delivering the pure-Go SQLite WAL store, `module.v1` supervisor, bilingual embedded UI, opt-in Stage 1 Front-Door proxy, and `.deb`/`.rpm` Fresh-VM packaging. Phases `P3` through `P7` port the remaining modules and transitional Next.js routes stepwise ahead of optional scale and rollout phases `P8` through `P10`.
+Phases `P0` through `P2c` are complete on `main`, delivering the pure-Go SQLite WAL store, `module.v1` supervisor, bilingual embedded UI, opt-in Stage 1 Front-Door proxy, and `.deb`/`.rpm` Fresh-VM packaging. Planned module and `Slice 1–3` code for `P3` through `P8` (`14` `module.v1` modules across `62` Go packages, bilingual embedded UI tabs, `synapse update`, `synapse gate`, `synapse usage export`, and `axon update`) is delivered in opt-in or closed-by-default shadow mode without retiring active `v2.5.1` services. Deferred optional `P8` items (PostgreSQL active/passive HA / `migrate-to-postgres`, optional NATS JetStream, and Linux Cockpit replacement), `P3b Slice 4b` offline release key signing, canary fleet rollout, and owner-activated Replacement Gates (`E16`, Wave 3B shadow validation) precede primary cockpit cut-over (`P9`), hosted customer instances (`P10`), and additive headless workload orchestration (`P11`, `ADR-033`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./readme/diagrams/strangler-roadmap-dark.svg" />
-  <img src="./readme/diagrams/strangler-roadmap-light.svg" alt="Slices P2a through P2c are complete and phases P3 through P7 are planned on the roadmap" />
+  <img src="./readme/diagrams/strangler-roadmap-light.svg" alt="Phases P0 through P8 standalone code is delivered while shadow replacement gates precede P9 through P11" />
 </picture>
 
 ## 2. Phases (`P0`–`P10`)

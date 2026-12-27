@@ -1,8 +1,8 @@
 flowchart TB
   accTitle: Synapse Strangler Migration Progress
-  accDescr: Slices P2a through P2c are complete and phases P3 through P7 are planned on the roadmap
-  P2a["P2a Core Store"] -->|Done| P2b["P2b Module Supervisor"]
-  P2b -->|Done| P2c["P2c Front Door"]
-  P2c -.->|Next| P34["P3 P4 Observability"]
-  P34 -.->|Planned| P56["P5 P6 AI Backup"]
-  P56 -.->|Planned| P7["P7 Retire Legacy Web"]
+  accDescr: Phases P0 through P8 standalone code is delivered while shadow replacement gates precede P9 through P11
+  P02["P0 to P2c Core"] -->|Done| P34["P3 P4 Observability"]
+  P34 -->|Code Ready| P56["P5 P6 AI Resilience"]
+  P56 -->|Code Ready| P7["P7 Stacks Edge Stage6"]
+  P7 -->|Code Ready| P8["P8 Archive Gate Cockpit"]
+  P8 -.->|Shadow Gates| P911["P9 to P11 Cutover"]
