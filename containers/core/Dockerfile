@@ -22,8 +22,11 @@ RUN npm ci && npm run build
 
 # Stage 3: Unified Synapse Core Container (Enrollment :8081, Loopback Control 127.0.0.1:8082, mTLS :8443 + WebUI :3000)
 FROM node:22-alpine
-RUN apk add --no-cache ca-certificates tzdata curl wget git bash
+RUN apk add --no-cache ca-certificates tzdata curl wget git bash && \
+    addgroup -g 10001 -S synapse && \
+    adduser -u 10001 -S -D -H -G synapse -h /var/lib/synapse -s /sbin/nologin synapse
 WORKDIR /app
+ENV HOME=/var/lib/synapse
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
@@ -42,10 +45,15 @@ COPY --from=web-builder /workspace/cartridges ./cartridges
 COPY --from=web-builder /workspace/apps/core-web/.next/standalone ./
 COPY --from=web-builder /workspace/apps/core-web/.next/static ./.next/static
 COPY containers/core/entrypoint.sh /usr/local/bin/entrypoint-core.sh
-RUN chmod +x /usr/local/bin/entrypoint-core.sh && mkdir -p /var/lib/synapse/projects
+RUN chmod 0755 /usr/local/bin/core-gateway /usr/local/bin/entrypoint-core.sh /app/bin/axon-linux-amd64 && \
+    mkdir -p /var/lib/synapse/projects /app/.next/cache && \
+    chmod 0755 /app/.next && \
+    chmod 0700 /var/lib/synapse /var/lib/synapse/projects /app/cartridges /app/.next/cache && \
+    chown -R 10001:10001 /var/lib/synapse /app/cartridges /app/.next/cache
 
 VOLUME ["/var/lib/synapse"]
 EXPOSE 3000 8081 8443
 HEALTHCHECK --interval=10s --timeout=5s --start-period=8s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8081/healthz && wget -qO- http://127.0.0.1:3000/api/health || exit 1
+USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/entrypoint-core.sh"]
