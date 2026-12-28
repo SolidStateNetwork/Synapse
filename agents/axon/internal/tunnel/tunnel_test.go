@@ -266,7 +266,7 @@ func TestCoreTelemetrySummary_MultiCoreLiveAndStandby(t *testing.T) {
 
 func TestRunDiagnostics_EndToEndAndErrorPaths(t *testing.T) {
 	// 1. Missing config directory must return ConfigValid=false
-	badRep := RunDiagnostics( filepath.Join(t.TempDir(), "nonexistent"))
+	badRep := RunDiagnostics(filepath.Join(t.TempDir(), "nonexistent"))
 	if badRep.ConfigValid || len(badRep.Errors) == 0 {
 		t.Fatalf("expected ConfigValid=false and errors on missing configDir, got %+v", badRep)
 	}
@@ -288,7 +288,6 @@ func TestRunDiagnostics_EndToEndAndErrorPaths(t *testing.T) {
 		}
 	}()
 
-	nodeOnline := false
 	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/bootstrap/csr":
@@ -317,11 +316,8 @@ func TestRunDiagnostics_EndToEndAndErrorPaths(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
 		case "/api/v1/nodes":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"nodes": []map[string]any{
-					{"node_id": "diag-node-1", "online": nodeOnline},
-				},
-			})
+			t.Errorf("RunDiagnostics must not probe /api/v1/nodes on enrollment port")
+			w.WriteHeader(http.StatusNotFound)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -335,20 +331,13 @@ func TestRunDiagnostics_EndToEndAndErrorPaths(t *testing.T) {
 		t.Fatalf("BootstrapCSR for diagnostics failed: %v", err)
 	}
 
-	// Case A: Direct mTLS dial handshake (nodeOnline=false)
+	// Case A: Direct mTLS 1.3 dial handshake (no /api/v1/nodes probe)
 	rep1 := RunDiagnostics(cfgDir)
 	if !rep1.ConfigValid || !rep1.CoreHTTPReach || !rep1.MTLSHandshakeOK || !rep1.WorkspaceWrite {
 		t.Fatalf("expected all diagnostic checks to pass via live mTLS dial, got %+v", rep1)
 	}
 
-	// Case B: Node already online in /api/v1/nodes (nodeOnline=true)
-	nodeOnline = true
-	rep2 := RunDiagnostics(cfgDir)
-	if !rep2.MTLSHandshakeOK || !strings.Contains(rep2.MTLSCipherSuite, "active Yamux session") {
-		t.Fatalf("expected active Yamux session detection, got %+v", rep2)
-	}
-
-	// Case C: Verify buildTLSConfig and buildTLSConfigForTarget error paths
+	// Case B: Verify buildTLSConfig and buildTLSConfigForTarget error paths
 	ag := NewAgent(idCfg)
 	if _, err := ag.buildTLSConfig(); err != nil {
 		t.Fatalf("expected valid buildTLSConfig, got %v", err)
@@ -364,24 +353,13 @@ func TestRunDiagnostics_EndToEndAndErrorPaths(t *testing.T) {
 }
 
 func TestRunForever_EmptyTargetsAndMultiCoreCancel(t *testing.T) {
-	emptyAg := NewAgent(&IdentityConfig{})
-	if err := emptyAg.RunForever(context.Background()); err == nil {
+	if err := NewAgent(&IdentityConfig{}).RunForever(context.Background()); err == nil {
 		t.Fatalf("expected error when no active Core targets are configured")
 	}
-
-	mcAg := NewAgent(&IdentityConfig{
-		NodeID:      "mc-node",
-		CoreGateway: "127.0.0.1:1",
-		MultiCore:   true,
-		Cores: []CoreTarget{
-			{Name: "c2", CoreGateway: "127.0.0.1:2", Enabled: true},
-		},
-	})
+	mcAg := NewAgent(&IdentityConfig{NodeID: "mc-node", CoreGateway: "127.0.0.1:1", MultiCore: true, Cores: []CoreTarget{{Name: "c2", CoreGateway: "127.0.0.1:2", Enabled: true}}})
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	_ = mcAg.RunForever(ctx)
-
-	// Exercise telemetryLoopForTarget with nil session and cancelled context
 	mcAg.telemetryLoopForTarget(ctx, nil, CoreTarget{Name: "c2"}, nil)
 }
 
@@ -451,7 +429,10 @@ func TestComputeReconnectBackoffAndCertRotation(t *testing.T) {
 			var req tunnelv1.CertRenewRequest
 			_ = tunnelv1.ReadFrame(st, &req)
 			if idx == 0 {
-				_ = tunnelv1.WriteFrame(st, tunnelv1.CertRenewResponse{Success: true, CertPEM: cliCertPEM, NotAfterUnix: time.Now().Add(365 * 24 * time.Hour).Unix()})
+				blk, _ := pem.Decode(req.CSRPEM)
+				csr, _ := x509.ParseCertificateRequest(blk.Bytes)
+				rDER, _ := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(100), Subject: csr.Subject, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(365 * 24 * time.Hour)}, caCert, csr.PublicKey, caPriv)
+				_ = tunnelv1.WriteFrame(st, tunnelv1.CertRenewResponse{Success: true, CertPEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: rDER}), NotAfterUnix: time.Now().Add(365 * 24 * time.Hour).Unix()})
 			} else {
 				_ = tunnelv1.WriteFrame(st, tunnelv1.CertRenewResponse{Success: false, Error: "denied"})
 			}
@@ -462,6 +443,11 @@ func TestComputeReconnectBackoffAndCertRotation(t *testing.T) {
 	target := CoreTarget{Name: "rot", NodeID: "rot-node", CertFile: certFile, KeyFile: keyFile}
 	if _, err := RotateTargetCertificate(srvSess, target); err != nil {
 		t.Fatalf("RotateTargetCertificate failed: %v", err)
+	}
+	for _, path := range []string{certFile, keyFile} {
+		if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+			t.Fatalf("expected 0600 mode on rotated %s, err=%v mode=%v", path, err, st.Mode().Perm())
+		}
 	}
 	if _, err := RotateTargetCertificate(srvSess, target); err == nil {
 		t.Fatal("expected error when gateway rejects cert renewal")

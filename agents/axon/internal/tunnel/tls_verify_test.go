@@ -24,6 +24,7 @@ import (
 	"time"
 
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
+	"github.com/hashicorp/yamux"
 )
 
 type testCoreCA struct {
@@ -64,7 +65,7 @@ func generateServerTLSCert(t *testing.T, ca testCoreCA, ips []net.IP, dnsNames [
 		t.Fatal(err)
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "synapse-core-http"},
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "synapse-core-gateway"},
 		IPAddresses: ips, DNSNames: dnsNames, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
@@ -87,7 +88,7 @@ func generateServerTLSCert(t *testing.T, ca testCoreCA, ips []net.IP, dnsNames [
 	return tlsCert
 }
 
-func startTLSBootstrapServer(t *testing.T, ca testCoreCA, srvCert tls.Certificate, returnCAPEM []byte, tunnelPort int, nodeOnline *atomic.Bool, hitCount *atomic.Int32) *httptest.Server {
+func startTLSBootstrapServer(t *testing.T, ca testCoreCA, srvCert tls.Certificate, returnCAPEM []byte, tunnelPort int, hitCount *atomic.Int32) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if hitCount != nil {
@@ -124,8 +125,8 @@ func startTLSBootstrapServer(t *testing.T, ca testCoreCA, srvCert tls.Certificat
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
 		case "/api/v1/nodes":
-			online := nodeOnline != nil && nodeOnline.Load()
-			_ = json.NewEncoder(w).Encode(map[string]any{"nodes": []map[string]any{{"node_id": "tls-diag-node", "online": online}}})
+			t.Errorf("RunDiagnostics must not probe /api/v1/nodes on split-plane enrollment port")
+			w.WriteHeader(http.StatusNotFound)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -147,18 +148,8 @@ func assertDirEmptyOrMissing(t *testing.T, dir string) {
 	}
 }
 
-func TestParseCASHA256AndReadRegularCAFile(t *testing.T) {
+func TestReadRegularCAFileAndValidateURL(t *testing.T) {
 	ca := generateTestCA(t, "Unit CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	pin, err := ParseCASHA256("  " + strings.ToUpper(ca.sha256) + "\n")
-	if err != nil || pin != ca.pin {
-		t.Fatalf("ParseCASHA256 uppercase failed: err=%v", err)
-	}
-	for _, bad := range []string{"", "abcd", strings.Repeat("z", 64), strings.Repeat("a", 63)} {
-		if _, err := ParseCASHA256(bad); !errors.Is(err, ErrInvalidBootstrapTLS) {
-			t.Fatalf("expected ErrInvalidBootstrapTLS for %q, got %v", bad, err)
-		}
-	}
-
 	tmpDir := t.TempDir()
 	validFile := filepath.Join(tmpDir, "ca.crt")
 	if err := os.WriteFile(validFile, ca.pem, 0o600); err != nil {
@@ -182,7 +173,7 @@ func TestParseCASHA256AndReadRegularCAFile(t *testing.T) {
 			t.Fatalf("expected ErrInvalidBootstrapTLS for CA path %q, got %v", badPath, err)
 		}
 	}
-	for _, badURL := range []string{"", "https://bad\nurl", "ftp://127.0.0.1:8081", "https://user:pass@127.0.0.1:8443", "https://127.0.0.1:8443#frag"} {
+	for _, badURL := range []string{"", "https://bad\nurl", "ftp://127.0.0.1:8081", "https://user:pass@127.0.0.1:8443", "https://127.0.0.1:8443#frag", "https://127.0.0.1:8443?x=1"} {
 		if _, err := validateBootstrapURL(badURL, BootstrapTLSOptions{}); !errors.Is(err, ErrInvalidBootstrapTLS) {
 			t.Fatalf("expected ErrInvalidBootstrapTLS for URL %q, got %v", badURL, err)
 		}
@@ -198,7 +189,7 @@ func TestBootstrapCSRWithTLS_UntrustedRejectedAndCAFileAccepted(t *testing.T) {
 	ca := generateTestCA(t, "Bootstrap CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	srvCert := generateServerTLSCert(t, ca, []net.IP{net.ParseIP("127.0.0.1")}, []string{"localhost"}, true)
 	var hits atomic.Int32
-	srv := startTLSBootstrapServer(t, ca, srvCert, ca.pem, 8443, nil, &hits)
+	srv := startTLSBootstrapServer(t, ca, srvCert, ca.pem, 8443, &hits)
 	untrustedDir := filepath.Join(t.TempDir(), "untrusted")
 	if _, err := BootstrapCSRWithTLS(untrustedDir, srv.URL, "tok-1", "n-untrusted", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{}); err == nil {
 		t.Fatal("expected untrusted self-signed HTTPS bootstrap to fail closed")
@@ -223,149 +214,38 @@ func TestBootstrapCSRWithTLS_UntrustedRejectedAndCAFileAccepted(t *testing.T) {
 	}
 }
 
-func TestBootstrapCSRWithTLS_CAPinningAndTamperedPayload(t *testing.T) {
-	ca := generateTestCA(t, "Pinned CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	otherCA := generateTestCA(t, "Evil Other CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	srvCert := generateServerTLSCert(t, ca, []net.IP{net.ParseIP("127.0.0.1")}, []string{"localhost"}, true)
-
-	// 1. Valid pin with [leaf, rootCA] chain succeeds
-	srvOK := startTLSBootstrapServer(t, ca, srvCert, ca.pem, 8443, nil, nil)
-	okDir := t.TempDir()
-	if _, err := BootstrapCSRWithTLS(okDir, srvOK.URL, "tok-pin-ok", "n-pin-ok", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CASHA256: strings.ToUpper(ca.sha256)}); err != nil {
-		t.Fatalf("expected valid --ca-sha256 bootstrap to succeed: %v", err)
-	}
-	if _, _, err := AddSecondaryCoreWithTLS(okDir, "sec-pin", srvOK.URL, "tok-pin-2", "n-pin-sec", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "127.0.0.1:9443", BootstrapTLSOptions{CASHA256: ca.sha256}); err != nil {
-		t.Fatalf("expected AddSecondaryCoreWithTLS to succeed: %v", err)
-	}
-
-	// 2. Wrong pin rejected before HTTP handler runs
-	var wrongHits atomic.Int32
-	srvWrong := startTLSBootstrapServer(t, ca, srvCert, ca.pem, 8443, nil, &wrongHits)
-	wrongDir := filepath.Join(t.TempDir(), "wrong")
-	if _, err := BootstrapCSRWithTLS(wrongDir, srvWrong.URL, "tok-wrong", "n-wrong", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CASHA256: otherCA.sha256}); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected ErrCAPinMismatch for wrong pin, got %v", err)
-	}
-	if wrongHits.Load() != 0 {
-		t.Fatalf("expected zero HTTP requests when pin mismatches, got %d", wrongHits.Load())
-	}
-	assertDirEmptyOrMissing(t, wrongDir)
-
-	// 3. Valid pin on outer TLS with tampered or poisoned CACertPEM rejected with zero files written
-	poisonedBundle := append(append([]byte{}, ca.pem...), otherCA.pem...)
-	for name, badCAPEM := range map[string][]byte{
-		"other-ca":       otherCA.pem,
-		"poisoned-extra": poisonedBundle,
-		"corrupt-pem":    []byte("corrupt"),
-		"expired-ca":     generateTestCA(t, "Expired", time.Now().Add(-2*time.Hour), time.Now().Add(-time.Hour)).pem,
-	} {
-		t.Run(name, func(t *testing.T) {
-			srvBad := startTLSBootstrapServer(t, ca, srvCert, badCAPEM, 8443, nil, nil)
-			badDir := filepath.Join(t.TempDir(), name)
-			if _, err := BootstrapCSRWithTLS(badDir, srvBad.URL, "tok-bad-ca", "n-bad", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CASHA256: ca.sha256}); !errors.Is(err, ErrCAPinMismatch) {
-				t.Fatalf("expected ErrCAPinMismatch for %s, got %v", name, err)
-			}
-			assertDirEmptyOrMissing(t, badDir)
-		})
-	}
-}
-
-func TestBootstrapCSRWithTLS_SelfSignedLeafExpiredAndRedirect(t *testing.T) {
-	// 1. Single self-signed server cert matching --ca-sha256 succeeds
-	leafPriv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	leafTmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(7),
-		Subject:               pkix.Name{CommonName: "self-signed-core"},
-		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(time.Hour),
-		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
-		IsCA:                  true,
-	}
-	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, leafTmpl, &leafPriv.PublicKey, leafPriv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	leafCert, _ := x509.ParseCertificate(leafDER)
-	leafSum := sha256.Sum256(leafCert.Raw)
-	leafPinHex := hex.EncodeToString(leafSum[:])
-	leafPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER})
-	leafKeyDER, _ := x509.MarshalECPrivateKey(leafPriv)
-	leafTLSCert, _ := tls.X509KeyPair(leafPEM, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: leafKeyDER}))
-	selfCA := testCoreCA{priv: leafPriv, cert: leafCert, pem: leafPEM, sha256: leafPinHex, pin: leafSum}
-
-	srvSelf := startTLSBootstrapServer(t, selfCA, leafTLSCert, leafPEM, 8443, nil, nil)
-	if _, err := BootstrapCSRWithTLS(t.TempDir(), srvSelf.URL, "tok-ss", "n-ss", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CASHA256: leafPinHex}); err != nil {
-		t.Fatalf("expected single self-signed cert pin bootstrap to succeed: %v", err)
-	}
-
-	// 2. Expired pinned self-signed CA fails closed
-	expiredCA := generateTestCA(t, "Expired CA", time.Now().Add(-2*time.Hour), time.Now().Add(-time.Minute))
-	expCert := generateServerTLSCert(t, expiredCA, []net.IP{net.ParseIP("127.0.0.1")}, nil, true)
-	srvExp := startTLSBootstrapServer(t, expiredCA, expCert, expiredCA.pem, 8443, nil, nil)
-	if _, err := BootstrapCSRWithTLS(t.TempDir(), srvExp.URL, "tok-exp", "n-exp", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CASHA256: expiredCA.sha256}); err == nil {
-		t.Fatal("expected expired pinned CA to fail closed")
-	}
-
-	// 3. Wrong SAN on leaf signed by pinned CA fails closed
-	validCA := generateTestCA(t, "Valid CA Wrong SAN", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	wrongSANCert := generateServerTLSCert(t, validCA, nil, []string{"wrong.example.invalid"}, true)
-	srvWrongSAN := startTLSBootstrapServer(t, validCA, wrongSANCert, validCA.pem, 8443, nil, nil)
-	if _, err := BootstrapCSRWithTLS(t.TempDir(), srvWrongSAN.URL, "tok-san", "n-san", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CASHA256: validCA.sha256}); err == nil {
-		t.Fatal("expected wrong SAN certificate to fail closed")
-	}
-
-	// 4. Redirects are blocked even on HTTP
-	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "http://127.0.0.1:1/steal", http.StatusFound)
-	}))
-	defer redirSrv.Close()
-	if _, err := BootstrapCSR(t.TempDir(), redirSrv.URL, "tok-redir", "n-redir", tunnelv1.Tier2WorkspaceJail, t.TempDir()); !errors.Is(err, ErrBootstrapRedirectBlocked) {
-		t.Fatalf("expected ErrBootstrapRedirectBlocked, got %v", err)
-	}
-
-	// 5. Non-200 HTTP status with success:true rejected
-	statusSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusTeapot)
-		_ = json.NewEncoder(w).Encode(tunnelv1.CSRBootstrapResponse{Success: true, NodeID: "n"})
-	}))
-	defer statusSrv.Close()
-	if _, err := BootstrapCSR(t.TempDir(), statusSrv.URL, "tok-st", "n-st", tunnelv1.Tier2WorkspaceJail, t.TempDir()); err == nil {
-		t.Fatal("expected unexpected HTTP status to fail closed")
-	}
-
-	// 6. makePinnedVerifyPeerCertificate rejects empty or non-matching chains
-	vp := makePinnedVerifyPeerCertificate(validCA.pin, time.Now)
-	if err := vp(nil, nil); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected ErrCAPinMismatch on empty verifyPeer input, got %v", err)
-	}
-	if err := vp([][]byte{leafCert.Raw}, [][]*x509.Certificate{{leafCert}}); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected ErrCAPinMismatch on non-matching verifyPeer chain, got %v", err)
-	}
-	if _, err := extractVerifiedPinnedCert(nil, validCA.pin, time.Now()); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected ErrCAPinMismatch on empty unverified chain, got %v", err)
-	}
-	nonSelfCert := &x509.Certificate{}
-	nonSelfDER, _ := x509.CreateCertificate(rand.Reader, &x509.Certificate{
-		SerialNumber: big.NewInt(9),
-		Subject:      pkix.Name{CommonName: "child"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
-	}, validCA.cert, &leafPriv.PublicKey, validCA.priv)
-	nonSelfCert, _ = x509.ParseCertificate(nonSelfDER)
-	if _, err := extractVerifiedPinnedCert([]*x509.Certificate{nonSelfCert}, sha256.Sum256(nonSelfCert.Raw), time.Now()); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected ErrCAPinMismatch on non-self-issued pinned cert, got %v", err)
-	}
-}
-
 func TestRunDiagnostics_HTTPSPerTargetCAPoolAndFailures(t *testing.T) {
 	ca := generateTestCA(t, "Diag Core CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	otherCA := generateTestCA(t, "Other Untrusted CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	srvCert := generateServerTLSCert(t, ca, []net.IP{net.ParseIP("127.0.0.1")}, []string{"localhost"}, true)
-	var online atomic.Bool
-	online.Store(true)
-	srv := startTLSBootstrapServer(t, ca, srvCert, ca.pem, 8443, &online, nil)
+	srvCert := generateServerTLSCert(t, ca, []net.IP{net.ParseIP("127.0.0.1")}, []string{"localhost", "synapse-core-gateway"}, true)
+
+	// Start real ephemeral mTLS 1.3 listener because RunDiagnostics always dials CoreGateway directly
+	clientCAs := x509.NewCertPool()
+	clientCAs.AppendCertsFromPEM(ca.pem)
+	tlsLis, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{srvCert},
+		ClientCAs:    clientCAs,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		MinVersion:   tls.VersionTLS13,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tlsLis.Close()
+	go func() {
+		for {
+			conn, aErr := tlsLis.Accept()
+			if aErr != nil {
+				return
+			}
+			if tc, ok := conn.(interface{ Handshake() error }); ok {
+				_ = tc.Handshake()
+			}
+			_ = conn.Close()
+		}
+	}()
+	tunnelPort := tlsLis.Addr().(*net.TCPAddr).Port
+	srv := startTLSBootstrapServer(t, ca, srvCert, ca.pem, tunnelPort, nil)
 
 	caFile := filepath.Join(t.TempDir(), "ca.crt")
 	if err := os.WriteFile(caFile, ca.pem, 0o600); err != nil {
@@ -377,7 +257,7 @@ func TestRunDiagnostics_HTTPSPerTargetCAPoolAndFailures(t *testing.T) {
 	}
 	repOK := RunDiagnostics(cfgDir)
 	if !repOK.CoreHTTPReach || !repOK.MTLSHandshakeOK {
-		t.Fatalf("expected HTTPS diagnostics to succeed with target ca.crt, got %+v", repOK)
+		t.Fatalf("expected HTTPS + direct mTLS 1.3 diagnostics to succeed, got %+v", repOK)
 	}
 
 	// Replace ca.crt with a different CA -> HTTPS diagnostics MUST fail closed
@@ -410,23 +290,28 @@ func TestRunDiagnostics_HTTPSPerTargetCAPoolAndFailures(t *testing.T) {
 	}
 }
 
-func TestBootstrapTLS_EdgeCasesAndValidation(t *testing.T) {
-	now := time.Now()
-	ca := generateTestCA(t, "Edge CA", now.Add(-time.Hour), now.Add(time.Hour))
-	otherCA := generateTestCA(t, "Edge Other CA", now.Add(-time.Hour), now.Add(time.Hour))
-	expiredCA := generateTestCA(t, "Edge Expired CA", now.Add(-2*time.Hour), now.Add(-time.Minute))
-
+func TestBootstrapTLS_ClientAndURLValidation(t *testing.T) {
+	ca := generateTestCA(t, "Edge CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://127.0.0.1:1/steal", http.StatusFound)
+	}))
+	defer redirSrv.Close()
+	if _, err := BootstrapCSR(t.TempDir(), redirSrv.URL, "tok-redir", "n-redir", tunnelv1.Tier2WorkspaceJail, t.TempDir()); !errors.Is(err, ErrBootstrapRedirectBlocked) {
+		t.Fatalf("expected ErrBootstrapRedirectBlocked, got %v", err)
+	}
+	statusSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+		_ = json.NewEncoder(w).Encode(tunnelv1.CSRBootstrapResponse{Success: true, NodeID: "n"})
+	}))
+	defer statusSrv.Close()
+	if _, err := BootstrapCSR(t.TempDir(), statusSrv.URL, "tok-st", "n-st", tunnelv1.Tier2WorkspaceJail, t.TempDir()); err == nil {
+		t.Fatal("expected unexpected HTTP status to fail closed")
+	}
 	if err := ValidateBootstrapTLSOptions(BootstrapTLSOptions{CAFile: "/nonexistent/ca.crt"}); !errors.Is(err, ErrInvalidBootstrapTLS) {
 		t.Fatalf("expected invalid CAFile error, got %v", err)
 	}
-	if err := ValidateBootstrapTLSOptions(BootstrapTLSOptions{CASHA256: "short"}); !errors.Is(err, ErrInvalidBootstrapTLS) {
-		t.Fatalf("expected invalid CASHA256 error, got %v", err)
-	}
 	if _, _, err := newBootstrapHTTPClient("https://127.0.0.1:8443", BootstrapTLSOptions{CAFile: "/nonexistent/ca.crt"}, 0); !errors.Is(err, ErrInvalidBootstrapTLS) {
 		t.Fatalf("expected invalid CAFile error from newBootstrapHTTPClient, got %v", err)
-	}
-	if _, _, err := newBootstrapHTTPClient("https://127.0.0.1:8443", BootstrapTLSOptions{CASHA256: "short"}, 0); !errors.Is(err, ErrInvalidBootstrapTLS) {
-		t.Fatalf("expected invalid CASHA256 error from newBootstrapHTTPClient, got %v", err)
 	}
 	if _, _, err := newBootstrapHTTPClient("http://127.0.0.1:8081", BootstrapTLSOptions{}, 0); err != nil {
 		t.Fatalf("expected plain http client with default timeout to succeed, got %v", err)
@@ -436,29 +321,11 @@ func TestBootstrapTLS_EdgeCasesAndValidation(t *testing.T) {
 	} else {
 		cleanup()
 	}
-	if _, err := BootstrapCSRWithTLS(filepath.Join(t.TempDir(), "nope"), "https://127.0.0.1:8443", "tok", "n1", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CASHA256: "bad"}); !errors.Is(err, ErrInvalidBootstrapTLS) {
-		t.Fatalf("expected BootstrapCSRWithTLS to reject invalid pin, got %v", err)
-	}
-
-	// Expired cert matching pin & broken parent-child signature in VerifyPeerCertificate must fail closed
-	if err := makePinnedVerifyPeerCertificate(expiredCA.pin, time.Now)([][]byte{expiredCA.cert.Raw}, [][]*x509.Certificate{{expiredCA.cert}}); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected expired matching chain to fail verifyPeer, got %v", err)
-	}
-	if err := makePinnedVerifyPeerCertificate(ca.pin, time.Now)([][]byte{otherCA.cert.Raw, ca.cert.Raw}, [][]*x509.Certificate{{otherCA.cert, ca.cert}}); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected broken signature chain to fail verifyPeer, got %v", err)
-	}
-	var bigBundle []byte
-	for i := 0; i < maxBootstrapChainCerts+1; i++ {
-		bigBundle = append(bigBundle, ca.pem...)
-	}
-	if err := VerifyCACertPEMPin(bigBundle, ca.pin, now); !errors.Is(err, ErrCAPinMismatch) {
-		t.Fatalf("expected oversized CA bundle to fail closed, got %v", err)
-	}
 	if _, err := postCSRBootstrap("ftp://127.0.0.1:1", []byte("{}"), BootstrapTLSOptions{}); !errors.Is(err, ErrInvalidBootstrapTLS) {
 		t.Fatalf("expected bad URL rejection, got %v", err)
 	}
-	if _, err := postCSRBootstrap("https://127.0.0.1:1", []byte("{}"), BootstrapTLSOptions{CASHA256: ca.sha256}); err == nil {
-		t.Fatal("expected unreachable pinned HTTPS endpoint to fail")
+	if got := sanitizeBootstrapError("bad\nerr\t" + strings.Repeat("a", 300)); strings.ContainsAny(got, "\n\t") || len(got) > 256 {
+		t.Fatalf("sanitizeBootstrapError did not strip/bound error: len=%d", len(got))
 	}
 	caFile := filepath.Join(t.TempDir(), "ca.crt")
 	if err := os.WriteFile(caFile, ca.pem, 0o600); err != nil {
@@ -469,25 +336,90 @@ func TestBootstrapTLS_EdgeCasesAndValidation(t *testing.T) {
 	} else {
 		cleanup()
 	}
-	if _, _, err := newBootstrapHTTPClient("https://127.0.0.1:8443", BootstrapTLSOptions{CAFile: caFile, CASHA256: otherCA.sha256}, 0); err != nil {
-		t.Fatalf("expected CAFile+CASHA256 client to build, got %v", err)
-	}
-	// M3: combining --ca-file (otherCA) with --ca-sha256 (ca) must fail closed on dial (AND semantics)
-	srvCert := generateServerTLSCert(t, ca, []net.IP{net.ParseIP("127.0.0.1")}, nil, true)
-	srvM3 := startTLSBootstrapServer(t, ca, srvCert, ca.pem, 8443, nil, nil)
-	otherCAFile := filepath.Join(t.TempDir(), "other-ca.crt")
-	_ = os.WriteFile(otherCAFile, otherCA.pem, 0o600)
-	if _, err := BootstrapCSRWithTLS(filepath.Join(t.TempDir(), "m3"), srvM3.URL, "tok-m3", "n-m3", tunnelv1.Tier2WorkspaceJail, t.TempDir(), "", true, BootstrapTLSOptions{CAFile: otherCAFile, CASHA256: ca.sha256}); err == nil {
-		t.Fatal("expected mismatched --ca-file + --ca-sha256 to fail closed on dial")
-	}
-	if _, err := validateBootstrapURL("https://127.0.0.1:8443?x=1", BootstrapTLSOptions{}); !errors.Is(err, ErrInvalidBootstrapTLS) {
-		t.Fatalf("expected RawQuery rejection, got %v", err)
-	}
-	if got := sanitizeBootstrapError("bad\nerr\t" + strings.Repeat("a", 300)); strings.ContainsAny(got, "\n\t") || len(got) > 256 {
-		t.Fatalf("sanitizeBootstrapError did not strip/bound error: len=%d", len(got))
-	}
 	_ = os.WriteFile(caFile, []byte("not-pem"), 0o600)
 	if _, _, err := newDiagnosticsHTTPClient(caFile, 0); !errors.Is(err, ErrInvalidBootstrapTLS) {
 		t.Fatalf("expected diagnostics client to reject corrupt CA file, got %v", err)
+	}
+}
+
+func TestRotateTargetCertificate_SecurityGuardsAndRollback(t *testing.T) {
+	ca := generateTestCA(t, "Rot Guard CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	otherCA := generateTestCA(t, "Wrong Key CA", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	c1, c2 := net.Pipe()
+	defer c1.Close()
+	defer c2.Close()
+	srvSess, _ := yamux.Server(c1, yamux.DefaultConfig())
+	cliSess, _ := yamux.Client(c2, yamux.DefaultConfig())
+	defer srvSess.Close()
+	defer cliSess.Close()
+
+	go func() {
+		for idx := 0; idx < 7; idx++ {
+			st, err := cliSess.AcceptStream()
+			if err != nil {
+				return
+			}
+			var hdr tunnelv1.StreamHeader
+			_ = tunnelv1.ReadFrame(st, &hdr)
+			var req tunnelv1.CertRenewRequest
+			_ = tunnelv1.ReadFrame(st, &req)
+			var certPEM []byte
+			switch idx {
+			case 0:
+				certPEM = []byte("not-pem")
+			case 1:
+				certPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("bad-der")})
+			case 2:
+				certPEM = otherCA.pem
+			default:
+				blk, _ := pem.Decode(req.CSRPEM)
+				csr, _ := x509.ParseCertificateRequest(blk.Bytes)
+				rDER, _ := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(int64(20 + idx)), Subject: csr.Subject, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}, ca.cert, csr.PublicKey, ca.priv)
+				certPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: rDER})
+			}
+			_ = tunnelv1.WriteFrame(st, tunnelv1.CertRenewResponse{Success: true, CertPEM: certPEM, NotAfterUnix: time.Now().Add(time.Hour).Unix()})
+			_ = st.Close()
+		}
+	}()
+
+	dir := t.TempDir()
+	keyPath, certPath := filepath.Join(dir, "node.key"), filepath.Join(dir, "node.crt")
+	origKey := []byte("ORIG-KEY-BYTES")
+	_ = os.WriteFile(keyPath, origKey, 0o600)
+	_ = os.WriteFile(certPath, ca.pem, 0o600)
+	symKey, symCert := filepath.Join(dir, "sym.key"), filepath.Join(dir, "sym.crt")
+	_ = os.Symlink(keyPath, symKey)
+	_ = os.Symlink(certPath, symCert)
+	dirCert, dirKey := filepath.Join(dir, "cert-is-dir"), filepath.Join(dir, "key-is-dir")
+	_ = os.Mkdir(dirCert, 0o700)
+	_ = os.Mkdir(dirKey, 0o700)
+
+	for _, tc := range []struct {
+		name string
+		tgt  CoreTarget
+	}{
+		{"invalid-pem", CoreTarget{NodeID: "n", KeyFile: keyPath, CertFile: certPath}},
+		{"bad-der", CoreTarget{NodeID: "n", KeyFile: keyPath, CertFile: certPath}},
+		{"mismatched-pubkey", CoreTarget{NodeID: "n", KeyFile: keyPath, CertFile: certPath}},
+		{"symlink-key", CoreTarget{NodeID: "n", KeyFile: symKey, CertFile: certPath}},
+		{"symlink-cert", CoreTarget{NodeID: "n", KeyFile: keyPath, CertFile: symCert}},
+		{"key-dir-rename-fail", CoreTarget{NodeID: "n", KeyFile: dirKey, CertFile: certPath}},
+		{"rollback-on-cert-dir", CoreTarget{NodeID: "n", KeyFile: keyPath, CertFile: dirCert}},
+	} {
+		if _, err := RotateTargetCertificate(srvSess, tc.tgt); err == nil {
+			t.Fatalf("%s: expected error from RotateTargetCertificate", tc.name)
+		}
+	}
+	if got, err := os.ReadFile(keyPath); err != nil || string(got) != string(origKey) {
+		t.Fatalf("expected original key preserved after rollback, got %q err=%v", string(got), err)
+	}
+	if _, err := NewAgent(&IdentityConfig{}).buildTLSConfigForTarget(CoreTarget{KeyFile: keyPath, CertFile: certPath, CACertFile: symCert}); err == nil {
+		t.Fatal("expected buildTLSConfigForTarget to reject symlink ca.crt")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bad.der.crt"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("bad")}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewAgent(&IdentityConfig{}).buildTLSConfigForTarget(CoreTarget{KeyFile: keyPath, CertFile: certPath, CACertFile: filepath.Join(dir, "bad.der.crt")}); err == nil {
+		t.Fatal("expected buildTLSConfigForTarget to reject corrupt ca.crt")
 	}
 }

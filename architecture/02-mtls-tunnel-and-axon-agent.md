@@ -15,12 +15,13 @@ Synapse does not use static shared passwords for server connectivity. Instead, i
 3. **Local Key Generation & Verified CSR Exchange:**
    - The Muscle server generates its private key pair (`node.key`, mode `0600`) **exclusively locally** on the target host.
    - Via `POST /api/v1/bootstrap/csr` on the public enrollment listener (`:8081`), `axon` sends only a **Certificate Signing Request (CSR)** together with the one-time token (`SYNAPSE_JOIN_TOKEN`).
-   - On `https://` bootstrap URLs (`R18`, `agents/axon/internal/tunnel/tls_verify.go`), `axon` verifies the Core endpoint with TLS 1.2+, `Proxy: nil`, disabled redirects, and `x509.SystemCertPool()` WebPKI roots, plus optional `--ca-file` (`SYNAPSE_CA_FILE`, regular non-symlink PEM `<= 2 MiB`) and constant-time `--ca-sha256` (`SYNAPSE_CA_SHA256`, validating both the TLS peer chain and returned `CACertPEM` with self-signature checks when issuer equals subject and `IsCA` enforcement on multi-cert bundles; single-cert `IsCA` hardening tracked as follow-up; combining both enforces intersection `AND` validation, and zero production `InsecureSkipVerify: true` remains). Unpinned plain `http://` is permitted only for loopback tests and isolated container labs.
-   - The Gateway invalidates the token immediately upon first use, signs the client certificate (`node.crt`, mode `0600` on initial enrollment; note: automatic renewal `RotateTargetCertificate` in `diagnostics.go:355` currently writes `0644` and `internal/gateway/pki/pki.go:223-225` still accepts `req.Tier` overrides — both tracked as owner-authorized Go follow-ups, whereas `internal/gatewayembed` enforces `403` on tier escalation) with the Root CA, and encodes the authorized `Autonomy Tier` in the certificate metadata.
+   - On `https://` bootstrap URLs (`R18`, `agents/axon/internal/tunnel/{tls_verify,tls_verify_pin}.go`), `axon` verifies the Core endpoint with TLS 1.2+, `Proxy: nil`, disabled redirects, and `x509.SystemCertPool()` WebPKI roots, plus optional `--ca-file` (`SYNAPSE_CA_FILE`, regular non-symlink PEM `<= 2 MiB`) and constant-time `--ca-sha256` (`SYNAPSE_CA_SHA256`, validating both the TLS peer chain and returned `CACertPEM` with self-signature checks when issuer equals subject and `BasicConstraintsValid && IsCA` enforcement on both single- and multi-certificate `CACertPEM` bundles; `extractVerifiedPinnedCert` enforces `IsCA` before sending any HTTP request; combining both enforces intersection `AND` validation, and zero production `InsecureSkipVerify: true` remains). Unpinned plain `http://` is accepted by `validateBootstrapURL` when neither `--ca-file` nor `--ca-sha256` is set and is intended strictly for loopback tests and isolated container labs (no host restriction is enforced in code).
+   - `SignNodeCSR` (`internal/gateway/pki/pki.go`) validates the join token (existence, unused, unexpired), rejects explicit mismatched `req.Tier` values fail-closed with `ErrTierMismatch` (HTTP `403 Forbidden` in `apps/core-gateway/enrollment_mux.go` with generic `401` on non-active/invalid tokens and `413` above `1 MiB`; `internal/gatewayembed/enroll_mux.go` enforces the same `403` via its own `ListTokens()` check under `tokenMu` before calling `SignNodeCSR`), validates CSR PEM/DER/key strength/signature outside `a.mu`, reserves the token atomically before signing, and rolls back only on signing error. `ListTokens()` returns shallow copies. Both initial enrollment (`identity.go`) and automatic renewal (`RotateTargetCertificate` in `diagnostics.go`, verifying cert/key match with atomic `0600` temp-file writes, symlink refusal, and key rollback on rename failure) write `node.crt` and `node.key` with mode `0600`.
    - **Legacy Filename Compatibility:** Existing `config.json` files and `agents/axon/internal/updater` tests referencing custom `client.crt` / `client.key` paths continue to be preserved by `LoadIdentity` and the A/B updater.
 4. **Real-Time Certificate Revocation (`CRL.json`) & Auto-Rotation (`StreamTypeCertRenew`):**
-   - Revoked certificate serial numbers are persisted in `CRL.json` (`RevokeCertSerial`, `IsCertRevoked`) and checked during every TLS 1.3 handshake (`VerifyPeerCertificate`), with instant eviction of active Yamux sessions (`EvictNode`).
-   - Before certificate expiry (`< 30` days remaining), `axon` rotates its X.509 client certificate seamlessly over `StreamTypeCertRenew`.
+   - Revoked certificate serial numbers are persisted atomically to `CRL.json` (`internal/gateway/pki/crl.go`: regular-file/symlink pre-check across both paths, same-directory temp file `0600`, `Sync()`, `Close()`, `os.Rename`, best-effort parent-dir `fsync`, and merging `loadCRL()` capped at `8 MiB`) via `RevokeCertSerial` / `RevokeNode` (in-memory revocation remains active on disk write failure) and checked during every TLS 1.3 handshake (`VerifyPeerCertificate`), with instant eviction of active Yamux sessions (`EvictNode`).
+   - On tunnel connect (`connectAndServeTarget` in `tunnel.go`), when certificate expiry is `< 30` days away, `axon` requests renewal over `StreamTypeCertRenew` (`node.crt` and `node.key` written with mode `0600`; periodic timer and error logging tracked as locked-path follow-up).
+   - `axon debug` / `axon doctor` (`RunDiagnostics` in `agents/axon/internal/tunnel/diagnostics.go`) probes `/healthz` with a per-target TLS 1.2+ HTTP client (`ca.crt` plus system roots) and always verifies mTLS 1.3 reachability directly via `buildTLSConfigForTarget` (reusing `ReadRegularCAFile`, no `/api/v1/nodes` probe on `:8081`).
 
 ---
 
@@ -39,13 +40,13 @@ Once `axon` holds `ca.crt`, `node.crt`, and `node.key` (mode `0600`), the agent 
 
 ## 3. Ephemeral PTY Garbage Collection (`pty_discovery.go`)
 
-To ensure automated background probes, health checks, and one-shot deployments never leave orphaned shell processes (`bash`/`sh`) on the Muscle server, `IsEphemeralSessionID` in `agents/axon/internal/pty/pty_discovery.go` classifies temporary sessions by prefix:
+To ensure automated background probes, health checks, and one-shot deployments never leave orphaned shell processes (`bash`/`sh`) on the Muscle server, `IsEphemeralSessionID` in `agents/axon/internal/pty/pty_discovery.go` classifies temporary sessions by prefix (`ephemeralPrefixes`, 21 exact entries):
 
 - **Automatically Reaped One-Shot Prefixes:**
-  - `probe-`, `link-probe-`, `service-logs-`, `deep-search-` (live health checks, log inspector & forensic search)
-  - `cron-`, `heal-`, `self-heal-`, `chaos-`, `secops-` (cron runbooks, self-healing & intrusion radar)
-  - `chk-`, `bkp-`, `bp-`, `gitops-`, `sqlite-` (checkpoints, backups, blueprints, GitOps & SQLite studio)
-  - `hot-reload-`, `fw-`, `svc-cleanup-`, `sys-update-`, `mesh-`, `custom-svc-` (hot-reload, firewall sync, teardown, OTA update & service mesh)
+  - `offsite-bkp-`, `offsite-restore-`, `chaos-resilience-`, `cron-runner-` (offsite backups, chaos drills & cron jobs)
+  - `service-logs-`, `probe-`, `security-radar-`, `db-explorer-`, `deep-search-`, `link-probe-` (logs, probes, security radar & forensic search)
+  - `checkpoint-`, `ota-`, `gitops-`, `blueprint-`, `self-heal-` (checkpoints, OTA updates, GitOps, blueprints & self-healing)
+  - `hot-reload-`, `fw-`, `svc-cleanup-`, `sys-update-`, `mesh-`, `custom-svc-` (hot-reload, firewall sync, teardown, system updates & service mesh)
 - **Persistent Operator Sessions:**
   - Sessions such as `default-<project_id>` or interactive WebUI terminals persist across individual commands so working directories (`cd`) and environment variables are preserved.
 
@@ -53,8 +54,8 @@ To ensure automated background probes, health checks, and one-shot deployments n
 
 ## 4. Deterministic Self-Lockout Guard (`agents/axon/internal/guard`)
 
-Even in `TIER_1_UNLEASHED` mode, `axon` deterministically validates every command before execution to prevent self-sabotage (`ERR_SELF_PROTECTION_VIOLATION`):
+Even in `TIER_1_UNLEASHED` mode, `axon` deterministically validates every command before execution to prevent self-sabotage (returning `"Self-Lockout Guardrail: ..."` messages):
 
 1. **Process & Service Self-Protection:** Blocks `kill`/`pkill` targeting the `axon` PID as well as `systemctl stop/disable/mask axon` (including flag-reordered invocations) and `sshd`.
-2. **Firewall Anti-Lockout:** Blocks `ufw`/`iptables`/`nftables`/`ip link` commands that would sever the outbound mTLS tunnel to the Core Gateway or disable loopback traffic.
-3. **Destructive Root Protection:** Blocks destructive filesystem commands targeting the root filesystem (`rm -rf /`, `mkfs` on mounted system partitions).
+2. **Firewall Anti-Lockout:** Blocks `ufw`, `iptables`, `nft flush ruleset`, and `ip link set ... down` patterns targeting common NIC/VPN interfaces (`eth0`, `ens*`, `enp*s*`, `wg*`, `tailscale*`, `netbird*`, `wt*`; blocking `nftables` spelling and `lo` tracked as a follow-up outside Wave 3H).
+3. **Destructive Root Protection:** Blocks destructive filesystem commands targeting the root filesystem (`rm -rf /`, `rm -rf /*`, `--no-preserve-root`; `mkfs` agent-side guard tracked as a follow-up outside Wave 3H).

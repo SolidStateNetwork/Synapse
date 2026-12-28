@@ -7,10 +7,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -102,63 +100,38 @@ func RunDiagnostics(configDir string) DiagnosticReport {
 		if cliErr != nil {
 			tRep["http_error"] = cliErr.Error()
 			rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] build HTTP TLS client: %v", t.Name, cliErr))
-		} else if resp, err := httpCli.Get(healthURL); err == nil {
-			_ = resp.Body.Close()
-			httpOK = resp.StatusCode == http.StatusOK
-			httpLat = time.Since(startHTTP).Round(time.Millisecond).String()
-			tRep["http_status"] = resp.StatusCode
-			tRep["http_latency"] = httpLat
 		} else {
-			tRep["http_error"] = err.Error()
-			rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] GET %s failed: %v", t.Name, healthURL, err))
-		}
-		tRep["http_reachable"] = httpOK
-
-		// Test mTLS 1.3 Handshake or active Yamux session
-		alreadyConnected := false
-		mtlsOK := false
-		cipherSuite := ""
-		if httpCli != nil {
-			nodesURL := strings.TrimRight(t.CoreHTTP, "/") + "/api/v1/nodes"
-			if resp, err := httpCli.Get(nodesURL); err == nil {
-				if resp.StatusCode == http.StatusOK {
-					var body struct {
-						Nodes []struct {
-							NodeID string `json:"node_id"`
-							Online bool   `json:"online"`
-						} `json:"nodes"`
-					}
-					_ = json.NewDecoder(io.LimitReader(resp.Body, maxBootstrapRespBytes)).Decode(&body)
-					for _, n := range body.Nodes {
-						if n.NodeID == t.NodeID && n.Online {
-							alreadyConnected = true
-							mtlsOK = true
-							cipherSuite = "TLS_AES_128_GCM_SHA256 (active Yamux session)"
-							break
-						}
-					}
-				}
+			if resp, err := httpCli.Get(healthURL); err == nil {
 				_ = resp.Body.Close()
+				httpOK = resp.StatusCode == http.StatusOK
+				httpLat = time.Since(startHTTP).Round(time.Millisecond).String()
+				tRep["http_status"] = resp.StatusCode
+				tRep["http_latency"] = httpLat
+			} else {
+				tRep["http_error"] = err.Error()
+				rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] GET %s failed: %v", t.Name, healthURL, err))
 			}
 			closePool()
 		}
+		tRep["http_reachable"] = httpOK
 
-		if !alreadyConnected {
-			if tlsCfg, err := agent.buildTLSConfigForTarget(t); err == nil {
-				dialer := &net.Dialer{Timeout: 5 * time.Second}
-				if conn, err := tls.DialWithDialer(dialer, "tcp", t.CoreGateway, tlsCfg); err == nil {
-					state := conn.ConnectionState()
-					mtlsOK = state.HandshakeComplete
-					cipherSuite = tls.CipherSuiteName(state.CipherSuite)
-					_ = conn.Close()
-				} else {
-					tRep["mtls_error"] = err.Error()
-					rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] mTLS dial %s failed: %v", t.Name, t.CoreGateway, err))
-				}
+		// Test mTLS 1.3 Handshake directly via configured target identity
+		mtlsOK := false
+		cipherSuite := ""
+		if tlsCfg, err := agent.buildTLSConfigForTarget(t); err == nil {
+			dialer := &net.Dialer{Timeout: 5 * time.Second}
+			if conn, err := tls.DialWithDialer(dialer, "tcp", t.CoreGateway, tlsCfg); err == nil {
+				state := conn.ConnectionState()
+				mtlsOK = state.HandshakeComplete
+				cipherSuite = tls.CipherSuiteName(state.CipherSuite)
+				_ = conn.Close()
 			} else {
 				tRep["mtls_error"] = err.Error()
-				rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] build TLS config: %v", t.Name, err))
+				rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] mTLS dial %s failed: %v", t.Name, t.CoreGateway, err))
 			}
+		} else {
+			tRep["mtls_error"] = err.Error()
+			rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] build TLS config: %v", t.Name, err))
 		}
 
 		tRep["mtls_handshake_ok"] = mtlsOK
@@ -220,7 +193,7 @@ func (a *Agent) buildTLSConfigForTarget(target CoreTarget) (*tls.Config, error) 
 	if err != nil {
 		return nil, fmt.Errorf("load client keypair (%s, %s): %w", target.CertFile, target.KeyFile, err)
 	}
-	caPEM, err := os.ReadFile(target.CACertFile)
+	caPEM, err := ReadRegularCAFile(target.CACertFile)
 	if err != nil {
 		return nil, fmt.Errorf("read CA cert %s: %w", target.CACertFile, err)
 	}
@@ -347,20 +320,83 @@ func RotateTargetCertificate(session *yamux.Session, target CoreTarget) (time.Ti
 		return time.Time{}, fmt.Errorf("gateway rejected cert renewal: %s", resp.Error)
 	}
 
-	tmpKey := target.KeyFile + ".tmp"
-	tmpCert := target.CertFile + ".tmp"
-	if err := os.WriteFile(tmpKey, keyPEM, 0o600); err != nil {
+	certBlock, _ := pem.Decode(resp.CertPEM)
+	if certBlock == nil || certBlock.Type != "CERTIFICATE" {
+		return time.Time{}, fmt.Errorf("gateway returned invalid certificate PEM")
+	}
+	parsedCert, err := x509.ParseCertificate(certBlock.Bytes)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse renewed certificate: %w", err)
+	}
+	certPub, ok := parsedCert.PublicKey.(*ecdsa.PublicKey)
+	if !ok || !privKey.PublicKey.Equal(certPub) {
+		return time.Time{}, fmt.Errorf("renewed certificate public key does not match generated key")
+	}
+	oldKeyMode := os.FileMode(0o600)
+	if st, sErr := os.Lstat(target.KeyFile); sErr == nil {
+		if st.Mode()&os.ModeSymlink != 0 {
+			return time.Time{}, fmt.Errorf("refuse symlink target key path %s", target.KeyFile)
+		}
+		oldKeyMode = st.Mode().Perm()
+	}
+	if st, sErr := os.Lstat(target.CertFile); sErr == nil && st.Mode()&os.ModeSymlink != 0 {
+		return time.Time{}, fmt.Errorf("refuse symlink target cert path %s", target.CertFile)
+	}
+	oldKeyBytes, oldKeyErr := os.ReadFile(target.KeyFile)
+	tmpKey, err := writeAtomic0600Temp(filepath.Dir(target.KeyFile), ".axon-key.*.tmp", keyPEM)
+	if err != nil {
 		return time.Time{}, fmt.Errorf("write temp key: %w", err)
 	}
-	if err := os.WriteFile(tmpCert, resp.CertPEM, 0o644); err != nil {
+	tmpCert, err := writeAtomic0600Temp(filepath.Dir(target.CertFile), ".axon-cert.*.tmp", resp.CertPEM)
+	if err != nil {
 		_ = os.Remove(tmpKey)
 		return time.Time{}, fmt.Errorf("write temp cert: %w", err)
 	}
 	if err := os.Rename(tmpKey, target.KeyFile); err != nil {
+		_ = os.Remove(tmpKey)
+		_ = os.Remove(tmpCert)
 		return time.Time{}, fmt.Errorf("rename key: %w", err)
 	}
 	if err := os.Rename(tmpCert, target.CertFile); err != nil {
+		_ = os.Remove(tmpCert)
+		if oldKeyErr == nil {
+			if rbTmp, rbErr := writeAtomic0600Temp(filepath.Dir(target.KeyFile), ".axon-key-rb.*.tmp", oldKeyBytes); rbErr == nil {
+				_ = os.Chmod(rbTmp, oldKeyMode)
+				_ = os.Rename(rbTmp, target.KeyFile)
+			}
+		}
 		return time.Time{}, fmt.Errorf("rename cert: %w", err)
 	}
 	return time.Unix(resp.NotAfterUnix, 0).UTC(), nil
+}
+
+func writeAtomic0600Temp(dir, pattern string, data []byte) (name string, retErr error) {
+	f, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	name = f.Name()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = f.Close()
+		}
+		if retErr != nil {
+			_ = os.Remove(name)
+		}
+	}()
+	if err := f.Chmod(0o600); err != nil {
+		return "", err
+	}
+	if _, err := f.Write(data); err != nil {
+		return "", err
+	}
+	if err := f.Sync(); err != nil {
+		return "", err
+	}
+	closed = true
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	return name, nil
 }

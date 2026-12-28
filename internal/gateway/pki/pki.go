@@ -1,14 +1,18 @@
 package pki
 
 import (
+	"bytes"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -19,6 +23,9 @@ import (
 
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 )
+
+// ErrTierMismatch indicates the CSR bootstrap request asked for an autonomy tier different from the join token's bound tier.
+var ErrTierMismatch = errors.New("requested autonomy tier does not match join token tier")
 
 // JoinTokenEntry represents a one-time CSR bootstrap token.
 type JoinTokenEntry struct {
@@ -190,55 +197,87 @@ func (a *Authority) CreateJoinToken(projectID string, tier tunnelv1.AutonomyTier
 	return entry
 }
 
-// ListTokens returns all issued tokens.
+// ListTokens returns shallow copies of all issued tokens so callers cannot race SignNodeCSR.
 func (a *Authority) ListTokens() []*JoinTokenEntry {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := make([]*JoinTokenEntry, 0, len(a.tokens))
 	for _, t := range a.tokens {
-		out = append(out, t)
+		if t == nil {
+			continue
+		}
+		cp := *t
+		out = append(out, &cp)
 	}
 	return out
+}
+
+func validateCSRAndKey(csrPEM []byte) (*x509.CertificateRequest, error) {
+	block, rest := pem.Decode(csrPEM)
+	if block == nil || block.Type != "CERTIFICATE REQUEST" || len(bytes.TrimSpace(rest)) != 0 {
+		return nil, fmt.Errorf("invalid CSR PEM payload")
+	}
+	csr, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("parse CSR: %w", err)
+	}
+	switch pub := csr.PublicKey.(type) {
+	case *ecdsa.PublicKey:
+		if pub.Curve == nil || pub.Curve.Params().BitSize < 256 {
+			return nil, fmt.Errorf("parse CSR: ECDSA key must be at least 256 bits")
+		}
+	case ed25519.PublicKey:
+	case *rsa.PublicKey:
+		if pub.N == nil || pub.N.BitLen() < 2048 || pub.N.BitLen() > 4096 {
+			return nil, fmt.Errorf("parse CSR: RSA key must be between 2048 and 4096 bits")
+		}
+	default:
+		return nil, fmt.Errorf("parse CSR: unsupported public key algorithm")
+	}
+	if err := csr.CheckSignature(); err != nil {
+		return nil, fmt.Errorf("CSR signature verification failed: %w", err)
+	}
+	return csr, nil
+}
+
+func (a *Authority) checkActiveTokenLocked(token string, reqTier tunnelv1.AutonomyTier) (*JoinTokenEntry, error) {
+	entry, ok := a.tokens[token]
+	if !ok {
+		return nil, fmt.Errorf("invalid or unknown join token")
+	}
+	if entry.Used {
+		return nil, fmt.Errorf("join token has already been consumed by node %q", entry.UsedBy)
+	}
+	if time.Now().After(entry.ExpiresAt) {
+		return nil, fmt.Errorf("join token expired at %s", entry.ExpiresAt.Format(time.RFC3339))
+	}
+	if reqTier != "" && reqTier != tunnelv1.AutonomyTierUnspecified && reqTier != entry.Tier {
+		return nil, ErrTierMismatch
+	}
+	return entry, nil
 }
 
 // SignNodeCSR validates the one-time join token and signs the Axon node's X.509 CSR.
 func (a *Authority) SignNodeCSR(req tunnelv1.CSRBootstrapRequest) (certPEM []byte, assignedTier tunnelv1.AutonomyTier, projectID string, err error) {
 	a.mu.Lock()
-	entry, ok := a.tokens[req.JoinToken]
-	if !ok {
+	entry, err := a.checkActiveTokenLocked(req.JoinToken, req.Tier)
+	if err != nil {
 		a.mu.Unlock()
-		return nil, "", "", fmt.Errorf("invalid or unknown join token")
+		return nil, "", "", err
 	}
-	if entry.Used {
-		a.mu.Unlock()
-		return nil, "", "", fmt.Errorf("join token has already been consumed by node %q", entry.UsedBy)
-	}
-	if time.Now().After(entry.ExpiresAt) {
-		a.mu.Unlock()
-		return nil, "", "", fmt.Errorf("join token expired at %s", entry.ExpiresAt.Format(time.RFC3339))
-	}
-	entry.Used = true
-	entry.UsedBy = req.NodeID
 	assignedTier = entry.Tier
-	if req.Tier != "" && req.Tier != tunnelv1.AutonomyTierUnspecified {
-		assignedTier = req.Tier
-	}
 	projectID = entry.ProjectID
 	a.mu.Unlock()
 
-	block, _ := pem.Decode(req.CSRPerm)
-	if block == nil {
-		return nil, "", "", fmt.Errorf("invalid CSR PEM payload")
-	}
-	csr, err := x509.ParseCertificateRequest(block.Bytes)
+	// Perform CPU-intensive CSR validation and cert signing outside a.mu (CACert/CAKey are immutable).
+	csr, err := validateCSRAndKey(req.CSRPerm)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("parse CSR: %w", err)
+		return nil, "", "", err
 	}
-	if err := csr.CheckSignature(); err != nil {
-		return nil, "", "", fmt.Errorf("CSR signature verification failed: %w", err)
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, "", "", fmt.Errorf("generate certificate serial: %w", err)
 	}
-
-	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	var localities []string
 	if projectID != "" {
 		localities = []string{projectID}
@@ -257,14 +296,25 @@ func (a *Authority) SignNodeCSR(req tunnelv1.CSRBootstrapRequest) (certPEM []byt
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	}
-
 	der, err := x509.CreateCertificate(rand.Reader, clientTmpl, a.CACert, csr.PublicKey, a.CAKey)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("sign client certificate: %w", err)
 	}
 
-	certPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	return certPEM, assignedTier, projectID, nil
+	// Re-acquire a.mu to atomically consume the token; reject if consumed concurrently during signing.
+	a.mu.Lock()
+	entry, err = a.checkActiveTokenLocked(req.JoinToken, req.Tier)
+	if err != nil {
+		a.mu.Unlock()
+		return nil, "", "", err
+	}
+	entry.Used = true
+	entry.UsedBy = req.NodeID
+	assignedTier = entry.Tier
+	projectID = entry.ProjectID
+	a.mu.Unlock()
+
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), assignedTier, projectID, nil
 }
 
 // ServerTLSConfig returns the strict mTLS configuration requiring a valid client certificate signed by the Synapse Root CA

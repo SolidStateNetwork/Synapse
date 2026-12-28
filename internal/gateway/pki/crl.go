@@ -4,11 +4,14 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
+
+const maxCRLFileBytes = 8 * 1024 * 1024
 
 // RevokedCertEntry records a revoked client certificate serial or node ID in CRL.json.
 type RevokedCertEntry struct {
@@ -41,9 +44,19 @@ func (a *Authority) loadCRL() {
 		a.revokedNodes = make(map[string]*RevokedCertEntry)
 	}
 
+	// Merge valid entries across all CRL paths so an empty or stale primary file never hides a revocation.
 	for _, p := range a.crlFilePaths() {
-		raw, err := os.ReadFile(p)
+		linfo, err := os.Lstat(p)
+		if err != nil || !linfo.Mode().IsRegular() || linfo.Size() <= 0 || linfo.Size() > maxCRLFileBytes {
+			continue
+		}
+		f, err := os.Open(p)
 		if err != nil {
+			continue
+		}
+		raw, err := io.ReadAll(io.LimitReader(f, maxCRLFileBytes+1))
+		_ = f.Close()
+		if err != nil || len(raw) > maxCRLFileBytes {
 			continue
 		}
 		var doc crlDocument
@@ -61,11 +74,75 @@ func (a *Authority) loadCRL() {
 				a.revokedNodes[n] = entry
 			}
 		}
-		return
 	}
 }
 
+func checkCRLTargetRegular(targetPath string) error {
+	linfo, err := os.Lstat(targetPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("stat CRL path %s: %w", targetPath, err)
+	}
+	if linfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refuse symlink CRL path %s", targetPath)
+	}
+	if !linfo.Mode().IsRegular() {
+		return fmt.Errorf("refuse non-regular CRL path %s", targetPath)
+	}
+	return nil
+}
+
+func writeCRLAtomic0600(targetPath string, payload []byte) (retErr error) {
+	if err := checkCRLTargetRegular(targetPath); err != nil {
+		return err
+	}
+	dir := filepath.Dir(targetPath)
+	tmpFile, err := os.CreateTemp(dir, ".CRL.json.*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp CRL file in %s: %w", dir, err)
+	}
+	tmpName := tmpFile.Name()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = tmpFile.Close()
+		}
+		if retErr != nil {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmpFile.Chmod(0o600); err != nil {
+		return fmt.Errorf("chmod temp CRL %s: %w", tmpName, err)
+	}
+	if _, err := tmpFile.Write(payload); err != nil {
+		return fmt.Errorf("write temp CRL %s: %w", tmpName, err)
+	}
+	if err := tmpFile.Sync(); err != nil {
+		return fmt.Errorf("sync temp CRL %s: %w", tmpName, err)
+	}
+	closed = true
+	if err := tmpFile.Close(); err != nil {
+		return fmt.Errorf("close temp CRL %s: %w", tmpName, err)
+	}
+	if err := os.Rename(tmpName, targetPath); err != nil {
+		return fmt.Errorf("rename temp CRL to %s: %w", targetPath, err)
+	}
+	if dirF, err := os.Open(dir); err == nil {
+		_ = dirF.Sync()
+		_ = dirF.Close()
+	}
+	return nil
+}
+
 func (a *Authority) saveCRLLocked() error {
+	paths := a.crlFilePaths()
+	for _, p := range paths {
+		if err := checkCRLTargetRegular(p); err != nil {
+			return fmt.Errorf("write CRL %s: %w", p, err)
+		}
+	}
 	seen := make(map[string]bool)
 	entries := make([]*RevokedCertEntry, 0, len(a.revokedSerials)+len(a.revokedNodes))
 	for _, e := range a.revokedSerials {
@@ -91,8 +168,8 @@ func (a *Authority) saveCRLLocked() error {
 	if err != nil {
 		return fmt.Errorf("marshal CRL: %w", err)
 	}
-	for _, p := range a.crlFilePaths() {
-		if err := os.WriteFile(p, payload, 0o600); err != nil {
+	for _, p := range paths {
+		if err := writeCRLAtomic0600(p, payload); err != nil {
 			return fmt.Errorf("write CRL %s: %w", p, err)
 		}
 	}

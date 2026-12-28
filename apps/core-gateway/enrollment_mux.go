@@ -2,15 +2,41 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/hub"
 	"github.com/SolidStateNetwork/Synapse/internal/gateway/pki"
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 )
+
+func sanitizeEnrollLog(raw string) string {
+	var b strings.Builder
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f {
+			b.WriteByte(' ')
+		} else {
+			b.WriteRune(r)
+		}
+		if b.Len() >= 256 {
+			break
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func hasEnrollControlChar(raw string) bool {
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
+}
 
 func registerEnrollmentRoutes(
 	mux *http.ServeMux,
@@ -44,28 +70,57 @@ func registerEnrollmentRoutes(
 			return
 		}
 		start := time.Now()
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		var req tunnelv1.CSRBootstrapRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, tunnelv1.CSRBootstrapResponse{
+					Success: false,
+					Error:   "request body too large",
+				})
+				return
+			}
 			writeJSON(w, http.StatusBadRequest, tunnelv1.CSRBootstrapResponse{
 				Success: false,
 				Error:   fmt.Sprintf("invalid JSON: %v", err),
 			})
 			return
 		}
-		certPEM, tier, projectID, err := authority.SignNodeCSR(req)
-		if err != nil {
-			nodeHub.RecordEvent("bootstrap", req.NodeID, fmt.Sprintf("CSR bootstrap rejected: %v", err), time.Since(start).Milliseconds(), nil)
-			writeJSON(w, http.StatusUnauthorized, tunnelv1.CSRBootstrapResponse{
+		if hasEnrollControlChar(req.NodeID) || hasEnrollControlChar(req.JoinToken) {
+			writeJSON(w, http.StatusBadRequest, tunnelv1.CSRBootstrapResponse{
 				Success: false,
-				Error:   err.Error(),
+				Error:   "control characters rejected",
 			})
 			return
 		}
-		if projectID != "" {
+		certPEM, tier, projectID, err := authority.SignNodeCSR(req)
+		if err != nil {
+			safeNode := sanitizeEnrollLog(req.NodeID)
+			log.Printf("[core-gateway] CSR bootstrap rejected for node %q: %s", safeNode, sanitizeEnrollLog(err.Error()))
+			if nodeHub != nil {
+				nodeHub.RecordEvent("bootstrap", safeNode, "CSR bootstrap rejected", time.Since(start).Milliseconds(), nil)
+			}
+			if errors.Is(err, pki.ErrTierMismatch) {
+				writeJSON(w, http.StatusForbidden, tunnelv1.CSRBootstrapResponse{
+					Success: false,
+					Error:   pki.ErrTierMismatch.Error(),
+				})
+				return
+			}
+			writeJSON(w, http.StatusUnauthorized, tunnelv1.CSRBootstrapResponse{
+				Success: false,
+				Error:   "unauthorized bootstrap request",
+			})
+			return
+		}
+		if projectID != "" && nodeHub != nil {
 			nodeHub.EnsureNodeAssignedToProject(projectID, req.NodeID, tier)
 		}
 		log.Printf("[core-gateway] signed X.509 mTLS certificate for node %q (tier=%s, project=%s)", req.NodeID, tier, projectID)
-		nodeHub.RecordEvent("bootstrap", req.NodeID, fmt.Sprintf("Signed X.509 mTLS cert (tier=%s, project=%s)", tier, projectID), time.Since(start).Milliseconds(), nil)
+		if nodeHub != nil {
+			nodeHub.RecordEvent("bootstrap", req.NodeID, fmt.Sprintf("Signed X.509 mTLS cert (tier=%s, project=%s)", tier, projectID), time.Since(start).Milliseconds(), nil)
+		}
 		writeJSON(w, http.StatusOK, tunnelv1.CSRBootstrapResponse{
 			Success:    true,
 			NodeID:     req.NodeID,

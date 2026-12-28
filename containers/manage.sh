@@ -58,11 +58,11 @@ docker_core_token_ready() {
 }
 
 docker_muscle_has_cert() {
-  if docker exec synapse-muscle sh -c 'test -s /etc/axon/config.json && test -s /etc/axon/node.crt' >/dev/null 2>&1; then
+  if docker exec synapse-muscle sh -c 'test -s /etc/axon/config.json && test -s /etc/axon/node.crt && test -s /etc/axon/node.key && test -s /etc/axon/ca.crt' >/dev/null 2>&1; then
     return 0
   fi
   SYNAPSE_JOIN_TOKEN="" docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" run --rm --no-deps \
-    --entrypoint /bin/sh synapse-muscle -c 'test -s /etc/axon/config.json && test -s /etc/axon/node.crt' >/dev/null 2>&1
+    --entrypoint /bin/sh synapse-muscle -c 'test -s /etc/axon/config.json && test -s /etc/axon/node.crt && test -s /etc/axon/node.key && test -s /etc/axon/ca.crt' >/dev/null 2>&1
 }
 
 mint_docker_join_token() {
