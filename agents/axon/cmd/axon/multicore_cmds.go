@@ -15,6 +15,55 @@ import (
 	tunnelv1 "github.com/SolidStateNetwork/Synapse/proto"
 )
 
+func bindBootstrapTLSFlags(fsFlags *flag.FlagSet) (*string, *string) {
+	caFile := fsFlags.String("ca-file", "", "Optional PEM CA certificate file for HTTPS Core bootstrap (env SYNAPSE_CA_FILE)")
+	caSHA256 := fsFlags.String("ca-sha256", "", "Optional 64-hex SHA-256 CA certificate fingerprint for HTTPS Core bootstrap pinning (env SYNAPSE_CA_SHA256)")
+	return caFile, caSHA256
+}
+
+func resolveBootstrapTLSFlags(fsFlags *flag.FlagSet, caFileFlag, caSHA256Flag *string) (tunnel.BootstrapTLSOptions, error) {
+	var visitedFile, visitedSHA bool
+	fsFlags.Visit(func(f *flag.Flag) {
+		if f.Name == "ca-file" {
+			visitedFile = true
+		}
+		if f.Name == "ca-sha256" {
+			visitedSHA = true
+		}
+	})
+	var opts tunnel.BootstrapTLSOptions
+	if visitedFile {
+		val := strings.TrimSpace(*caFileFlag)
+		if val == "" {
+			return opts, fmt.Errorf("%w: --ca-file must not be empty", tunnel.ErrInvalidBootstrapTLS)
+		}
+		opts.CAFile = val
+	} else if raw, ok := os.LookupEnv("SYNAPSE_CA_FILE"); ok && raw != "" {
+		val := strings.TrimSpace(raw)
+		if val == "" {
+			return opts, fmt.Errorf("%w: SYNAPSE_CA_FILE must not be whitespace-only", tunnel.ErrInvalidBootstrapTLS)
+		}
+		opts.CAFile = val
+	}
+	if visitedSHA {
+		val := strings.TrimSpace(*caSHA256Flag)
+		if val == "" {
+			return opts, fmt.Errorf("%w: --ca-sha256 must not be empty", tunnel.ErrInvalidBootstrapTLS)
+		}
+		opts.CASHA256 = val
+	} else if raw, ok := os.LookupEnv("SYNAPSE_CA_SHA256"); ok && raw != "" {
+		val := strings.TrimSpace(raw)
+		if val == "" {
+			return opts, fmt.Errorf("%w: SYNAPSE_CA_SHA256 must not be whitespace-only", tunnel.ErrInvalidBootstrapTLS)
+		}
+		opts.CASHA256 = val
+	}
+	if err := tunnel.ValidateBootstrapTLSOptions(opts); err != nil {
+		return opts, err
+	}
+	return opts, nil
+}
+
 func runAddCore(args []string) {
 	fsFlags := flag.NewFlagSet("add-core", flag.ExitOnError)
 	coreURL := fsFlags.String("core", "", "Additional Synapse Core Gateway HTTP URL (e.g. http://127.0.0.1:9081)")
@@ -28,6 +77,7 @@ func runAddCore(args []string) {
 	restartDaemon := fsFlags.Bool("restart", true, "Automatically restart systemd axon.service to activate simultaneous tunnel")
 	_ = fsFlags.Bool("multi", true, "Alias flag when delegated from 'axon switch --multi'")
 	debugFlag := fsFlags.Bool("debug", false, "Enable verbose debug logging")
+	caFileFlag, caSHA256Flag := bindBootstrapTLSFlags(fsFlags)
 	_ = fsFlags.Parse(args)
 	enableDebugLogging(*debugFlag)
 
@@ -98,12 +148,16 @@ func runAddCore(args []string) {
 		if targetCore == "" || token == "" {
 			log.Fatalf("Usage:\n  axon add-core --core http://<CORE_HOST>:<PORT> --token <JOIN_TOKEN> [--gateway <HOST:PORT>] [--profile <name>]\n  axon add-core --profile <saved-profile-name>")
 		}
+		tlsOpts, err := resolveBootstrapTLSFlags(fsFlags, caFileFlag, caSHA256Flag)
+		if err != nil {
+			log.Fatalf("[axon add-core] invalid TLS flags: %v", err)
+		}
 		prof := strings.TrimSpace(*profileName)
 		if prof == "" {
 			prof = sanitizeProfileSlug(targetCore)
 		}
 		fmt.Printf("[axon add-core] Bootstrapping simultaneous Core connection to %s (profile=%s)...\n", targetCore, prof)
-		cfg, target, err := tunnel.AddSecondaryCore(*configDir, prof, targetCore, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride)
+		cfg, target, err := tunnel.AddSecondaryCoreWithTLS(*configDir, prof, targetCore, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride, tlsOpts)
 		if err != nil {
 			log.Fatalf("[axon add-core] failed: %v", err)
 		}
@@ -188,6 +242,7 @@ func runSwitchCore(args []string) {
 	restartDaemon := fsFlags.Bool("restart", true, "Automatically restart systemd axon.service if active")
 	runForeground := fsFlags.Bool("run", false, "Immediately run the tunnel in foreground after switching")
 	debugFlag := fsFlags.Bool("debug", false, "Enable verbose debug logging")
+	caFileFlag, caSHA256Flag := bindBootstrapTLSFlags(fsFlags)
 	_ = fsFlags.Parse(args)
 	enableDebugLogging(*debugFlag)
 
@@ -217,6 +272,14 @@ func runSwitchCore(args []string) {
 
 	var existingCores []tunnel.CoreTarget
 	var existingMulti bool
+	var tlsOpts tunnel.BootstrapTLSOptions
+	if !(token == "" && *profileName != "" && targetCore == "") {
+		var tlsErr error
+		tlsOpts, tlsErr = resolveBootstrapTLSFlags(fsFlags, caFileFlag, caSHA256Flag)
+		if tlsErr != nil {
+			log.Fatalf("[axon switch] invalid TLS flags: %v", tlsErr)
+		}
+	}
 	if existingCfg, err := tunnel.LoadIdentity(*configDir); err == nil {
 		if *nodeID == "" {
 			*nodeID = existingCfg.NodeID
@@ -248,7 +311,7 @@ func runSwitchCore(args []string) {
 		}
 
 		fmt.Printf("[axon switch] Enrolling Muscle node with new Core (%s)...\n", targetCore)
-		newCfg, err = tunnel.BootstrapCSRWithOptions(*configDir, targetCore, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride, true)
+		newCfg, err = tunnel.BootstrapCSRWithTLS(*configDir, targetCore, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride, true, tlsOpts)
 		if err != nil {
 			log.Fatalf("[axon switch] failed to bind to new Core %s: %v", targetCore, err)
 		}
