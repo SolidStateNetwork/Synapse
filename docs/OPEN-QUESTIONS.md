@@ -1,6 +1,6 @@
 # Open Questions (`[OPEN]`)
 
-> **Status:** Active decision backlog as of `2026-12-27` (Plan Section 9; updated through Wave 3D / `ADR-042` / `[BB-137]`).  
+> **Status:** Active decision backlog as of `2026-12-28` (Plan Section 9; updated through Wave 3J / `[BB-144]`).
 > Questions marked `[OPEN]` require explicit validation or sign-off by the project owner before their target phase completes.
 
 ## 1. Active Open Questions
@@ -37,7 +37,7 @@
 - **Target Phase:** `P3` (before first tool retirement; `panic` duration before `P6`)
 - **Status:** `[OPEN]`
 
-### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[STAGE 1 FRONT-DOOR IMPLEMENTED IN P2c (ADR-024) — TRANSITIONAL NEXT.JS RETIREMENT IN P3–P7]`)
+### `E19` — Authentication Model for the Gateway Control API and the Core-Web API (`[STAGES 1–6 PORTED IN GO CORE · TRANSITIONAL NEXT.JS RETIREMENT OPEN]`)
 
 - **Context:** The `P1b` `insecure-defaults` security review (`R15`, `R16`, `R17`, `R19`, `R24`) identified unauthenticated `core-gateway` control/RPC routes on `:8081`, default-disabled `core-web` authentication without central `/api/*` middleware, unauthenticated `POST /api/auth` (`configure`), and the `body.internal_ui_test` bypass in `POST /api/mcp`.
 - **`P1c` (`v2.5.1`) Runtime Hardening (Implemented):**
@@ -48,9 +48,9 @@
 - **`P2c` Strangler Stage 1 Front-Door Switch-Over ([`ADR-024`](./adr/ADR-024-strangler-stage-1-front-door-session-bridge-and-acme.md)):**
   - When `--legacy-web-url` on `cmd/synapse` and `SYNAPSE_FRONT_DOOR=1` on `apps/core-web` are enabled, Go Core fronts Next.js, validates `__Host-synapse_session` + `X-CSRF-Token`/same-origin headers, answers `/api/auth` directly for Next.js `AuthGate` compatibility (`302 / -> /core/` when unauthenticated), strips inbound `X-Synapse-FD-*` headers and session cookies, and signs `X-Synapse-FD-{User,Role,Ts,Sig}` (`HMAC-SHA256`, `±60 s` window, key derived via `HKDF-SHA256` from read-only `.synapse-internal.token`) verified by `apps/core-web/src/middleware.ts`.
 - **In-Process Embedded Gateway Listeners ([`ADR-042`](./adr/ADR-042-opt-in-embedded-mtls-gateway-listeners-in-single-binary-core.md), Wave 3D):** Opt-in `cmd/synapse --embed-gateway` (`SYNAPSE_EMBED_GATEWAY=1`, default `false`) embeds the strict `R15`-split enrollment HTTP mux, loopback-only control HTTP mux, and mTLS 1.3 + Yamux tunnel listener in-process via `internal/gatewayembed` (**63rd** Go package) while keeping Stage 1 external `core-gateway` mode unchanged by default.
-- **Remaining Scope for `P3`–`P7` (`[OPEN]`):** Port the 4 legacy Next.js route handlers that still read `src/lib/auth.ts` directly (`app/api/auth`, `app/api/mcp`, `app/api/orchestrator`, `app/api/playbooks/webhook`) and retire `apps/core-web` in `P7` (`Stage 6`).
-- **Target Phase:** `P3`–`P7` _(Stage 1 Front-Door complete in `P2c`; opt-in embedded gateway delivered via `ADR-042`)_
-- **Status:** `[STAGE 1 RESOLVED -> ADR-022, ADR-023, ADR-024]`
+- **Remaining Scope (`[OPEN]` — Unported Proxy/Stream Routes & Retirement):** Go Core Stage 2–6 ports cover `app/api/auth` (`/api/v2/auth/*`), `app/api/debug` (`/api/v2/debug`), `app/api/metrics` (`/api/v2/metrics`), `app/api/playbooks/webhook` (HMAC `POST /api/v2/playbooks/webhook` + Stage 6 routes in `P7c` / [`ADR-038`](./adr/ADR-038-p7c-stage6-blueprints-playbooks-update-and-mcp-bridge.md), `BB-116`–`BB-119`), and the transitive `src/lib/auth.ts` consumers `app/api/mcp` (`POST /api/v2/mcp` + `synapse mcp stdio`) and `app/api/orchestrator` (`/api/v2/ai/*`). Two of the 6 route handlers directly importing `@/lib/auth` (`app/api/preview/[...path]` — `/preview/` exists only on the loopback internal control mux — and `app/api/pty/stream`) still have no `/api/v2/*` counterparts. Retiring transitional `apps/core-web` and the duplicated `.mjs` MCP shims awaits those remaining gaps, parallel shadow Replacement Gate proof (`E16`), and explicit project owner approval.
+- **Target Phase:** `P3`–`P7` _(Stages 1–6 Go Core ports delivered; opt-in embedded gateway delivered via `ADR-042`; `preview`/`pty` `/api/v2/*` parity & legacy retirement remain open)_
+- **Status:** `[STAGES 1–6 PORTED -> ADR-022, ADR-023, ADR-024, ADR-030, ADR-038, ADR-042 · RETIREMENT OPEN]`
 
 _(Note: The planned `notify` directory stub is permanently consolidated into `modules/alerts` per [`ADR-028`](./adr/ADR-028-p4-alerts-engine-and-notify-consolidation.md); see [`../modules/notify/README.md`](../modules/notify/README.md).)_
 

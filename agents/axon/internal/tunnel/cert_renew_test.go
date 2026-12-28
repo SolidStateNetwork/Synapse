@@ -402,3 +402,92 @@ func TestCertRotationLoopForTarget_EndToEnd(t *testing.T) {
 		}
 	}
 }
+
+func TestCertRotation_FasterRetryAndRestoreInterval(t *testing.T) {
+	if DefaultCertRetryInterval != 15*time.Minute {
+		t.Fatalf("DefaultCertRetryInterval = %v, want 15m", DefaultCertRetryInterval)
+	}
+	logs := captureLogs(t)
+	sess, _ := newPipeYamuxPair(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var checks, rotates atomic.Int32
+	recoveredCh, done := make(chan struct{}), make(chan struct{})
+	start := time.Now()
+	go func() {
+		defer close(done)
+		runCertRotationLoopWithRetry(
+			ctx, sess, CoreTarget{Name: "retry", CertFile: "node.crt"},
+			500*time.Millisecond, 4*time.Millisecond, 30*24*time.Hour,
+			func(string, time.Duration) (bool, time.Time, error) {
+				if checks.Add(1) == 1 {
+					return false, time.Time{}, errors.New("transient check err")
+				}
+				return true, time.Now().Add(time.Hour), nil
+			},
+			func(*yamux.Session, CoreTarget) (time.Time, error) {
+				if rotates.Add(1) == 1 {
+					return time.Time{}, errors.New("transient rotate err")
+				}
+				close(recoveredCh)
+				return time.Now().Add(365 * 24 * time.Hour).UTC(), nil
+			},
+		)
+	}()
+	select {
+	case <-recoveredCh:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatalf("expected fast retry recovery, checks=%d rotates=%d", checks.Load(), rotates.Load())
+	}
+	if time.Since(start) >= 200*time.Millisecond {
+		t.Fatalf("recovery took %v, want < 200ms", time.Since(start))
+	}
+	time.Sleep(18 * time.Millisecond)
+	if got := checks.Load(); got != 3 {
+		t.Fatalf("expected ticker restored to 500ms after recovery, got checks=%d", got)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("timed out waiting for loop exit")
+	}
+	for _, want := range []string{"transient check err", "transient rotate err", "rotated mTLS client certificate"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("expected log %q, got %q", want, logs.String())
+		}
+	}
+	for _, tc := range []struct {
+		interval, retry time.Duration
+		wantCalls       int32
+	}{
+		{8 * time.Millisecond, 2 * time.Millisecond, 3},
+		{2 * time.Millisecond, 50 * time.Millisecond, 2},
+		{2 * time.Millisecond, 0, 2},
+	} {
+		s2, _ := newPipeYamuxPair(t)
+		c2, cancel2 := context.WithCancel(context.Background())
+		var calls atomic.Int32
+		d2 := make(chan struct{})
+		go func() {
+			defer close(d2)
+			runCertRotationLoopWithRetry(c2, s2, CoreTarget{Name: "clamp"}, tc.interval, tc.retry, 0,
+				func(string, time.Duration) (bool, time.Time, error) {
+					n := calls.Add(1)
+					if (tc.wantCalls == 3 && n == 2) || (tc.wantCalls == 2 && n == 1) {
+						return false, time.Time{}, errors.New("clamped fail")
+					}
+					if n >= tc.wantCalls {
+						cancel2()
+					}
+					return false, time.Now().Add(60 * 24 * time.Hour), nil
+				}, nil)
+		}()
+		select {
+		case <-d2:
+		case <-time.After(200 * time.Millisecond):
+			cancel2()
+			t.Fatalf("interval=%v retry=%v timed out (calls=%d)", tc.interval, tc.retry, calls.Load())
+		}
+	}
+}

@@ -460,3 +460,35 @@ func TestControlMuxAuthTokensEvictAndPreview(t *testing.T) {
 		t.Fatalf("expected 400 from proxy handler on /preview/bad, got %d", got.Code)
 	}
 }
+
+func TestBootstrapCSR_NilAuthorityFailsClosed503(t *testing.T) {
+	nh := hub.NewHub(t.TempDir())
+	t.Cleanup(func() { _ = nh.Close() })
+	var tokenMu sync.RWMutex
+	tokenMu.Lock()
+	defer tokenMu.Unlock()
+	csrPEM, _ := generateTestCSR(t, "node-nil-ca")
+	tok := "syn_join_" + strings.Repeat("z", 32)
+	payload, _ := json.Marshal(tunnelv1.CSRBootstrapRequest{JoinToken: tok, NodeID: "node-nil-ca", CSRPerm: csrPEM})
+	enrollH := buildEnrollmentMux(nil, nh, &tokenMu, "", "v2.5.1", time.Now().UTC(), func() int { return 18443 })
+	recCh := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("panic on nil authority: %v", r)
+			}
+		}()
+		rec := httptest.NewRecorder()
+		enrollH.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/bootstrap/csr", bytes.NewReader(payload)))
+		recCh <- rec
+	}()
+	select {
+	case rec := <-recCh:
+		var resp tunnelv1.CSRBootstrapResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || rec.Code != http.StatusServiceUnavailable || resp.Success || resp.Error != "certificate authority unavailable" || strings.Contains(rec.Body.String(), tok) {
+			t.Fatalf("got HTTP %d (%s) err=%v, want 503 without token leak", rec.Code, rec.Body.String(), err)
+		}
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("handler blocked on tokenMu or panicked before checking authority == nil")
+	}
+}

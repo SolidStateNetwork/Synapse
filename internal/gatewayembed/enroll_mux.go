@@ -167,6 +167,13 @@ func newBootstrapCSRHandler(
 				return
 			}
 		}
+		if authority == nil {
+			writeJSON(w, http.StatusServiceUnavailable, tunnelv1.CSRBootstrapResponse{
+				Success: false,
+				Error:   "certificate authority unavailable",
+			})
+			return
+		}
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(5 * time.Second))
 		start := time.Now()
 		var req tunnelv1.CSRBootstrapRequest
