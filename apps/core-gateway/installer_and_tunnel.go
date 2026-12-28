@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -125,6 +127,100 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
+const maxSSHKnownHostsBytes = 4 * 1024 * 1024
+
+func resolveAndValidateSSHKnownHosts() (string, error) {
+	raw, ok := os.LookupEnv("SYNAPSE_SSH_KNOWN_HOSTS")
+	if ok && raw != "" && strings.TrimSpace(raw) == "" {
+		return "", fmt.Errorf("SYNAPSE_SSH_KNOWN_HOSTS must not be whitespace-only")
+	}
+	knownPath := strings.TrimSpace(raw)
+	if knownPath == "" {
+		rawDataDir, dataDirSet := os.LookupEnv("SYNAPSE_DATA_DIR")
+		if dataDirSet && rawDataDir != "" && strings.TrimSpace(rawDataDir) == "" {
+			return "", fmt.Errorf("SYNAPSE_DATA_DIR must not be whitespace-only")
+		}
+		dataDir := strings.TrimSpace(rawDataDir)
+		if dataDir == "" {
+			dataDir = "/var/lib/synapse"
+		}
+		knownPath = filepath.Join(dataDir, "ssh_known_hosts")
+	}
+	if !filepath.IsAbs(knownPath) {
+		return "", fmt.Errorf("SSH known_hosts path must be absolute")
+	}
+	for _, r := range knownPath {
+		if r < 0x20 || r == 0x7f || r == ' ' || r == '\t' || r == '"' || r == '\'' || r == '%' || r == '\\' || r == ',' {
+			return "", fmt.Errorf("invalid characters in SSH known_hosts path")
+		}
+	}
+	linfo, err := os.Lstat(knownPath)
+	if err != nil {
+		return "", fmt.Errorf("stat SSH known_hosts %s: %w", knownPath, err)
+	}
+	if linfo.Mode()&os.ModeSymlink != 0 || !linfo.Mode().IsRegular() {
+		return "", fmt.Errorf("SSH known_hosts %s must be a regular non-symlink file", knownPath)
+	}
+	if linfo.Size() <= 0 || linfo.Size() > maxSSHKnownHostsBytes {
+		return "", fmt.Errorf("SSH known_hosts %s size out of bounds", knownPath)
+	}
+	f, err := os.Open(knownPath)
+	if err != nil {
+		return "", fmt.Errorf("open SSH known_hosts %s: %w", knownPath, err)
+	}
+	defer f.Close()
+	finfo, err := f.Stat()
+	if err != nil || !finfo.Mode().IsRegular() || !os.SameFile(linfo, finfo) || finfo.Size() <= 0 || finfo.Size() > maxSSHKnownHostsBytes {
+		return "", fmt.Errorf("SSH known_hosts %s changed during open", knownPath)
+	}
+	scanner := bufio.NewScanner(io.LimitReader(f, maxSSHKnownHostsBytes))
+	hasEntry := false
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line != "" && !strings.HasPrefix(line, "#") {
+			hasEntry = true
+			break
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return "", fmt.Errorf("read SSH known_hosts %s: %w", knownPath, err)
+	}
+	if !hasEntry {
+		return "", fmt.Errorf("SSH known_hosts %s contains no host key entries", knownPath)
+	}
+	return knownPath, nil
+}
+
+func validateSSHReverseHost(remoteHost string) bool {
+	if remoteHost == "" || strings.HasPrefix(remoteHost, "-") {
+		return false
+	}
+	for _, r := range remoteHost {
+		if r <= 0x20 || r == 0x7f || r == '"' || r == '\'' || r == '%' || r == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
+func validateTCPPortString(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return false
+		}
+	}
+	p, err := strconv.Atoi(raw)
+	return err == nil && p >= 1 && p <= 65535
+}
+
+func isRegularNonSymlinkFile(path string) bool {
+	st, err := os.Lstat(path)
+	return err == nil && st.Mode()&os.ModeSymlink == 0 && st.Mode().IsRegular() && st.Size() > 0
+}
+
 // startSelfHealingMuscleTunnel optionally maintains an SSH reverse tunnel when SYNAPSE_SSH_REVERSE_HOST
 // is explicitly configured in the environment. Disabled by default so no hardcoded hosts or connections exist.
 func startSelfHealingMuscleTunnel(nodeHub *hub.Hub, localTunnelPort int) {
@@ -144,23 +240,35 @@ func runSelfHealingMuscleTunnelLoop(nodeHub *hub.Hub, localTunnelPort int, maxCy
 	if remoteHost == "" {
 		return
 	}
+	if !validateSSHReverseHost(remoteHost) {
+		fmt.Println("[core-gateway] refusing reverse SSH tunnel: invalid SYNAPSE_SSH_REVERSE_HOST")
+		return
+	}
+	if _, err := resolveAndValidateSSHKnownHosts(); err != nil {
+		fmt.Printf("[core-gateway] refusing reverse SSH tunnel (R20): %v\n", err)
+		return
+	}
 	homeDir, err := os.UserHomeDir()
 	if err != nil || homeDir == "" {
 		return
 	}
-	keyCandidates := []string{
-		os.Getenv("SYNAPSE_SSH_KEY_PATH"),
-		filepath.Join(homeDir, ".ssh", "synapse_vps_ed25519"),
-		filepath.Join(homeDir, ".ssh", "id_ed25519"),
-	}
 	var sshKeyPath string
-	for _, cand := range keyCandidates {
-		if cand == "" {
-			continue
+	if rawKey, keySet := os.LookupEnv("SYNAPSE_SSH_KEY_PATH"); keySet && rawKey != "" {
+		cand := strings.TrimSpace(rawKey)
+		if cand == "" || strings.HasPrefix(cand, "-") || !validateSSHReverseHost(cand) || !isRegularNonSymlinkFile(cand) {
+			fmt.Println("[core-gateway] refusing reverse SSH tunnel: invalid SYNAPSE_SSH_KEY_PATH")
+			return
 		}
-		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-			sshKeyPath = cand
-			break
+		sshKeyPath = cand
+	} else {
+		for _, cand := range []string{
+			filepath.Join(homeDir, ".ssh", "synapse_vps_ed25519"),
+			filepath.Join(homeDir, ".ssh", "id_ed25519"),
+		} {
+			if isRegularNonSymlinkFile(cand) {
+				sshKeyPath = cand
+				break
+			}
 		}
 	}
 	if sshKeyPath == "" {
@@ -175,6 +283,10 @@ func runSelfHealingMuscleTunnelLoop(nodeHub *hub.Hub, localTunnelPort int, maxCy
 	}
 	remoteTunnelPort := getEnv("SYNAPSE_REMOTE_TUNNEL_PORT", defaultRemoteTunnel)
 	remoteHTTPPort := getEnv("SYNAPSE_REMOTE_HTTP_PORT", defaultRemoteHTTP)
+	if !validateTCPPortString(remoteTunnelPort) || !validateTCPPortString(remoteHTTPPort) {
+		fmt.Println("[core-gateway] refusing reverse SSH tunnel: invalid remote port")
+		return
+	}
 
 	var activeCmd *exec.Cmd
 	var lastSpawn time.Time
@@ -206,13 +318,25 @@ func runSelfHealingMuscleTunnelLoop(nodeHub *hub.Hub, localTunnelPort int, maxCy
 			activeCmd = nil
 		}
 
+		knownHostsPath, khErr := resolveAndValidateSSHKnownHosts()
+		if khErr != nil {
+			fmt.Printf("[core-gateway] aborting reverse SSH spawn (R20): %v\n", khErr)
+			return
+		}
+
 		cleanScript := fmt.Sprintf("fuser -k %s/tcp %s/tcp 2>/dev/null || true", remoteTunnelPort, remoteHTTPPort)
 		cleanCmd := exec.Command(
 			"ssh",
 			"-i", sshKeyPath,
-			"-o", "StrictHostKeyChecking=no",
+			"-o", "IdentitiesOnly=yes",
+			"-o", "StrictHostKeyChecking=yes",
+			"-o", "UserKnownHostsFile="+knownHostsPath,
+			"-o", "GlobalKnownHostsFile=/dev/null",
+			"-o", "UpdateHostKeys=no",
+			"-o", "VerifyHostKeyDNS=no",
 			"-o", "BatchMode=yes",
 			"-o", "ConnectTimeout=5",
+			"--",
 			remoteHost,
 			cleanScript,
 		)
@@ -221,7 +345,12 @@ func runSelfHealingMuscleTunnelLoop(nodeHub *hub.Hub, localTunnelPort int, maxCy
 		tunnelCmd := exec.Command(
 			"ssh",
 			"-i", sshKeyPath,
-			"-o", "StrictHostKeyChecking=no",
+			"-o", "IdentitiesOnly=yes",
+			"-o", "StrictHostKeyChecking=yes",
+			"-o", "UserKnownHostsFile="+knownHostsPath,
+			"-o", "GlobalKnownHostsFile=/dev/null",
+			"-o", "UpdateHostKeys=no",
+			"-o", "VerifyHostKeyDNS=no",
 			"-o", "BatchMode=yes",
 			"-o", "ConnectTimeout=6",
 			"-o", "ServerAliveInterval=10",
@@ -230,6 +359,7 @@ func runSelfHealingMuscleTunnelLoop(nodeHub *hub.Hub, localTunnelPort int, maxCy
 			"-N",
 			"-R", fmt.Sprintf("%s:127.0.0.1:%d", remoteTunnelPort, localTunnelPort),
 			"-R", fmt.Sprintf("%s:127.0.0.1:8081", remoteHTTPPort),
+			"--",
 			remoteHost,
 		)
 		if err := tunnelCmd.Start(); err == nil {
