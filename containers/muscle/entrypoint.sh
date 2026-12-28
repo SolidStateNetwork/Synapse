@@ -19,7 +19,17 @@ for _ in $(seq 1 40); do
   sleep 1
 done
 
-if [ ! -f "${CONFIG_DIR}/config.json" ] || [ ! -f "${CONFIG_DIR}/node.crt" ]; then
+has_identity_files() {
+  local f
+  for f in config.json node.crt node.key ca.crt; do
+    if [ ! -f "${CONFIG_DIR}/${f}" ] || [ -L "${CONFIG_DIR}/${f}" ] || [ ! -s "${CONFIG_DIR}/${f}" ]; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+if ! has_identity_files; then
   JOIN_TOKEN="${SYNAPSE_JOIN_TOKEN:-}"
   if [ -z "$JOIN_TOKEN" ] && [ -n "${SYNAPSE_INTERNAL_TOKEN:-}" ] && [ -n "${SYNAPSE_CORE_CONTROL_URL:-}" ]; then
     TOKEN_JSON="$(curl -fsS -X POST "${SYNAPSE_CORE_CONTROL_URL}/api/v1/tokens" \

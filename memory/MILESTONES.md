@@ -7,7 +7,7 @@
 
 ## ✅ Phase 1: Foundation — mTLS Tunnel, Go Core-Gateway & Static Axon Binary (`v0.1.0`)
 - [x] **M1.1:** Protobuf & JSON wire framing (`proto/tunnel.proto` & `proto/tunnel.pb.go`, 32 MB max frame, single-write framing).
-- [x] **M1.2:** ECDSA P-256 Root CA, one-time CSR join tokens & `tls.RequireAndVerifyClientCert` mTLS 1.3 server (`internal/gateway/pki/`; Wave 3H `[BB-142]` tier-locked `ErrTierMismatch` `403`, pre-burn CSR checks, atomic `0600` `CRL.json`).
+- [x] **M1.2:** ECDSA P-256 Root CA, one-time CSR join tokens & `tls.RequireAndVerifyClientCert` mTLS 1.3 server (`internal/gateway/pki/`; Wave 3H `[BB-142]` tier-locked `ErrTierMismatch` `403`, pre-burn CSR checks, atomic `0600` `CRL.json`; Wave 3I `[BB-143]` `ValidateClientCSRDNSNames`, `RenewClientCert` -> `validateCSRAndKey`, `gatewayembed` direct `ErrTierMismatch` delegation).
 - [x] **M1.3:** Yamux stream multiplexing hub for `StreamTypeRpcFs`, `StreamTypePty`, `StreamTypePortForward`, and `StreamTypeTelemetry` (`apps/core-gateway/internal/hub/`).
 - [x] **M1.4:** Static Linux Muscle agent (`agents/axon/`) with outbound-only mTLS dialer, deterministic Self-Lockout Guardrail (`internal/guard/`), and persistent stateful PTYs (`internal/pty/`).
 
@@ -29,7 +29,7 @@
 
 ## ✅ Phase 4: Enterprise Modularization & Strict Line-Count Governance (`v2.0.0`)
 - [x] **M4.1:** 100% modularization of all Go files (`< 500` lines) and TypeScript/React files (`< 600` lines) with zero monolithic files.
-- [x] **M4.2:** Local 2-Container Lab (`containers/manage.sh` for Docker Compose & rootless Linux namespaces) for isolated end-to-end verification of `synapse-core` and `synapse-muscle`.
+- [x] **M4.2:** Local 2-Container Lab (`containers/manage.sh` for Docker Compose & rootless Linux namespaces) for isolated end-to-end verification of `synapse-core` and `synapse-muscle` (Wave 3I `[BB-143]`: `-f`, `!-L`, `-s` 4-file identity checks in `entrypoint.sh` and rootless `manage.sh`).
 
 ---
 
@@ -60,9 +60,9 @@
 
 - [x] **M7.2 (`v2.4.0`):** **mTLS 1.3 Cipher/Curve Pinning, Automatic Certificate Rotation (`StreamTypeCertRenew`), Symlink-Ancestor Jail & Deterministic `AllowedCommands` (`apps/core-gateway/`, `agents/axon/`, `proto/`)**
   - [x] Explicit pinning of TLS 1.3 ECDHE curves (`tls.X25519`, `tls.CurveP256`) in `ServerTLSConfig()` (`pki.go`) and `buildTLSConfigForTarget()` (`diagnostics.go`) plus exponential reconnect backoff with cryptographic jitter (`ComputeReconnectBackoff` `1s -> 30s` `±25%`).
-  - [x] Zero-downtime X.509 client certificate rotation (`StreamTypeCertRenew` in `proto/tunnel.pb.go`, `RenewClientCert` in `pki.go`, `NeedsCertRotation` & `RotateTargetCertificate` in `diagnostics.go` / `tunnel.go`) when `< 30` days remain.
+  - [x] Zero-downtime X.509 client certificate rotation (`StreamTypeCertRenew` in `proto/tunnel.pb.go`, `RenewClientCert` in `pki.go`, `NeedsCertRotation` & `RotateTargetCertificate` in `diagnostics.go`, immediate + `12`-hour periodic `certRotationLoopForTarget` in `cert_renew.go` with explicit warning logs, Wave 3I `[BB-143]`) when `<= 30` days remain.
   - [x] Hardening of `ResolvePath` (`agents/axon/internal/fs/fs.go` + extraction of `diff.go` `< 500` lines) in `TIER_2_WORKSPACE_JAIL` via recursive resolution of the deepest existing parent path (`filepath.EvalSymlinks`) plus `os.Lstat`/`os.Readlink` validation of broken symlinks.
-  - [x] Extension of `GuardrailConfig` (`agents/axon/internal/guard/guard.go`) with a deterministic `AllowedCommands` allowlist (`ValidateCommandWithAllowlist`) and detection of flag-reordered `systemctl` and interface-lockout commands.
+  - [x] Extension of `GuardrailConfig` (`agents/axon/internal/guard/guard.go`) with a deterministic `AllowedCommands` allowlist (`ValidateCommandWithAllowlist`) and detection of flag-reordered `systemctl`, `pkill ... axon`, flag-reordered/piped `nft flush ruleset`, loopback/NIC interface shutdown (`ip`/`ifconfig`), and command-position `mkfs`/`mke2fs` (Wave 3I `[BB-143]`).
 
 - [x] **M7.3 (`v2.4.0`):** **Dedicated Standalone MCP Server (`packages/mcp-server/`) for MCP Registries (M8ven, Glama, Smithery)**
   - [x] Dependency-free standalone Node.js MCP server (`packages/mcp-server/package.json` & `packages/mcp-server/index.mjs`) for Stdio & Streamable HTTP clients (`npx @solidstatenetwork/synapse-mcp-server`).

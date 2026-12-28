@@ -219,7 +219,14 @@ start_local_containers() {
   done
 
   LAB_JOIN_TOKEN=""
-  if [ ! -f "${MUSCLE_DIR}/config/node.crt" ]; then
+  local id_ok=1
+  for id_file in config.json node.crt node.key ca.crt; do
+    if [ ! -f "${MUSCLE_DIR}/config/${id_file}" ] || [ -L "${MUSCLE_DIR}/config/${id_file}" ] || [ ! -s "${MUSCLE_DIR}/config/${id_file}" ]; then
+      id_ok=0
+      break
+    fi
+  done
+  if [ "$id_ok" -eq 0 ]; then
     LAB_JOIN_TOKEN="$(mint_lab_join_token || true)"
   fi
 

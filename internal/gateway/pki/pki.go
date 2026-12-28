@@ -18,6 +18,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -212,6 +213,55 @@ func (a *Authority) ListTokens() []*JoinTokenEntry {
 	return out
 }
 
+const (
+	maxClientCSRDNSNames   = 8
+	maxClientCSRDNSNameLen = 253
+)
+
+// ValidateClientCSRDNSNames enforces strict client CSR DNS SAN limits while
+// allowing OS hostnames (uppercase/underscore) and localhost.
+func ValidateClientCSRDNSNames(dnsNames []string) error {
+	if len(dnsNames) > maxClientCSRDNSNames {
+		return fmt.Errorf("parse CSR: too many DNS SANs (%d > %d)", len(dnsNames), maxClientCSRDNSNames)
+	}
+	for _, raw := range dnsNames {
+		if raw == "" || len(raw) > maxClientCSRDNSNameLen {
+			return fmt.Errorf("parse CSR: invalid DNS SAN length")
+		}
+		if strings.Contains(raw, "*") {
+			return fmt.Errorf("parse CSR: wildcard DNS SAN is forbidden")
+		}
+		for i := 0; i < len(raw); i++ {
+			b := raw[i]
+			if b <= 0x20 || b >= 0x7f {
+				return fmt.Errorf("parse CSR: DNS SAN contains invalid whitespace or control character")
+			}
+			isAlphaNum := (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+			if !isAlphaNum && b != '.' && b != '-' && b != '_' {
+				return fmt.Errorf("parse CSR: DNS SAN contains invalid hostname character")
+			}
+		}
+		trimmed := strings.TrimRight(raw, ".")
+		if trimmed == "" || strings.HasPrefix(raw, ".") || strings.Contains(raw, "..") {
+			return fmt.Errorf("parse CSR: malformed DNS SAN")
+		}
+		for _, label := range strings.Split(trimmed, ".") {
+			if len(label) == 0 || strings.HasPrefix(label, "-") {
+				return fmt.Errorf("parse CSR: malformed DNS SAN label")
+			}
+		}
+		lower := strings.ToLower(trimmed)
+		if lower == "synapse-core-gateway" || lower == "core-gateway" {
+			return fmt.Errorf("parse CSR: reserved gateway DNS SAN %q is forbidden", raw)
+		}
+	}
+	return nil
+}
+
+func validateClientCSRDNSNames(dnsNames []string) error {
+	return ValidateClientCSRDNSNames(dnsNames)
+}
+
 func validateCSRAndKey(csrPEM []byte) (*x509.CertificateRequest, error) {
 	block, rest := pem.Decode(csrPEM)
 	if block == nil || block.Type != "CERTIFICATE REQUEST" || len(bytes.TrimSpace(rest)) != 0 {
@@ -236,6 +286,9 @@ func validateCSRAndKey(csrPEM []byte) (*x509.CertificateRequest, error) {
 	}
 	if err := csr.CheckSignature(); err != nil {
 		return nil, fmt.Errorf("CSR signature verification failed: %w", err)
+	}
+	if err := validateClientCSRDNSNames(csr.DNSNames); err != nil {
+		return nil, err
 	}
 	return csr, nil
 }
@@ -355,16 +408,9 @@ func (a *Authority) RenewClientCert(existingCert *x509.Certificate, csrPEM []byt
 	if time.Now().After(existingCert.NotAfter) {
 		return nil, time.Time{}, fmt.Errorf("existing certificate has already expired")
 	}
-	block, _ := pem.Decode(csrPEM)
-	if block == nil {
-		return nil, time.Time{}, fmt.Errorf("invalid CSR PEM payload")
-	}
-	csr, err := x509.ParseCertificateRequest(block.Bytes)
+	csr, err := validateCSRAndKey(csrPEM)
 	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("parse CSR: %w", err)
-	}
-	if err := csr.CheckSignature(); err != nil {
-		return nil, time.Time{}, fmt.Errorf("CSR signature verification failed: %w", err)
+		return nil, time.Time{}, err
 	}
 
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
