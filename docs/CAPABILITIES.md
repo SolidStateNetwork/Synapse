@@ -10,9 +10,9 @@ This document describes the active capabilities verified in Synapse `v2.5.1` alo
 
 Managed Linux hosts do not open inbound administrative ports. Each host runs the static `axon` Go binary (`linux/amd64` or `linux/arm64`), which dials outbound to `core-gateway` on `:8443/tcp` over mTLS 1.3 (`X25519` and `ECDSA P-256`) multiplexed with `yamux`.
 
-- Enrollment uses single-use, TTL-bound CSR join tokens on `:8081` (`POST /api/v1/bootstrap/csr`) without transmitting private keys over the network.
-- Active nodes renew X.509 client certificates automatically over the tunnel (`StreamTypeCertRenew`) before expiration.
-- Removing a node appends its certificate serial to `CRL.json` and evicts active `yamux` sessions immediately.
+- Enrollment uses single-use, TTL-bound CSR join tokens on `:8081` (`POST /api/v1/bootstrap/csr`) without transmitting private keys over the network. CSR validation runs before token consumption, and explicit `req.Tier` mismatches fail closed with HTTP `403 Forbidden` (`ErrTierMismatch`) without burning the token.
+- On tunnel connect (`connectAndServeTarget`), nodes within `30` days of certificate expiry request renewal over `StreamTypeCertRenew`, writing renewed `node.crt` and `node.key` files with mode `0600` after verifying public-key match.
+- Removing a node atomically persists its certificate serial to `CRL.json` (`0600`, `Sync`, `Close`, and `os.Rename`, refusing symlinks) and evicts active `yamux` sessions immediately.
 - Nodes report host telemetry plus lightweight `procfs` and socket anomaly alerts, and execute persistent or auto-reaped ephemeral PTY sessions.
 
 ### Control Center WebUI (`apps/core-web`, `:3000`)

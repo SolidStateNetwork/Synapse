@@ -148,6 +148,37 @@ func TestGatewayTokensAndCSRBootstrap(t *testing.T) {
 	}
 }
 
+func TestEnrollmentMux_TierMismatch403AndTokenPreservation(t *testing.T) {
+	_, enroll, _, authority, _ := setupDualTestGateway(t)
+	tok := authority.CreateJoinToken("proj-tier", tunnelv1.Tier2WorkspaceJail, 10*time.Minute)
+	priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	csrDER, _ := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "enroll-node"}}, priv)
+	csrPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})
+	for _, tc := range []struct {
+		name string
+		req  tunnelv1.CSRBootstrapRequest
+		want int
+	}{
+		{"tier-mismatch", tunnelv1.CSRBootstrapRequest{JoinToken: tok.Token, NodeID: "enroll-node", Tier: tunnelv1.Tier1Unleashed, CSRPerm: csrPEM}, http.StatusForbidden},
+		{"bad-csr", tunnelv1.CSRBootstrapRequest{JoinToken: tok.Token, NodeID: "enroll-node", CSRPerm: []byte("bad-pem")}, http.StatusUnauthorized},
+		{"ctrl-char", tunnelv1.CSRBootstrapRequest{JoinToken: tok.Token, NodeID: "bad\nnode", CSRPerm: csrPEM}, http.StatusBadRequest},
+		{"valid-retry", tunnelv1.CSRBootstrapRequest{JoinToken: tok.Token, NodeID: "enroll-node", CSRPerm: csrPEM}, http.StatusOK},
+	} {
+		body, _ := json.Marshal(tc.req)
+		rec := httptest.NewRecorder()
+		enroll.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/bootstrap/csr", bytes.NewReader(body)))
+		if rec.Code != tc.want {
+			t.Fatalf("%s: got %d, want %d: %s", tc.name, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+	rec := httptest.NewRecorder()
+	bigJSON := `{"node_id":"` + strings.Repeat("a", (1<<20)+16) + `"}`
+	enroll.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/bootstrap/csr", strings.NewReader(bigJSON)))
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body: got %d, want 413", rec.Code)
+	}
+}
+
 func TestGatewayNodeAndRPCEndpoints(t *testing.T) {
 	handler, _, _, _ := setupTestGateway(t)
 

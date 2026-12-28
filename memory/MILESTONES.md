@@ -7,7 +7,7 @@
 
 ## ✅ Phase 1: Foundation — mTLS Tunnel, Go Core-Gateway & Static Axon Binary (`v0.1.0`)
 - [x] **M1.1:** Protobuf & JSON wire framing (`proto/tunnel.proto` & `proto/tunnel.pb.go`, 32 MB max frame, single-write framing).
-- [x] **M1.2:** ECDSA P-256 Root CA, one-time CSR join tokens & `tls.RequireAndVerifyClientCert` mTLS 1.3 server (`apps/core-gateway/internal/pki/`).
+- [x] **M1.2:** ECDSA P-256 Root CA, one-time CSR join tokens & `tls.RequireAndVerifyClientCert` mTLS 1.3 server (`internal/gateway/pki/`; Wave 3H `[BB-142]` tier-locked `ErrTierMismatch` `403`, pre-burn CSR checks, atomic `0600` `CRL.json`).
 - [x] **M1.3:** Yamux stream multiplexing hub for `StreamTypeRpcFs`, `StreamTypePty`, `StreamTypePortForward`, and `StreamTypeTelemetry` (`apps/core-gateway/internal/hub/`).
 - [x] **M1.4:** Static Linux Muscle agent (`agents/axon/`) with outbound-only mTLS dialer, deterministic Self-Lockout Guardrail (`internal/guard/`), and persistent stateful PTYs (`internal/pty/`).
 

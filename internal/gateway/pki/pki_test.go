@@ -3,12 +3,15 @@ package pki
 import (
 	"bytes"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,50 +157,71 @@ func TestPKIAuthority_EdgeCases_ExpiredTokenAndInvalidCSRs(t *testing.T) {
 		t.Fatalf("expected expired token error, got %v", err)
 	}
 
-	// 4. Invalid PEM block
+	// 4. Invalid PEM block, wrong PEM type, and trailing data must not consume the token
 	tokBadPEM := auth.CreateJoinToken("proj-bad", tunnelv1.Tier2WorkspaceJail, time.Minute)
-	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
-		JoinToken: tokBadPEM.Token,
-		NodeID:    "node-bad-pem",
-		CSRPerm:   []byte("not a valid PEM block"),
-	}); err == nil || !strings.Contains(err.Error(), "invalid CSR PEM") {
-		t.Fatalf("expected invalid CSR PEM error, got %v", err)
+	for _, bad := range [][]byte{[]byte("not a valid PEM block"), pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: csrDER}), append(append([]byte{}, csrPEM...), []byte("trailing-junk")...)} {
+		if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tokBadPEM.Token, NodeID: "node-bad-pem", CSRPerm: bad}); err == nil || !strings.Contains(err.Error(), "invalid CSR PEM") || tokBadPEM.Used {
+			t.Fatalf("expected invalid CSR PEM error without consuming token, got err=%v used=%v", err, tokBadPEM.Used)
+		}
 	}
-
-	// 5. Corrupted DER inside PEM block
+	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tokBadPEM.Token, NodeID: "node-bad-pem-retry", CSRPerm: csrPEM}); err != nil {
+		t.Fatalf("expected unburned tokBadPEM retry to succeed: %v", err)
+	}
+	// 5. Corrupted DER inside PEM block must not consume the token
 	tokBadDER := auth.CreateJoinToken("proj-bad-der", tunnelv1.Tier2WorkspaceJail, time.Minute)
 	corruptPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: []byte("corrupted-der-bytes")})
-	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
-		JoinToken: tokBadDER.Token,
-		NodeID:    "node-bad-der",
-		CSRPerm:   corruptPEM,
-	}); err == nil || !strings.Contains(err.Error(), "parse CSR") {
-		t.Fatalf("expected parse CSR error, got %v", err)
+	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tokBadDER.Token, NodeID: "node-bad-der", CSRPerm: corruptPEM}); err == nil || !strings.Contains(err.Error(), "parse CSR") || tokBadDER.Used {
+		t.Fatalf("expected parse CSR error without consuming token, got err=%v used=%v", err, tokBadDER.Used)
 	}
-
-	// 6. Tampered CSR signature
+	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tokBadDER.Token, NodeID: "node-bad-der-retry", CSRPerm: csrPEM}); err != nil {
+		t.Fatalf("expected unburned tokBadDER retry to succeed: %v", err)
+	}
+	// 6. Tampered CSR signature must not consume the token
 	tokTampered := auth.CreateJoinToken("proj-tampered", tunnelv1.Tier2WorkspaceJail, time.Minute)
 	tamperedDER := append([]byte(nil), csrDER...)
 	tamperedDER[len(tamperedDER)-2] ^= 0xFF
-	tamperedPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: tamperedDER})
-	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
-		JoinToken: tokTampered.Token,
-		NodeID:    "node-tampered",
-		CSRPerm:   tamperedPEM,
-	}); err == nil {
-		t.Fatalf("expected tampered CSR signature to fail verification")
+	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tokTampered.Token, NodeID: "node-tampered", CSRPerm: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: tamperedDER})}); err == nil || tokTampered.Used {
+		t.Fatalf("expected tampered CSR signature error without consuming token, got err=%v used=%v", err, tokTampered.Used)
+	}
+	if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tokTampered.Token, NodeID: "node-tampered-retry", CSRPerm: csrPEM}); err != nil {
+		t.Fatalf("expected unburned tokTampered retry to succeed: %v", err)
 	}
 
-	// 7. Request tier override
-	tokOverride := auth.CreateJoinToken("proj-override", tunnelv1.Tier2WorkspaceJail, time.Minute)
-	_, assignedTier, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
-		JoinToken: tokOverride.Token,
-		NodeID:    "node-override",
-		Tier:      tunnelv1.Tier1Unleashed,
+	// 7. Tier lock: mismatched explicit req.Tier fails closed with ErrTierMismatch without burning token or leaking tier on invalid tokens
+	tokLock := auth.CreateJoinToken("proj-lock", tunnelv1.Tier2WorkspaceJail, time.Minute)
+	for _, mismatchTier := range []tunnelv1.AutonomyTier{tunnelv1.Tier1Unleashed, tunnelv1.Tier3Supervised} {
+		if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
+			JoinToken: tokLock.Token, NodeID: "node-override", Tier: mismatchTier, CSRPerm: csrPEM,
+		}); !errors.Is(err, ErrTierMismatch) {
+			t.Fatalf("expected ErrTierMismatch for %s, got %v", mismatchTier, err)
+		}
+		if tokLock.Used {
+			t.Fatalf("expected ErrTierMismatch not to consume join token")
+		}
+	}
+	for _, nonActiveTok := range []string{"syn_join_nonexistent", expTok.Token, tokBadPEM.Token} {
+		if _, _, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
+			JoinToken: nonActiveTok, NodeID: "node-oracle", Tier: tunnelv1.Tier1Unleashed, CSRPerm: csrPEM,
+		}); err == nil || errors.Is(err, ErrTierMismatch) {
+			t.Fatalf("expected non-ErrTierMismatch error for non-active token %q, got %v", nonActiveTok, err)
+		}
+	}
+	lockCertPEM, assignedTier, _, err := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{
+		JoinToken: tokLock.Token,
+		NodeID:    "node-lock-ok",
+		Tier:      tunnelv1.Tier2WorkspaceJail,
 		CSRPerm:   csrPEM,
 	})
-	if err != nil || assignedTier != tunnelv1.Tier1Unleashed {
-		t.Fatalf("expected Tier1Unleashed override, got tier=%s err=%v", assignedTier, err)
+	if err != nil || assignedTier != tunnelv1.Tier2WorkspaceJail || !tokLock.Used {
+		t.Fatalf("expected matching explicit tier to succeed and consume token, got tier=%s used=%v err=%v", assignedTier, tokLock.Used, err)
+	}
+	lockBlk, _ := pem.Decode(lockCertPEM)
+	lockCert, err := x509.ParseCertificate(lockBlk.Bytes)
+	if err != nil {
+		t.Fatalf("parse locked cert: %v", err)
+	}
+	if len(lockCert.Subject.OrganizationalUnit) != 1 || lockCert.Subject.OrganizationalUnit[0] != string(tunnelv1.Tier2WorkspaceJail) {
+		t.Fatalf("expected certificate OU TIER_2_WORKSPACE_JAIL, got %+v", lockCert.Subject.OrganizationalUnit)
 	}
 }
 
@@ -341,5 +365,104 @@ func TestCRLRevocationAndPersistence(t *testing.T) {
 	if !reloaded.IsCertRevoked(cert) || !reloaded.IsNodeRevoked("node-crl-02") {
 		t.Fatal("expected CRL entries to persist across Authority reload")
 	}
+
+	// Verify atomic 0600 regular files and zero leftover temp files
+	for _, crlPath := range []string{filepath.Join(dataDir, "pki", "CRL.json"), filepath.Join(dataDir, "CRL.json")} {
+		st, err := os.Lstat(crlPath)
+		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o600 {
+			t.Fatalf("expected regular 0600 CRL file %s, err=%v mode=%v", crlPath, err, st.Mode())
+		}
+		if matches, _ := filepath.Glob(filepath.Join(filepath.Dir(crlPath), ".CRL.json.*.tmp")); len(matches) != 0 {
+			t.Fatalf("unexpected leftover CRL temp files in %s: %v", filepath.Dir(crlPath), matches)
+		}
+	}
+
+	// Replace root CRL.json with a symlink and verify refusal without truncating pki/CRL.json
+	rootCRL := filepath.Join(dataDir, "CRL.json")
+	if err := os.Remove(rootCRL); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dataDir, "symlink-target.json"), rootCRL); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.RevokeNode("node-crl-03", "symlink-test"); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("expected symlink refusal error, got %v", err)
+	}
+	rawPKICRL, err := os.ReadFile(filepath.Join(dataDir, "pki", "CRL.json"))
+	if err != nil || strings.Contains(string(rawPKICRL), "node-crl-03") || !strings.Contains(string(rawPKICRL), "node-crl-02") {
+		t.Fatalf("expected pki/CRL.json to remain untouched valid JSON, err=%v len=%d", err, len(rawPKICRL))
+	}
+	if matches, _ := filepath.Glob(filepath.Join(dataDir, ".CRL.json.*.tmp")); len(matches) != 0 {
+		t.Fatalf("unexpected leftover temp files after symlink refusal: %v", matches)
+	}
+
+	// Verify CreateTemp and Rename failure paths clean up temp files cleanly
+	if err := writeCRLAtomic0600(filepath.Join(dataDir, "missing-dir", "CRL.json"), []byte("{}")); err == nil {
+		t.Fatal("expected error when CRL parent directory does not exist")
+	}
+	dirTarget := filepath.Join(dataDir, "crl-as-dir")
+	if err := os.Mkdir(dirTarget, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCRLAtomic0600(dirTarget, []byte("{}")); err == nil {
+		t.Fatal("expected rename error when CRL target is a directory")
+	}
+	// Verify empty/corrupt pki/CRL.json cannot hide revocations in root CRL.json during loadCRL
+	_ = os.Remove(rootCRL)
+	_ = os.WriteFile(rootCRL, rawPKICRL, 0o600)
+	_ = os.WriteFile(filepath.Join(dataDir, "pki", "CRL.json"), []byte(`{"entries":[]}`), 0o600)
+	if fallbackAuth, err := NewAuthority(dataDir); err != nil || !fallbackAuth.IsNodeRevoked("node-crl-02") {
+		t.Fatalf("expected loadCRL merge from valid root CRL.json, err=%v", err)
+	}
+	if err := checkCRLTargetRegular(dirTarget); err == nil || !strings.Contains(err.Error(), "non-regular") {
+		t.Fatalf("expected non-regular error for directory CRL target, got %v", err)
+	}
 }
 
+func TestValidateCSRAndKeyStrength(t *testing.T) {
+	makeCSR := func(pub any, priv any) []byte {
+		der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "k"}}, priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = pub
+		return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})
+	}
+	p224, _ := ecdsa.GenerateKey(elliptic.P224(), rand.Reader)
+	if _, err := validateCSRAndKey(makeCSR(p224.Public(), p224)); err == nil {
+		t.Fatal("expected P-224 ECDSA CSR rejection")
+	}
+	edPub, edPriv, _ := ed25519.GenerateKey(rand.Reader)
+	if _, err := validateCSRAndKey(makeCSR(edPub, edPriv)); err != nil {
+		t.Fatalf("expected Ed25519 CSR accepted, got %v", err)
+	}
+	rsa1024, _ := rsa.GenerateKey(rand.Reader, 1024)
+	if _, err := validateCSRAndKey(makeCSR(rsa1024.Public(), rsa1024)); err == nil {
+		t.Fatal("expected 1024-bit RSA CSR rejection")
+	}
+	rsa2048, _ := rsa.GenerateKey(rand.Reader, 2048)
+	if _, err := validateCSRAndKey(makeCSR(rsa2048.Public(), rsa2048)); err != nil {
+		t.Fatalf("expected 2048-bit RSA CSR accepted, got %v", err)
+	}
+	// Concurrent SignNodeCSR with same active token must succeed for exactly one caller
+	auth, err := NewAuthority(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := auth.CreateJoinToken("proj-race", tunnelv1.Tier2WorkspaceJail, time.Minute)
+	csrA, _ := createValidCSRPEM(t, "race-a")
+	csrB, _ := createValidCSRPEM(t, "race-b")
+	ch := make(chan error, 2)
+	go func() {
+		_, _, _, e := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tok.Token, NodeID: "race-a", CSRPerm: csrA})
+		ch <- e
+	}()
+	go func() {
+		_, _, _, e := auth.SignNodeCSR(tunnelv1.CSRBootstrapRequest{JoinToken: tok.Token, NodeID: "race-b", CSRPerm: csrB})
+		ch <- e
+	}()
+	e1, e2 := <-ch, <-ch
+	if (e1 == nil) == (e2 == nil) {
+		t.Fatalf("expected exactly one concurrent SignNodeCSR to succeed, got e1=%v e2=%v", e1, e2)
+	}
+}
