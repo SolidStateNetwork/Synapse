@@ -214,6 +214,106 @@ func TestBootstrapCSRValidationNoBurnAndTierGuard(t *testing.T) {
 	}
 }
 
+func generateTestCSRWithSANs(t *testing.T, cn string, dnsNames []string) []byte {
+	t.Helper()
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csrDER, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		Subject:  pkix.Name{CommonName: cn},
+		DNSNames: dnsNames,
+	}, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})
+}
+
+func TestBootstrapCSR_TrailingPEM_SANValidation_AndTierMismatchDelegation(t *testing.T) {
+	auth, _, enrollH, _, _ := newTestMuxPair(t, "")
+	validCSR := generateTestCSRWithSANs(t, "node-san", []string{"PROD_HOST_01", "localhost"})
+	trailingPEM := append(append([]byte(nil), validCSR...), []byte("TRAILING-BYTES")...)
+	max253 := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
+	nineSANs := []string{"n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9"}
+
+	entry := auth.CreateJoinToken("proj-san", tunnelv1.Tier2WorkspaceJail, 15*time.Minute)
+
+	rejectedCSRs := []struct {
+		name    string
+		csrPEM  []byte
+		wantMsg string
+	}{
+		{name: "trailing PEM bytes", csrPEM: trailingPEM, wantMsg: "invalid CSR PEM payload"},
+		{name: "bare wildcard", csrPEM: generateTestCSRWithSANs(t, "n", []string{"*"}), wantMsg: "wildcard"},
+		{name: "prefix wildcard", csrPEM: generateTestCSRWithSANs(t, "n", []string{"*.example.org"}), wantMsg: "wildcard"},
+		{name: "reserved SYNAPSE-CORE-GATEWAY", csrPEM: generateTestCSRWithSANs(t, "n", []string{"SYNAPSE-CORE-GATEWAY"}), wantMsg: "reserved"},
+		{name: "reserved Core-Gateway", csrPEM: generateTestCSRWithSANs(t, "n", []string{"Core-Gateway"}), wantMsg: "reserved"},
+		{name: "reserved core-gateway trailing dot", csrPEM: generateTestCSRWithSANs(t, "n", []string{"core-gateway."}), wantMsg: "reserved"},
+		{name: "more than 8 SANs", csrPEM: generateTestCSRWithSANs(t, "n", nineSANs), wantMsg: "too many"},
+		{name: "empty SAN", csrPEM: generateTestCSRWithSANs(t, "n", []string{""}), wantMsg: "length"},
+		{name: "whitespace SAN", csrPEM: generateTestCSRWithSANs(t, "n", []string{"bad host"}), wantMsg: "character"},
+		{name: "control char SAN", csrPEM: generateTestCSRWithSANs(t, "n", []string{"bad\x07host"}), wantMsg: "character"},
+		{name: "over 253 bytes SAN", csrPEM: generateTestCSRWithSANs(t, "n", []string{max253 + "x"}), wantMsg: "length"},
+		{name: "leading dot SAN", csrPEM: generateTestCSRWithSANs(t, "n", []string{".bad"}), wantMsg: "malformed"},
+		{name: "double dot SAN", csrPEM: generateTestCSRWithSANs(t, "n", []string{"a..b"}), wantMsg: "malformed"},
+	}
+
+	for _, tc := range rejectedCSRs {
+		t.Run(tc.name, func(t *testing.T) {
+			payload, _ := json.Marshal(tunnelv1.CSRBootstrapRequest{
+				JoinToken: entry.Token,
+				NodeID:    "node-san",
+				CSRPerm:   tc.csrPEM,
+			})
+			rec := httptest.NewRecorder()
+			enrollH.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/bootstrap/csr", bytes.NewReader(payload)))
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("got HTTP %d (%s), want 400", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantMsg) {
+				t.Fatalf("got body %s, expected substring %q", rec.Body.String(), tc.wantMsg)
+			}
+		})
+	}
+
+	// Tier mismatch must be delegated to SignNodeCSR and return 403 WITHOUT burning the token.
+	mismatchPayload, _ := json.Marshal(tunnelv1.CSRBootstrapRequest{
+		JoinToken: entry.Token,
+		NodeID:    "node-san",
+		Tier:      tunnelv1.Tier1Unleashed,
+		CSRPerm:   validCSR,
+	})
+	rec := httptest.NewRecorder()
+	enrollH.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/bootstrap/csr", bytes.NewReader(mismatchPayload)))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("tier mismatch: got %d (%s), want 403", rec.Code, rec.Body.String())
+	}
+	var mismatchResp tunnelv1.CSRBootstrapResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &mismatchResp); err != nil || mismatchResp.Error != "requested tier does not match join token tier" {
+		t.Fatalf("unexpected tier mismatch response: %+v err=%v", mismatchResp, err)
+	}
+
+	// Still-unburned token succeeds with valid OS hostname + localhost SANs and empty requested tier.
+	okPayload, _ := json.Marshal(tunnelv1.CSRBootstrapRequest{
+		JoinToken: entry.Token,
+		NodeID:    "node-san",
+		CSRPerm:   validCSR,
+	})
+	rec = httptest.NewRecorder()
+	enrollH.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/bootstrap/csr", bytes.NewReader(okPayload)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid CSR after rejected attempts: got %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+
+	// Consumed token with mismatched tier must return uniform 401 (no tier oracle).
+	rec = httptest.NewRecorder()
+	enrollH.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/bootstrap/csr", bytes.NewReader(mismatchPayload)))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("consumed token with mismatched tier: got %d (%s), want 401", rec.Code, rec.Body.String())
+	}
+}
+
 func TestMetricsTokenAuthAndIPFreeSchemas(t *testing.T) {
 	mTok := strings.Repeat("m", 36)
 	_, _, enrollH, _, _ := newTestMuxPair(t, mTok)

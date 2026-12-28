@@ -1,11 +1,13 @@
 package gatewayembed
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -95,12 +97,16 @@ func newHealthzHandler(
 	}
 }
 
+func validateCSRDNSNames(dnsNames []string) error {
+	return pki.ValidateClientCSRDNSNames(dnsNames)
+}
+
 func preValidateCSRPEM(csrPEM []byte) error {
 	if len(csrPEM) == 0 {
 		return fmt.Errorf("csr_pem is required")
 	}
-	block, _ := pem.Decode(csrPEM)
-	if block == nil || block.Type != "CERTIFICATE REQUEST" {
+	block, rest := pem.Decode(csrPEM)
+	if block == nil || block.Type != "CERTIFICATE REQUEST" || len(bytes.TrimSpace(rest)) != 0 {
 		return fmt.Errorf("invalid CSR PEM payload")
 	}
 	csr, err := x509.ParseCertificateRequest(block.Bytes)
@@ -115,14 +121,17 @@ func preValidateCSRPEM(csrPEM []byte) error {
 	case ed25519.PublicKey:
 		// Ed25519 provides 128-bit security level.
 	case *rsa.PublicKey:
-		if pub.N == nil || pub.N.BitLen() < 2048 {
-			return fmt.Errorf("CSR RSA key must be at least 2048 bits")
+		if pub.N == nil || pub.N.BitLen() < 2048 || pub.N.BitLen() > 4096 {
+			return fmt.Errorf("CSR RSA key must be between 2048 and 4096 bits")
 		}
 	default:
 		return fmt.Errorf("unsupported CSR public key algorithm")
 	}
 	if err := csr.CheckSignature(); err != nil {
 		return fmt.Errorf("CSR signature verification failed")
+	}
+	if err := validateCSRDNSNames(csr.DNSNames); err != nil {
+		return err
 	}
 	return nil
 }
@@ -188,46 +197,30 @@ func newBootstrapCSRHandler(
 			writeJSON(w, http.StatusBadRequest, tunnelv1.CSRBootstrapResponse{Success: false, Error: err.Error()})
 			return
 		}
-		// Guard SignNodeCSR and token inspection with tokenMu so GET /api/v1/tokens cannot race JoinTokenEntry fields.
-		requestedTier := req.Tier
-		req.Tier = ""
+		// Guard SignNodeCSR with tokenMu so GET /api/v1/tokens observes consistent token state.
 		var (
-			tierMismatch bool
-			certPEM      []byte
-			tier         tunnelv1.AutonomyTier
-			projectID    string
-			signErr      error
+			certPEM   []byte
+			tier      tunnelv1.AutonomyTier
+			projectID string
+			signErr   error
 		)
 		func() {
 			if tokenMu != nil {
 				tokenMu.Lock()
 				defer tokenMu.Unlock()
 			}
-			if requestedTier != "" && requestedTier != tunnelv1.AutonomyTierUnspecified && authority != nil {
-				now := time.Now()
-				for _, tok := range authority.ListTokens() {
-					if tok == nil || tok.Used || now.After(tok.ExpiresAt) {
-						continue
-					}
-					if constantTimeTokenEqual(tok.Token, req.JoinToken) && tok.Tier != requestedTier {
-						tierMismatch = true
-						return
-					}
-				}
-			}
 			certPEM, tier, projectID, signErr = authority.SignNodeCSR(req)
 		}()
-		if tierMismatch {
-			writeJSON(w, http.StatusForbidden, tunnelv1.CSRBootstrapResponse{
-				Success: false,
-				Error:   "requested tier does not match join token tier",
-			})
-			return
-		}
-		err := signErr
-		if err != nil {
+		if signErr != nil {
 			if nodeHub != nil {
 				nodeHub.RecordEvent("bootstrap", req.NodeID, "CSR bootstrap rejected", time.Since(start).Milliseconds(), nil)
+			}
+			if errors.Is(signErr, pki.ErrTierMismatch) {
+				writeJSON(w, http.StatusForbidden, tunnelv1.CSRBootstrapResponse{
+					Success: false,
+					Error:   "requested tier does not match join token tier",
+				})
+				return
 			}
 			writeJSON(w, http.StatusUnauthorized, tunnelv1.CSRBootstrapResponse{
 				Success: false,

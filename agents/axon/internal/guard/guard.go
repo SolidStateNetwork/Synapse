@@ -18,10 +18,14 @@ const (
 )
 
 var (
-	ansiRegex              = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)`)
-	reorderedSystemctlRe   = regexp.MustCompile(`\bsystemctl\b[^;|&\n]*\b(stop|disable|mask|kill)\b[^;|&\n]*\b(axon|ssh|sshd)(\.service)?\b`)
-	interfaceDownGuardRe   = regexp.MustCompile(`\bip\s+link\s+set\s+(dev\s+)?(eth0|ens\d+|enp\d+s\d+|wg\d+|tailscale\d+|netbird\d+|wt\d+)\s+down\b`)
-	chainSplitTokensRegex  = regexp.MustCompile(`\s*(?:&&|\|\||[;|])\s*`)
+	ansiRegex             = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)`)
+	reorderedSystemctlRe  = regexp.MustCompile(`\bsystemctl\b[^;|&\n]*\b(stop|disable|mask|kill)\b[^;|&\n]*\b(axon|ssh|sshd)(\.service)?\b`)
+	pkillAxonRe           = regexp.MustCompile(`\bpkill\b[^;|&\n]*\baxon\b`)
+	reorderedNftFlushRe   = regexp.MustCompile(`\bnft\b[^;|&\n]*\bflush\s+ruleset\b|flush\s+ruleset[^;|&\n]*\|\s*(?:sudo\s+)?nft\b`)
+	interfaceDownGuardRe  = regexp.MustCompile(`\bip\s+(?:-\S+\s+)*l(?:i(?:nk)?)?\s+set\b[^;|&\n]*\b(lo|eth0|ens\d+|enp\d+s\d+|wg\d+|tailscale\d+|netbird\d+|wt\d+)\b[^;|&\n]*\bdown\b`)
+	ifconfigDownGuardRe   = regexp.MustCompile(`\bifconfig\s+(lo|eth0|ens\d+|enp\d+s\d+|wg\d+|tailscale\d+|netbird\d+|wt\d+)\b[^;|&\n]*\bdown\b`)
+	mkfsGuardRe           = regexp.MustCompile(`(?:^|[;&|]\s*|\bsudo\s+|\benv\s+(?:\w+=\S+\s+)*)(?:/\S*/)?(?:mkfs(?:\.[a-z0-9_]+)?|mke2fs)\b`)
+	chainSplitTokensRegex = regexp.MustCompile(`\s*(?:&&|\|\||[;|])\s*`)
 )
 
 // GuardrailConfig holds runtime context for self-lockout protection and optional deterministic command allowlisting.
@@ -135,11 +139,17 @@ func ValidateCommand(cfg GuardrailConfig, cmd string) (allowed bool, reason stri
 	if reorderedSystemctlRe.MatchString(normalized) {
 		return false, fmt.Sprintf("Self-Lockout Guardrail: flag-reordered systemctl command attempts to stop/disable %s or SSH", cfg.ServiceName)
 	}
+	if pkillAxonRe.MatchString(normalized) {
+		return false, fmt.Sprintf("Self-Lockout Guardrail: command attempts to terminate %s via pkill", cfg.ServiceName)
+	}
 
-	// 1b. Block catastrophic root filesystem destruction (e.g., rm -rf / or rm -rf /*)
+	// 1b. Block catastrophic root filesystem destruction (e.g., rm -rf / or rm -rf /*) and block-device formatting
 	rootWipeRegex := regexp.MustCompile(`\brm\s+(-[rRf]+\s+)+/\s*(\*|[;|&]|$)`)
 	if rootWipeRegex.MatchString(normalized) {
 		return false, "Self-Lockout Guardrail: catastrophic root filesystem deletion ('rm -rf /') is prohibited"
+	}
+	if mkfsGuardRe.MatchString(normalized) {
+		return false, "Self-Lockout Guardrail: block-device formatting ('mkfs') is prohibited"
 	}
 
 	// 2. Protect the current Axon PID against kill signals
@@ -164,6 +174,7 @@ func ValidateCommand(cfg GuardrailConfig, cmd string) (allowed bool, reason stri
 		"nft flush ruleset",
 		"ip link set down",
 		"ifconfig eth0 down",
+		"ifconfig lo down",
 		"nmcli networking off",
 		"-i lo -j drop",
 		"-i lo -j reject",
@@ -173,8 +184,11 @@ func ValidateCommand(cfg GuardrailConfig, cmd string) (allowed bool, reason stri
 			return false, fmt.Sprintf("Self-Lockout Guardrail: firewall/network rule would sever the outbound Core tunnel or SSH access (%q)", pat)
 		}
 	}
-	if interfaceDownGuardRe.MatchString(normalized) {
-		return false, "Self-Lockout Guardrail: bringing down primary network or VPN tunnel interface is prohibited"
+	if reorderedNftFlushRe.MatchString(normalized) {
+		return false, "Self-Lockout Guardrail: flag-reordered nft command attempts to flush ruleset"
+	}
+	if interfaceDownGuardRe.MatchString(normalized) || ifconfigDownGuardRe.MatchString(normalized) {
+		return false, "Self-Lockout Guardrail: bringing down primary network, loopback, or VPN tunnel interface is prohibited"
 	}
 
 	// 4. Protect specific CoreHost / CorePort and SSH port 22 in ufw / iptables rules

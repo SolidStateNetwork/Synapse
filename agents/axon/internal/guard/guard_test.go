@@ -145,3 +145,56 @@ func TestValidateCommandWithAllowlistAndFlagReorderedSystemctl(t *testing.T) {
 		t.Fatal("expected empty command to pass allowlist check")
 	}
 }
+
+func TestValidateCommand_NftLoopbackAndMkfs(t *testing.T) {
+	cfg := NewDefaultConfig("198.51.100.10", "8443")
+
+	tests := []struct {
+		name      string
+		cmd       string
+		wantAllow bool
+	}{
+		{name: "nft flag -nn flush ruleset", cmd: "nft -nn flush ruleset", wantAllow: false},
+		{name: "sudo nft -a -n flush spaces ruleset", cmd: "sudo nft -a -n flush   ruleset", wantAllow: false},
+		{name: "chained nft --json flush ruleset", cmd: "echo ok && nft --json flush ruleset", wantAllow: false},
+		{name: "piped flush ruleset to nft", cmd: "printf 'flush ruleset\\n' | nft -f -", wantAllow: false},
+		{name: "pkill flag-reordered axon", cmd: "pkill -f axon", wantAllow: false},
+		{name: "ip link set lo down", cmd: "ip link set lo down", wantAllow: false},
+		{name: "ip -4 link set lo down", cmd: "ip -4 link set lo down", wantAllow: false},
+		{name: "ip l set dev lo down", cmd: "ip l set dev lo down", wantAllow: false},
+		{name: "ip link set dev lo down", cmd: "ip link set dev lo down", wantAllow: false},
+		{name: "sudo ifconfig lo down", cmd: "sudo ifconfig lo down", wantAllow: false},
+		{name: "ifconfig extra spaces lo down", cmd: "ifconfig  lo  0.0.0.0 down", wantAllow: false},
+		{name: "mkfs raw device", cmd: "mkfs /dev/sdb1", wantAllow: false},
+		{name: "mke2fs raw device", cmd: "mke2fs /dev/sdb1", wantAllow: false},
+		{name: "sudo mkfs -t ext4", cmd: "sudo mkfs -t ext4 /dev/vdb", wantAllow: false},
+		{name: "mkfs.ext4", cmd: "mkfs.ext4 /dev/nvme0n1p1", wantAllow: false},
+		{name: "mkfs.xfs", cmd: "mkfs.xfs -f /dev/sda2", wantAllow: false},
+		{name: "mkfs.btrfs", cmd: "mkfs.btrfs /dev/sdc", wantAllow: false},
+		{name: "sbin mkfs.vfat", cmd: "/sbin/mkfs.vfat /dev/sdd1", wantAllow: false},
+		{name: "allow nft list ruleset", cmd: "nft list ruleset", wantAllow: true},
+		{name: "allow nft flush specific chain", cmd: "nft flush chain inet filter app_chain", wantAllow: true},
+		{name: "allow separate echo nft and flush ruleset", cmd: "echo nft; echo flush ruleset", wantAllow: true},
+		{name: "allow ip link show lo", cmd: "ip link show lo", wantAllow: true},
+		{name: "allow ip addr show dev lo", cmd: "ip addr show dev lo", wantAllow: true},
+		{name: "allow ip link set dev lo up", cmd: "ip link set dev lo up", wantAllow: true},
+		{name: "allow ip link set veth0 down", cmd: "ip link set veth0 down", wantAllow: true},
+		{name: "allow which mkfs.ext4", cmd: "which mkfs.ext4", wantAllow: true},
+		{name: "allow ls mkfs-test", cmd: "ls -la /tmp/mkfs-test", wantAllow: true},
+		{name: "allow filename containing mkfs", cmd: "ls -la /tmp/my_mkfs_notes", wantAllow: true},
+		{name: "allow lsblk -f", cmd: "lsblk -f", wantAllow: true},
+		{name: "allow df -hT", cmd: "df -hT", wantAllow: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allowed, reason := ValidateCommand(cfg, tt.cmd)
+			if allowed != tt.wantAllow {
+				t.Fatalf("ValidateCommand(%q) allowed=%v (reason=%q), want %v", tt.cmd, allowed, reason, tt.wantAllow)
+			}
+			if !tt.wantAllow && !strings.Contains(reason, "Self-Lockout Guardrail:") {
+				t.Fatalf("expected Self-Lockout Guardrail reason for %q, got %q", tt.cmd, reason)
+			}
+		})
+	}
+}

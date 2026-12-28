@@ -192,13 +192,11 @@ func (a *Agent) connectAndServeTarget(ctx context.Context, target CoreTarget, he
 	defer a.setTargetConnected(target.CoreGateway, false)
 
 	hbCtx, cancelHb := context.WithCancel(ctx)
-	defer cancelHb()
+	var rotWG sync.WaitGroup
+	rotWG.Add(1)
+	defer func() { cancelHb(); _ = session.Close(); rotWG.Wait() }()
 	go a.telemetryLoopForTarget(hbCtx, session, target, healthCol)
-	if needs, _, err := NeedsCertRotation(target.CertFile, 30*24*time.Hour); err == nil && needs {
-		if newExp, rErr := RotateTargetCertificate(session, target); rErr == nil {
-			log.Printf("[axon][%s] rotated mTLS client certificate (new expiry=%s)", target.Name, newExp.Format(time.RFC3339))
-		}
-	}
+	go func() { defer rotWG.Done(); a.certRotationLoopForTarget(hbCtx, session, target) }()
 
 	for {
 		stream, err := session.AcceptStream()
@@ -479,4 +477,3 @@ func (a *Agent) handlePortForwardStream(stream net.Conn, targetPort uint32) {
 	}()
 	wg.Wait()
 }
-
