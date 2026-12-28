@@ -236,12 +236,17 @@ func runJoin(args []string) {
 	addMulti := fsFlags.Bool("add", false, "Add this Core as a simultaneous Multi-Core connection without overwriting the existing primary Core")
 	autoRun := fsFlags.Bool("run", false, "Immediately start the tunnel daemon after bootstrapping")
 	debugFlag := fsFlags.Bool("debug", false, "Enable verbose debug logging")
+	caFileFlag, caSHA256Flag := bindBootstrapTLSFlags(fsFlags)
 	_ = fsFlags.Parse(args)
 	enableDebugLogging(*debugFlag)
 
 	token := resolveJoinToken(*tokenFlag, fsFlags.Args())
 	if token == "" {
-		log.Fatalf("Usage: SYNAPSE_JOIN_TOKEN=<token> axon join --core <https://core-domain> [--add] [--gateway <host:port>]")
+		log.Fatalf("Usage: SYNAPSE_JOIN_TOKEN=<token> axon join --core <https://core-domain> [--add] [--gateway <host:port>] [--ca-file <pem> | --ca-sha256 <hex>]")
+	}
+	tlsOpts, err := resolveBootstrapTLSFlags(fsFlags, caFileFlag, caSHA256Flag)
+	if err != nil {
+		log.Fatalf("[axon join] invalid TLS flags: %v", err)
 	}
 
 	if *addMulti {
@@ -249,7 +254,7 @@ func runJoin(args []string) {
 		if prof == "" {
 			prof = sanitizeProfileSlug(*coreURL)
 		}
-		cfg, target, err := tunnel.AddSecondaryCore(*configDir, prof, *coreURL, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride)
+		cfg, target, err := tunnel.AddSecondaryCoreWithTLS(*configDir, prof, *coreURL, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride, tlsOpts)
 		if err != nil {
 			log.Fatalf("[axon join --add] failed: %v", err)
 		}
@@ -293,7 +298,7 @@ func runJoin(args []string) {
 		}
 	}
 
-	cfg, err := tunnel.BootstrapCSRWithOptions(*configDir, *coreURL, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride, true)
+	cfg, err := tunnel.BootstrapCSRWithTLS(*configDir, *coreURL, token, *nodeID, tunnelv1.AutonomyTier(*tierStr), *workspaceRoot, *gatewayOverride, true, tlsOpts)
 	if err != nil {
 		log.Fatalf("[axon join] failed: %v", err)
 	}
@@ -324,6 +329,7 @@ func runDaemon(args []string) {
 	nodeIDOverride := fsFlags.String("node-id", "", "Node ID when bootstrapping via --token")
 	workspaceRoot := fsFlags.String("workspace-root", "/opt/axon/workspaces", "Workspace root directory")
 	debugFlag := fsFlags.Bool("debug", false, "Enable verbose debug logging")
+	caFileFlag, caSHA256Flag := bindBootstrapTLSFlags(fsFlags)
 	_ = fsFlags.Parse(args)
 	enableDebugLogging(*debugFlag)
 
@@ -332,11 +338,15 @@ func runDaemon(args []string) {
 		inlineToken = strings.TrimSpace(os.Getenv("SYNAPSE_JOIN_TOKEN"))
 	}
 	if inlineToken != "" {
+		tlsOpts, err := resolveBootstrapTLSFlags(fsFlags, caFileFlag, caSHA256Flag)
+		if err != nil {
+			log.Fatalf("[axon run] invalid TLS flags: %v", err)
+		}
 		targetCore := strings.TrimSpace(*coreOverride)
 		if targetCore == "" {
 			targetCore = "http://127.0.0.1:8081"
 		}
-		cfg, err := tunnel.BootstrapCSRWithOptions(*configDir, targetCore, inlineToken, *nodeIDOverride, tunnelv1.AutonomyTier(*tierOverride), *workspaceRoot, *gatewayOverride, true)
+		cfg, err := tunnel.BootstrapCSRWithTLS(*configDir, targetCore, inlineToken, *nodeIDOverride, tunnelv1.AutonomyTier(*tierOverride), *workspaceRoot, *gatewayOverride, true, tlsOpts)
 		if err != nil {
 			log.Fatalf("[axon run] inline bootstrap with %s failed: %v", targetCore, err)
 		}

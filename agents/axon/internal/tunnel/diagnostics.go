@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -80,13 +81,6 @@ func RunDiagnostics(configDir string) DiagnosticReport {
 		rep.Errors = append(rep.Errors, fmt.Sprintf("read cert %s: %v", cfg.CertFile, err))
 	}
 
-	httpCli := &http.Client{
-		Timeout: 5 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
-	}
-
 	agent := NewAgent(cfg)
 	targetReports := make([]map[string]any, 0, len(targets))
 
@@ -99,12 +93,16 @@ func RunDiagnostics(configDir string) DiagnosticReport {
 			"tier":         t.Tier,
 		}
 
-		// Test Core HTTP `/healthz` reachability
+		// Test Core HTTP `/healthz` reachability using target ca.crt + system roots
 		startHTTP := time.Now()
 		healthURL := strings.TrimRight(t.CoreHTTP, "/") + "/healthz"
 		httpOK := false
 		httpLat := ""
-		if resp, err := httpCli.Get(healthURL); err == nil {
+		httpCli, closePool, cliErr := newDiagnosticsHTTPClient(t.CACertFile, 5*time.Second)
+		if cliErr != nil {
+			tRep["http_error"] = cliErr.Error()
+			rep.Errors = append(rep.Errors, fmt.Sprintf("[%s] build HTTP TLS client: %v", t.Name, cliErr))
+		} else if resp, err := httpCli.Get(healthURL); err == nil {
 			_ = resp.Body.Close()
 			httpOK = resp.StatusCode == http.StatusOK
 			httpLat = time.Since(startHTTP).Round(time.Millisecond).String()
@@ -120,24 +118,29 @@ func RunDiagnostics(configDir string) DiagnosticReport {
 		alreadyConnected := false
 		mtlsOK := false
 		cipherSuite := ""
-		nodesURL := strings.TrimRight(t.CoreHTTP, "/") + "/api/v1/nodes"
-		if resp, err := httpCli.Get(nodesURL); err == nil {
-			var body struct {
-				Nodes []struct {
-					NodeID string `json:"node_id"`
-					Online bool   `json:"online"`
-				} `json:"nodes"`
-			}
-			_ = json.NewDecoder(resp.Body).Decode(&body)
-			_ = resp.Body.Close()
-			for _, n := range body.Nodes {
-				if n.NodeID == t.NodeID && n.Online {
-					alreadyConnected = true
-					mtlsOK = true
-					cipherSuite = "TLS_AES_128_GCM_SHA256 (active Yamux session)"
-					break
+		if httpCli != nil {
+			nodesURL := strings.TrimRight(t.CoreHTTP, "/") + "/api/v1/nodes"
+			if resp, err := httpCli.Get(nodesURL); err == nil {
+				if resp.StatusCode == http.StatusOK {
+					var body struct {
+						Nodes []struct {
+							NodeID string `json:"node_id"`
+							Online bool   `json:"online"`
+						} `json:"nodes"`
+					}
+					_ = json.NewDecoder(io.LimitReader(resp.Body, maxBootstrapRespBytes)).Decode(&body)
+					for _, n := range body.Nodes {
+						if n.NodeID == t.NodeID && n.Online {
+							alreadyConnected = true
+							mtlsOK = true
+							cipherSuite = "TLS_AES_128_GCM_SHA256 (active Yamux session)"
+							break
+						}
+					}
 				}
+				_ = resp.Body.Close()
 			}
+			closePool()
 		}
 
 		if !alreadyConnected {
@@ -226,8 +229,8 @@ func (a *Agent) buildTLSConfigForTarget(target CoreTarget) (*tls.Config, error) 
 		return nil, fmt.Errorf("failed to append CA certificate to pool from %s", target.CACertFile)
 	}
 	return &tls.Config{
-		Certificates: []tls.Certificate{cert},
-		RootCAs:      caPool,
+		Certificates:     []tls.Certificate{cert},
+		RootCAs:          caPool,
 		MinVersion:       tls.VersionTLS13,
 		MaxVersion:       tls.VersionTLS13,
 		CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},
@@ -361,4 +364,3 @@ func RotateTargetCertificate(session *yamux.Session, target CoreTarget) (time.Ti
 	}
 	return time.Unix(resp.NotAfterUnix, 0).UTC(), nil
 }
-

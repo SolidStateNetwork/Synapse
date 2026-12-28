@@ -1,11 +1,9 @@
 package tunnel
 
 import (
-	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
@@ -13,7 +11,6 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -41,16 +38,16 @@ type CoreTarget struct {
 // When MultiCore is true or Cores is non-empty, Axon maintains simultaneous mTLS + Yamux tunnels
 // to the primary Core AND all enabled CoreTargets in Cores concurrently.
 type IdentityConfig struct {
-	NodeID        string                `json:"node_id"`
-	CoreGateway   string                `json:"core_gateway"` // primary host:port for mTLS yamux
-	CoreHTTP      string                `json:"core_http"`    // primary http(s)://host:port for bootstrap
-	Tier          tunnelv1.AutonomyTier `json:"tier"`
-	WorkspaceRoot string                `json:"workspace_root"`
-	CertFile      string                `json:"cert_file"`
-	KeyFile       string                `json:"key_file"`
-	CACertFile    string                `json:"ca_cert_file"`
-	Debug         bool                  `json:"debug,omitempty"`
-	MultiCore     bool                  `json:"multi_core,omitempty"`
+	NodeID          string                `json:"node_id"`
+	CoreGateway     string                `json:"core_gateway"` // primary host:port for mTLS yamux
+	CoreHTTP        string                `json:"core_http"`    // primary http(s)://host:port for bootstrap
+	Tier            tunnelv1.AutonomyTier `json:"tier"`
+	WorkspaceRoot   string                `json:"workspace_root"`
+	CertFile        string                `json:"cert_file"`
+	KeyFile         string                `json:"key_file"`
+	CACertFile      string                `json:"ca_cert_file"`
+	Debug           bool                  `json:"debug,omitempty"`
+	MultiCore       bool                  `json:"multi_core,omitempty"`
 	Cores           []CoreTarget          `json:"cores,omitempty"`
 	AllowedCommands []string              `json:"allowed_commands,omitempty"`
 }
@@ -130,11 +127,20 @@ func BootstrapCSR(configDir, coreHTTPURL, joinToken, nodeID string, tier tunnelv
 // BootstrapCSRWithOptions exchanges a one-time join token with core-gateway for a signed mTLS certificate,
 // writes node.crt/node.key/ca.crt into targetDir, and optionally writes config.json and overrides the tunnel host:port.
 func BootstrapCSRWithOptions(targetDir, coreHTTPURL, joinToken, nodeID string, tier tunnelv1.AutonomyTier, workspaceRoot, gatewayOverride string, writeConfig bool) (*IdentityConfig, error) {
+	return BootstrapCSRWithTLS(targetDir, coreHTTPURL, joinToken, nodeID, tier, workspaceRoot, gatewayOverride, writeConfig, BootstrapTLSOptions{})
+}
+
+// BootstrapCSRWithTLS exchanges a one-time join token with core-gateway using verified TLS 1.2+
+// (WebPKI system roots, optional regular CAFile, and optional constant-time CASHA256 pinning).
+func BootstrapCSRWithTLS(targetDir, coreHTTPURL, joinToken, nodeID string, tier tunnelv1.AutonomyTier, workspaceRoot, gatewayOverride string, writeConfig bool, tlsOpts BootstrapTLSOptions) (*IdentityConfig, error) {
 	debugLog("BootstrapCSR starting: targetDir=%s coreHTTPURL=%s nodeID=%s tier=%s workspaceRoot=%s gatewayOverride=%s",
 		targetDir, coreHTTPURL, nodeID, tier, workspaceRoot, gatewayOverride)
 
-	if err := os.MkdirAll(targetDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create target dir %s: %w", targetDir, err)
+	if err := ValidateBootstrapTLSOptions(tlsOpts); err != nil {
+		return nil, err
+	}
+	if _, err := validateBootstrapURL(coreHTTPURL, tlsOpts); err != nil {
+		return nil, err
 	}
 
 	hostname, _ := os.Hostname()
@@ -187,27 +193,13 @@ func BootstrapCSRWithOptions(targetDir, coreHTTPURL, joinToken, nodeID string, t
 		return nil, err
 	}
 
-	endpoint := strings.TrimRight(coreHTTPURL, "/") + "/api/v1/bootstrap/csr"
-	debugLog("POST %s (CSR bytes=%d)", endpoint, len(csrPEM))
-
-	httpCli := &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
-	}
-	resp, err := httpCli.Post(endpoint, "application/json", bytes.NewReader(rawReq))
+	debugLog("POST %s/api/v1/bootstrap/csr (CSR bytes=%d)", strings.TrimRight(coreHTTPURL, "/"), len(csrPEM))
+	bootResp, err := postCSRBootstrap(coreHTTPURL, rawReq, tlsOpts)
 	if err != nil {
-		return nil, fmt.Errorf("CSR bootstrap request to %s failed: %w", endpoint, err)
+		return nil, err
 	}
-	defer resp.Body.Close()
-
-	var bootResp tunnelv1.CSRBootstrapResponse
-	if err := json.NewDecoder(resp.Body).Decode(&bootResp); err != nil {
-		return nil, fmt.Errorf("decode CSR bootstrap response: %w", err)
-	}
-	if !bootResp.Success {
-		return nil, fmt.Errorf("CSR bootstrap rejected by Core Gateway: %s", bootResp.Error)
+	if err := os.MkdirAll(targetDir, 0o700); err != nil {
+		return nil, fmt.Errorf("create target dir %s: %w", targetDir, err)
 	}
 	debugLog("CSR signed successfully: nodeID=%s tunnelPort=%d certBytes=%d",
 		bootResp.NodeID, bootResp.TunnelPort, len(bootResp.CertPEM))
@@ -282,6 +274,11 @@ func BootstrapCSRWithOptions(targetDir, coreHTTPURL, joinToken, nodeID string, t
 // WITHOUT overwriting the existing primary Core certificates in `<baseConfigDir>`, and registers the new
 // Core in `config.json` (`multi_core: true`, `cores: [...]`) so Axon connects to all Cores simultaneously.
 func AddSecondaryCore(baseConfigDir, profileName, coreHTTPURL, joinToken, nodeID string, tier tunnelv1.AutonomyTier, workspaceRoot, gatewayOverride string) (*IdentityConfig, *CoreTarget, error) {
+	return AddSecondaryCoreWithTLS(baseConfigDir, profileName, coreHTTPURL, joinToken, nodeID, tier, workspaceRoot, gatewayOverride, BootstrapTLSOptions{})
+}
+
+// AddSecondaryCoreWithTLS bootstraps a secondary Core identity using explicit BootstrapTLSOptions.
+func AddSecondaryCoreWithTLS(baseConfigDir, profileName, coreHTTPURL, joinToken, nodeID string, tier tunnelv1.AutonomyTier, workspaceRoot, gatewayOverride string, tlsOpts BootstrapTLSOptions) (*IdentityConfig, *CoreTarget, error) {
 	if strings.TrimSpace(profileName) == "" {
 		profileName = fmt.Sprintf("core-%d", time.Now().Unix()%10000)
 	}
@@ -302,7 +299,7 @@ func AddSecondaryCore(baseConfigDir, profileName, coreHTTPURL, joinToken, nodeID
 		}
 	}
 
-	profCfg, err := BootstrapCSRWithOptions(profDir, coreHTTPURL, joinToken, nodeID, tier, workspaceRoot, gatewayOverride, true)
+	profCfg, err := BootstrapCSRWithTLS(profDir, coreHTTPURL, joinToken, nodeID, tier, workspaceRoot, gatewayOverride, true, tlsOpts)
 	if err != nil {
 		return nil, nil, err
 	}

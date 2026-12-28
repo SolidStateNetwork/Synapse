@@ -4,6 +4,13 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Security (Wave 3F PR 1: Axon Bootstrap TLS 1.2+ Verification & CA Pinning, `R18`, `BB-139`)
+
+- Remove all `InsecureSkipVerify: true` uses from `agents/axon/internal/tunnel/identity.go` and `agents/axon/internal/tunnel/diagnostics.go` (`0` remaining production uses across the repository).
+- Add `agents/axon/internal/tunnel/tls_verify.go` (`MinVersion: tls.VersionTLS12`, `InsecureSkipVerify: false`, `Proxy: nil`, disabled redirects, `RawQuery` rejection, sanitized/bounded `bootResp.Error`): verifies `https://` CSR bootstrap against `x509.SystemCertPool()` by default, supports optional `--ca-file` / `SYNAPSE_CA_FILE` (bounded non-symlink regular file with `os.SameFile` TOCTOU check) and `--ca-sha256` / `SYNAPSE_CA_SHA256` for direct Core-CA TLS (constant-time 64-hex SHA-256 fingerprint via `VerifyPeerCertificate`, two-step `InsecureSkipVerify: false` handshake strictly gated on `!hasCAFile` for AND semantics, and `bootResp.CACertPEM` pin/`IsCA`/anti-poisoning checks), and preserves plain `http://` only when neither CA option is set.
+- Wire `--ca-file` / `--ca-sha256` (`SYNAPSE_CA_FILE` / `SYNAPSE_CA_SHA256`) into `axon join`, `axon add-core`, `axon switch` (incl. `--multi`, validating before `saveNamedProfile`), and inline `axon run` (`agents/axon/cmd/axon/{main,multicore_cmds}.go`), and switch `RunDiagnostics` to per-target `ca.crt` + system-root TLS 1.2+ HTTP clients with HTTP `200` and `2 MiB` bounds on `/api/v1/nodes`.
+- Add TDD suites `agents/axon/internal/tunnel/tls_verify_test.go` and `agents/axon/cmd/axon/bootstrap_tls_test.go`, update `docs/RISKS.md` (`R18` resolved `[BB-139]`), `docs/INSTALL.md`, `playbooks/scripts/verify-lexicon-completeness.py`, and `memory/{PROJECT_STATE,MILESTONES,BLACKBOX}.md`.
+
 ### Security (Wave 3E: Post-`ADR-042` Defense-in-Depth Closeout & `BLACKBOX` Archive Rotation, `BB-138`)
 
 - Add bounded per-IP 60s sliding-window rate limiting (`DefaultCSRRateLimitPerMin = 30`, `DefaultCSRMaxRateBuckets = 1024` LRU eviction, IPv4-mapped IPv6 unmapping, IPv6 `/64` prefix bucketing ignoring untrusted `X-Forwarded-For`/`X-Real-IP`) and a non-blocking concurrency cap (`DefaultCSRMaxConcurrent = 8`, acquired before `allowIP`, with a `5s` per-request read deadline before `decodeStrictJSON` and deferred `tokenMu.Unlock()`) on `POST /api/v1/bootstrap/csr` in `internal/gatewayembed/ratelimit.go`, returning `429 Too Many Requests` + `Retry-After` with zero IP literals in responses or hub events.
