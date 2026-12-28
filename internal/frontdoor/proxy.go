@@ -75,7 +75,7 @@ func New(cfg Config) (*Proxy, error) {
 		now:          nowFn,
 	}
 
-	if rawNext := strings.TrimSpace(cfg.LegacyWebURL); rawNext != "" {
+	if rawNext := strings.TrimSpace(cfg.LegacyWebURL); !isDisabledUpstreamURL(rawNext) {
 		parsedNext, err := parseUpstreamURL(rawNext, "--legacy-web-url")
 		if err != nil {
 			return nil, err
@@ -89,7 +89,7 @@ func New(cfg Config) (*Proxy, error) {
 		p.nextProxy = p.newReverseProxy(parsedNext, transport, true)
 	}
 
-	if rawGw := strings.TrimSpace(cfg.GatewayEnrollURL); rawGw != "" {
+	if rawGw := strings.TrimSpace(cfg.GatewayEnrollURL); !isDisabledUpstreamURL(rawGw) {
 		parsedGw, err := parseUpstreamURL(rawGw, "--gateway-enroll-url")
 		if err != nil {
 			return nil, err
@@ -286,18 +286,20 @@ func (p *Proxy) newReverseProxy(target *url.URL, transport http.RoundTripper, at
 			pr.SetURL(target)
 			pr.Out.Host = pr.In.Host
 			pr.SetXForwarded()
+			if !attachSignedSession {
+				StripEnrollmentCallerHeaders(pr.Out.Header)
+				return
+			}
 			StripClientFrontDoorHeaders(pr.Out.Header)
 			StripSessionCookie(pr.Out)
 
-			if attachSignedSession {
-				if sess, ok := pr.In.Context().Value(fdSessionContextKey{}).(*auth.AuthenticatedSession); ok && sess != nil {
-					ts := strconv.FormatInt(p.now().Unix(), 10)
-					sig := SignRequest(p.signingKey, sess.User.Username, sess.User.Role, ts, pr.Out.Method, pr.Out.URL.EscapedPath())
-					pr.Out.Header.Set(HeaderFDUser, sess.User.Username)
-					pr.Out.Header.Set(HeaderFDRole, sess.User.Role)
-					pr.Out.Header.Set(HeaderFDTs, ts)
-					pr.Out.Header.Set(HeaderFDSig, sig)
-				}
+			if sess, ok := pr.In.Context().Value(fdSessionContextKey{}).(*auth.AuthenticatedSession); ok && sess != nil {
+				ts := strconv.FormatInt(p.now().Unix(), 10)
+				sig := SignRequest(p.signingKey, sess.User.Username, sess.User.Role, ts, pr.Out.Method, pr.Out.URL.EscapedPath())
+				pr.Out.Header.Set(HeaderFDUser, sess.User.Username)
+				pr.Out.Header.Set(HeaderFDRole, sess.User.Role)
+				pr.Out.Header.Set(HeaderFDTs, ts)
+				pr.Out.Header.Set(HeaderFDSig, sig)
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
@@ -368,6 +370,10 @@ func (w *headerSanitizingResponseWriter) WriteHeader(statusCode int) {
 	w.ResponseWriter.WriteHeader(statusCode)
 }
 
+func isDisabledUpstreamURL(raw string) bool {
+	return raw == "" || strings.EqualFold(raw, "off") || strings.EqualFold(raw, "none")
+}
+
 func parseUpstreamURL(raw, flagName string) (*url.URL, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
@@ -382,7 +388,7 @@ func newDefaultTransport() *http.Transport {
 		KeepAlive: 30 * time.Second,
 	}
 	return &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
+		Proxy:                 nil,
 		DialContext:           dialer.DialContext,
 		ForceAttemptHTTP2:     false,
 		MaxIdleConns:          64,

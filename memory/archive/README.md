@@ -44,3 +44,4 @@ Rotated older entries from [`../BLACKBOX.md`](../BLACKBOX.md) remain unchanged h
 - [BB-055 to BB-058](./BLACKBOX-BB-055-to-BB-058.md) — rotated unchanged during the P8 Slice 1b migration `0018_p8_archive.sql` and taboo-safe `internal/archivesvc` delivery.
 - [BB-059 to BB-064](./BLACKBOX-BB-059-to-BB-064.md) — rotated unchanged during the P8 Slice 2b migration `0019_p8_coreupdate_gates.sql`, `internal/gatecheck`, and `docs/REPLACEMENT_GATES.md` delivery.
 - [BB-065 to BB-070](./BLACKBOX-BB-065-to-BB-070.md) — rotated unchanged during the P8 Slice 3b migration `0020_p8_cockpit_usage.sql` and `internal/cockpitsvc` Core service delivery.
+- [BB-071 to BB-080](./BLACKBOX-BB-071-to-BB-080.md) — rotated unchanged during the Wave 3E defense-in-depth closeout (`[BB-138]`).

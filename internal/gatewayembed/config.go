@@ -44,6 +44,19 @@ const (
 	// MaxRequestBodyBytes caps JSON control and CSR request bodies at 64 KiB.
 	MaxRequestBodyBytes = 64 << 10
 
+	// DefaultCSRRateLimitPerMin caps POST /api/v1/bootstrap/csr per canonical client IP per minute.
+	DefaultCSRRateLimitPerMin = 30
+	// MaxCSRRateLimitPerMin bounds caller-supplied CSRRateLimitPerMin values.
+	MaxCSRRateLimitPerMin = 600
+	// DefaultCSRRateLimitWindow defines the sliding window for CSR bootstrap rate limiting.
+	DefaultCSRRateLimitWindow = 60 * time.Second
+	// DefaultCSRMaxRateBuckets caps in-memory IP bucket entries against memory DoS.
+	DefaultCSRMaxRateBuckets = 1024
+	// DefaultCSRMaxConcurrent caps simultaneous in-flight CSR bootstrap requests.
+	DefaultCSRMaxConcurrent = 8
+	// MaxCSRConcurrentCap bounds caller-supplied CSRMaxConcurrent values.
+	MaxCSRConcurrentCap = 128
+
 	// ServiceName identifies the embedded gateway runtime in /healthz and /metrics.
 	ServiceName = "synapse-gatewayembed"
 	// DefaultVersion is reported when Config.Version is empty.
@@ -82,6 +95,9 @@ type Config struct {
 	AllowNonLoopbackControl bool
 	Hub                     *hub.Hub
 	StartedAt               time.Time
+	CSRRateLimitPerMin      int
+	CSRMaxConcurrent        int
+	Clock                   func() time.Time
 }
 
 // ValidateControlListenAddr enforces that addr binds strictly to a numeric loopback IP

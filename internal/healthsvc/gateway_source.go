@@ -68,6 +68,9 @@ func NewGatewayHostSource(cfg GatewayHostSourceConfig) (*GatewayHostSource, erro
 			timeout = cfg.HTTPClient.Timeout
 		}
 	}
+	if transport == nil {
+		transport = cloneNoProxyTransport()
+	}
 	client := &http.Client{
 		Transport: transport,
 		Timeout:   timeout,
@@ -257,4 +260,13 @@ func firstSanitized(primary, fallback string) string {
 		return p
 	}
 	return sanitizeLabel(fallback)
+}
+
+func cloneNoProxyTransport() *http.Transport {
+	if def, ok := http.DefaultTransport.(*http.Transport); ok && def != nil {
+		tr := def.Clone()
+		tr.Proxy = nil
+		return tr
+	}
+	return &http.Transport{Proxy: nil}
 }

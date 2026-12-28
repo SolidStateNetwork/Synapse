@@ -60,6 +60,12 @@ func Start(cfg Config) (*Server, error) {
 			return nil, err
 		}
 	}
+	if cfg.CSRRateLimitPerMin < 0 {
+		return nil, fmt.Errorf("%w: CSRRateLimitPerMin must be >= 0", ErrInvalidConfig)
+	}
+	if cfg.CSRMaxConcurrent < 0 {
+		return nil, fmt.Errorf("%w: CSRMaxConcurrent must be >= 0", ErrInvalidConfig)
+	}
 
 	version := strings.TrimSpace(cfg.Version)
 	if version == "" {
@@ -135,6 +141,7 @@ func Start(cfg Config) (*Server, error) {
 		tunnelPort:    tunnelPort,
 	}
 	portFn := func() int { return s.tunnelPort }
+	csrGuard := newCSRBootstrapGuard(cfg.CSRRateLimitPerMin, cfg.CSRMaxConcurrent, DefaultCSRMaxRateBuckets, cfg.Clock)
 
 	s.controlSrv = &http.Server{
 		Addr:              controlLn.Addr().String(),
@@ -146,7 +153,7 @@ func Start(cfg Config) (*Server, error) {
 	}
 	s.enrollSrv = &http.Server{
 		Addr:              enrollLn.Addr().String(),
-		Handler:           buildEnrollmentMux(authority, nodeHub, &s.tokenMu, metricsToken, version, startedAt, portFn),
+		Handler:           buildEnrollmentMuxWithGuard(authority, nodeHub, &s.tokenMu, metricsToken, version, startedAt, portFn, csrGuard),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,9 +27,25 @@ func buildEnrollmentMux(
 	startedAt time.Time,
 	tunnelPortFn func() int,
 ) http.Handler {
+	return buildEnrollmentMuxWithGuard(authority, nodeHub, tokenMu, metricsToken, version, startedAt, tunnelPortFn, nil)
+}
+
+func buildEnrollmentMuxWithGuard(
+	authority *pki.Authority,
+	nodeHub *hub.Hub,
+	tokenMu *sync.RWMutex,
+	metricsToken string,
+	version string,
+	startedAt time.Time,
+	tunnelPortFn func() int,
+	csrGuard *csrBootstrapGuard,
+) http.Handler {
+	if csrGuard == nil {
+		csrGuard = newCSRBootstrapGuard(DefaultCSRRateLimitPerMin, DefaultCSRMaxConcurrent, DefaultCSRMaxRateBuckets, nil)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", newHealthzHandler(nodeHub, version, startedAt, tunnelPortFn))
-	mux.HandleFunc("/api/v1/bootstrap/csr", newBootstrapCSRHandler(authority, nodeHub, tokenMu, tunnelPortFn))
+	mux.HandleFunc("/api/v1/bootstrap/csr", newBootstrapCSRHandler(authority, nodeHub, tokenMu, tunnelPortFn, csrGuard))
 	mux.HandleFunc("/metrics", newMetricsHandler(authority, nodeHub, metricsToken, version, startedAt))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
@@ -115,12 +132,33 @@ func newBootstrapCSRHandler(
 	nodeHub *hub.Hub,
 	tokenMu *sync.RWMutex,
 	tunnelPortFn func() int,
+	csrGuard *csrBootstrapGuard,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeMethodNotAllowed(w, "POST")
 			return
 		}
+		if csrGuard != nil {
+			if !csrGuard.tryAcquire() {
+				w.Header().Set("Retry-After", "1")
+				writeJSON(w, http.StatusTooManyRequests, tunnelv1.CSRBootstrapResponse{
+					Success: false,
+					Error:   "too many bootstrap requests",
+				})
+				return
+			}
+			defer csrGuard.release()
+			if allowed, retryAfter := csrGuard.allowIP(extractCSRClientKey(r)); !allowed {
+				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+				writeJSON(w, http.StatusTooManyRequests, tunnelv1.CSRBootstrapResponse{
+					Success: false,
+					Error:   "too many bootstrap requests",
+				})
+				return
+			}
+		}
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(5 * time.Second))
 		start := time.Now()
 		var req tunnelv1.CSRBootstrapRequest
 		if status, err := decodeStrictJSON(w, r, &req); err != nil {
@@ -153,36 +191,40 @@ func newBootstrapCSRHandler(
 		// Guard SignNodeCSR and token inspection with tokenMu so GET /api/v1/tokens cannot race JoinTokenEntry fields.
 		requestedTier := req.Tier
 		req.Tier = ""
-		if tokenMu != nil {
-			tokenMu.Lock()
-		}
-		tierMismatch := false
-		if requestedTier != "" && requestedTier != tunnelv1.AutonomyTierUnspecified && authority != nil {
-			now := time.Now()
-			for _, tok := range authority.ListTokens() {
-				if tok == nil || tok.Used || now.After(tok.ExpiresAt) {
-					continue
-				}
-				if constantTimeTokenEqual(tok.Token, req.JoinToken) && tok.Tier != requestedTier {
-					tierMismatch = true
-					break
-				}
-			}
-		}
-		if tierMismatch {
+		var (
+			tierMismatch bool
+			certPEM      []byte
+			tier         tunnelv1.AutonomyTier
+			projectID    string
+			signErr      error
+		)
+		func() {
 			if tokenMu != nil {
-				tokenMu.Unlock()
+				tokenMu.Lock()
+				defer tokenMu.Unlock()
 			}
+			if requestedTier != "" && requestedTier != tunnelv1.AutonomyTierUnspecified && authority != nil {
+				now := time.Now()
+				for _, tok := range authority.ListTokens() {
+					if tok == nil || tok.Used || now.After(tok.ExpiresAt) {
+						continue
+					}
+					if constantTimeTokenEqual(tok.Token, req.JoinToken) && tok.Tier != requestedTier {
+						tierMismatch = true
+						return
+					}
+				}
+			}
+			certPEM, tier, projectID, signErr = authority.SignNodeCSR(req)
+		}()
+		if tierMismatch {
 			writeJSON(w, http.StatusForbidden, tunnelv1.CSRBootstrapResponse{
 				Success: false,
 				Error:   "requested tier does not match join token tier",
 			})
 			return
 		}
-		certPEM, tier, projectID, err := authority.SignNodeCSR(req)
-		if tokenMu != nil {
-			tokenMu.Unlock()
-		}
+		err := signErr
 		if err != nil {
 			if nodeHub != nil {
 				nodeHub.RecordEvent("bootstrap", req.NodeID, "CSR bootstrap rejected", time.Since(start).Milliseconds(), nil)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -227,5 +228,81 @@ func TestGatewayHostSourceResilienceStatusRedirectTimeoutSizeAndMalformedJSON(t 
 	}
 	if _, err := badTokSrc.FetchHostSnapshots(context.Background()); err == nil {
 		t.Fatal("expected error when TokenGetter fails")
+	}
+}
+
+type gwRTFunc func(*http.Request) (*http.Response, error)
+
+func (f gwRTFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestGatewayHostSourceDisablesProxyAndHonorsCustomTransport(t *testing.T) {
+	const tok = "0123456789abcdef0123456789abcdef"
+	callerClient := &http.Client{Timeout: 80 * time.Millisecond}
+
+	for _, tc := range []struct {
+		name string
+		cli  *http.Client
+	}{
+		{"nil_client", nil},
+		{"client_without_transport", callerClient},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src, err := NewGatewayHostSource(GatewayHostSourceConfig{
+				BaseURL:     "http://core-gateway.invalid:8082",
+				TokenGetter: func() (string, error) { return tok, nil },
+				HTTPClient:  tc.cli,
+			})
+			if err != nil {
+				t.Fatalf("NewGatewayHostSource: %v", err)
+			}
+			tr, ok := src.client.Transport.(*http.Transport)
+			if !ok || tr == nil || tr.Proxy != nil {
+				t.Fatalf("expected *http.Transport with Proxy==nil, got %T (%v)", src.client.Transport, tr)
+			}
+			if tc.cli != nil && tc.cli.Transport != nil {
+				t.Fatal("NewGatewayHostSource mutated caller HTTPClient.Transport")
+			}
+
+			var proxyHits atomic.Int32
+			spyProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				proxyHits.Add(1)
+				w.WriteHeader(http.StatusTeapot)
+			}))
+			t.Cleanup(spyProxy.Close)
+			t.Setenv("HTTP_PROXY", spyProxy.URL)
+			t.Setenv("http_proxy", spyProxy.URL)
+
+			if _, err := src.FetchHostSnapshots(context.Background()); err == nil {
+				t.Fatal("expected error for unreachable host")
+			}
+			if proxyHits.Load() != 0 {
+				t.Fatalf("spy HTTP_PROXY received %d request(s); expected 0", proxyHits.Load())
+			}
+		})
+	}
+
+	var customHits atomic.Int32
+	srcCustom, err := NewGatewayHostSource(GatewayHostSourceConfig{
+		BaseURL:     "http://core-gateway.invalid:8082",
+		TokenGetter: func() (string, error) { return tok, nil },
+		HTTPClient: &http.Client{
+			Transport: gwRTFunc(func(r *http.Request) (*http.Response, error) {
+				customHits.Add(1)
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"nodes":[]}`)),
+					Request:    r,
+				}, nil
+			}),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srcCustom.FetchHostSnapshots(context.Background()); err != nil || customHits.Load() != 1 {
+		t.Fatalf("expected custom transport hit (err=%v hits=%d)", err, customHits.Load())
 	}
 }
