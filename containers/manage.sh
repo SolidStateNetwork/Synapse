@@ -11,7 +11,7 @@ CORE_UNIT="synapse-core-container"
 MUSCLE_UNIT="synapse-muscle-container"
 
 has_docker_compose() {
-  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     return 0
   fi
   return 1
@@ -41,34 +41,114 @@ mint_lab_join_token() {
   printf '%s' "$token_json" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
 }
 
-start_local_containers() {
-  mkdir -p "${CORE_DIR}/data/projects" "${MUSCLE_DIR}/config" "${MUSCLE_DIR}/workspaces"
+docker_core_token_ready() {
+  docker exec synapse-core node -e '
+    const fs = require("node:fs");
+    try {
+      const envTok = (process.env.SYNAPSE_INTERNAL_TOKEN || "").trim();
+      if (envTok) process.exit(envTok.length >= 32 ? 0 : 1);
+      const p = "/var/lib/synapse/.synapse-internal.token";
+      const st = fs.lstatSync(p);
+      if (!st.isFile() || st.isSymbolicLink() || st.size <= 0 || st.size > 8192) process.exit(1);
+      process.exit(fs.readFileSync(p, "utf8").trim().length >= 32 ? 0 : 1);
+    } catch {
+      process.exit(1);
+    }
+  ' >/dev/null 2>&1
+}
 
+docker_muscle_has_cert() {
+  if docker exec synapse-muscle sh -c 'test -s /etc/axon/config.json && test -s /etc/axon/node.crt' >/dev/null 2>&1; then
+    return 0
+  fi
+  SYNAPSE_JOIN_TOKEN="" docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" run --rm --no-deps \
+    --entrypoint /bin/sh synapse-muscle -c 'test -s /etc/axon/config.json && test -s /etc/axon/node.crt' >/dev/null 2>&1
+}
+
+mint_docker_join_token() {
+  docker exec synapse-core node -e '
+    const fs = require("node:fs");
+    const envTok = (process.env.SYNAPSE_INTERNAL_TOKEN || "").trim();
+    const tok = envTok || fs.readFileSync("/var/lib/synapse/.synapse-internal.token", "utf8").trim();
+    if (!tok) {
+      process.stderr.write("missing_token\n");
+      process.exit(1);
+    }
+    fetch("http://127.0.0.1:8082/api/v1/tokens", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + tok,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ project_id: "default-project", tier: "TIER_1_UNLEASHED", ttl_minutes: 30 }),
+      signal: AbortSignal.timeout(10000),
+    })
+      .then(async (r) => {
+        if (!r.ok) {
+          process.stderr.write("http_" + r.status + "\n");
+          process.exit(1);
+        }
+        const d = await r.json();
+        const jt = typeof d.token === "string" ? d.token.trim() : "";
+        if (!/^syn_join_[0-9a-f]{32}$/.test(jt)) {
+          process.stderr.write("bad_format\n");
+          process.exit(1);
+        }
+        process.stdout.write(jt);
+      })
+      .catch(() => {
+        process.stderr.write("fetch_failed\n");
+        process.exit(1);
+      });
+  '
+}
+
+start_local_containers() {
   if has_docker_compose; then
     echo "[containers] Docker daemon detected -> launching synapse-core first to initialize 0600 credentials..."
     docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" up -d --build synapse-core
-    for _ in $(seq 1 30); do
-      if [ -f "${CORE_DIR}/data/.synapse-internal.token" ] && curl -fsS http://127.0.0.1:8081/healthz >/dev/null 2>&1; then
+    for _ in $(seq 1 45); do
+      if docker_core_token_ready && curl -fsS http://127.0.0.1:8081/healthz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
         break
       fi
       sleep 1
     done
-    if [ ! -f "${MUSCLE_DIR}/config/node.crt" ] && [ -r "${CORE_DIR}/data/.synapse-internal.token" ]; then
-      local internal_tok
-      internal_tok="$(tr -d '[:space:]' < "${CORE_DIR}/data/.synapse-internal.token")"
-      local token_json
-      token_json="$(docker exec synapse-core wget -qO- \
-        --header="Authorization: Bearer ${internal_tok}" \
-        --header="Content-Type: application/json" \
-        --post-data='{"project_id":"default-project","tier":"TIER_1_UNLEASHED","ttl_minutes":30}' \
-        http://127.0.0.1:8082/api/v1/tokens 2>/dev/null || true)"
-      export SYNAPSE_JOIN_TOKEN
-      SYNAPSE_JOIN_TOKEN="$(printf '%s' "$token_json" | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    if ! docker_core_token_ready || ! curl -fsS http://127.0.0.1:8081/healthz >/dev/null 2>&1 || ! curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+      echo "[containers] ERROR: synapse-core did not become ready (token, :8081/healthz, or :3000/api/health)." >&2
+      return 1
     fi
-    docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" up -d --build synapse-muscle
-    return 0
+
+    docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" build synapse-muscle
+    if docker_muscle_has_cert; then
+      docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" up -d synapse-muscle
+    else
+      local join_tok="${SYNAPSE_JOIN_TOKEN:-}"
+      if [ -z "$join_tok" ]; then
+        if ! join_tok="$(mint_docker_join_token)"; then
+          echo "[containers] ERROR: failed to mint one-time join token inside synapse-core." >&2
+          return 1
+        fi
+      fi
+      if [[ ! "$join_tok" =~ ^syn_join_[0-9a-f]{32}$ ]]; then
+        echo "[containers] ERROR: invalid SYNAPSE_JOIN_TOKEN format (expected syn_join_<32-hex>)." >&2
+        return 1
+      fi
+      SYNAPSE_JOIN_TOKEN="$join_tok" docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" up -d synapse-muscle
+    fi
+
+    for _ in $(seq 1 30); do
+      local hz_json=""
+      hz_json="$(curl -fsS http://127.0.0.1:8081/healthz 2>/dev/null || true)"
+      if grep -Eq '"connected_nodes":[[:space:]]*[1-9]' <<< "$hz_json"; then
+        return 0
+      fi
+      sleep 1
+    done
+    echo "[containers] ERROR: synapse-muscle did not establish mTLS tunnel (connected_nodes < 1)." >&2
+    return 1
   fi
 
+  mkdir -p "${CORE_DIR}/data/projects" "${MUSCLE_DIR}/config" "${MUSCLE_DIR}/workspaces"
   echo "[containers] Using rootless Linux Namespace Containers in ${CONTAINERS_DIR}/{core,muscle}..."
   stop_local_containers
 
@@ -218,13 +298,20 @@ case "${1:-status}" in
     status_containers
     ;;
   logs)
-    tail -n 30 "${CORE_DIR}/container.log" "${MUSCLE_DIR}/container.log" 2>/dev/null || true
+    if has_docker_compose; then
+      docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" logs --tail=30
+    else
+      tail -n 30 "${CORE_DIR}/container.log" "${MUSCLE_DIR}/container.log" 2>/dev/null || true
+    fi
     ;;
   clean)
+    if has_docker_compose; then
+      docker compose -f "${CONTAINERS_DIR}/docker-compose.yml" down -v --remove-orphans 2>/dev/null || true
+    fi
     stop_local_containers
     rm -rf "${CORE_DIR}/data" "${CORE_DIR}/runtime" "${CORE_DIR}/container.log" \
            "${MUSCLE_DIR}/config" "${MUSCLE_DIR}/workspaces" "${MUSCLE_DIR}/runtime" "${MUSCLE_DIR}/container.log"
-    echo "[containers] Runtime data and build artifacts inside ${CONTAINERS_DIR} cleaned."
+    echo "[containers] Runtime data, named volumes, and build artifacts inside ${CONTAINERS_DIR} cleaned."
     ;;
   *)
     echo "Usage: $0 {up|down|restart|status|logs|clean}"

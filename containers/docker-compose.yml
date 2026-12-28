@@ -28,9 +28,9 @@ services:
       - "8081:8081"
       - "8443:8443"
     volumes:
-      - ./core/data:/var/lib/synapse
+      - synapse_lab_core_data:/var/lib/synapse
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/healthz >/dev/null && wget -qO- http://127.0.0.1:3000/api/health >/dev/null"]
       interval: 10s
       timeout: 3s
       retries: 3
@@ -56,5 +56,10 @@ services:
       - AXON_CONFIG_DIR=/etc/axon
       - AXON_WORKSPACE_DIR=/opt/axon/workspaces
     volumes:
-      - ./muscle/config:/etc/axon
-      - ./muscle/workspaces:/opt/axon/workspaces
+      - synapse_lab_muscle_config:/etc/axon
+      - synapse_lab_muscle_workspaces:/opt/axon/workspaces
+
+volumes:
+  synapse_lab_core_data:
+  synapse_lab_muscle_config:
+  synapse_lab_muscle_workspaces:

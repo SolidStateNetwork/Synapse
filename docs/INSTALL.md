@@ -21,6 +21,20 @@ What `deploy-core.sh` configures:
 - Starts `synapse-core-gateway` (`:8081` public enrollment, `:8443` mTLS 1.3 hub, and `:8082` on an internal Docker network) plus `synapse-core-web` (`:3000`).
 - Prints instructions to read the one-time setup token from `docker logs synapse-core-web` (stored at `/var/lib/synapse/.synapse-setup.token` with mode `0600`).
 
+Non-root container runtime (`UID/GID 10001`, `R22`) and upgrade migration:
+
+- All four Dockerfiles (`apps/core-gateway`, `apps/core-web`, `containers/core`, and `containers/muscle`) run as dedicated unprivileged system users with `UID/GID 10001` (`synapse:synapse` or `axon:axon`, `/sbin/nologin`) and pre-create writable data, config, and cache directories with mode `0700` owned by `10001:10001` before `VOLUME`.
+- Fresh named Docker volumes (`synapse_vault` in `docker-compose.yml` and `synapse_lab_*` in `containers/docker-compose.yml`) inherit `10001:10001` ownership automatically.
+- **Upgrade notice (pre-`[BB-140]` `root`-owned volumes or custom host bind mounts):** Stop the stack and transfer ownership before starting the non-root images (replace `<compose_volume>` with the actual name from `docker volume ls`, e.g., `<project>_synapse_vault`):
+  - Named volume: `docker run --rm -v <compose_volume>:/data alpine:3.20 chown -R 10001:10001 /data`
+  - Custom host bind mount: `sudo chown -R 10001:10001 <host-data-dir>`
+
+Optional reverse-SSH NAT-bridge host-key pinning (`R20`):
+
+- Disabled by default unless `SYNAPSE_SSH_REVERSE_HOST` is explicitly set (`SYNAPSE_REMOTE_TUNNEL_PORT` defaults to `9443` on Unix / `8443` on Windows in Go and `9443` in Bash; `SYNAPSE_REMOTE_HTTP_PORT` defaults to `9081` on Unix / `8081` on Windows in Go and `9081` in Bash).
+- Enforces `StrictHostKeyChecking=yes`, `GlobalKnownHostsFile=/dev/null`, `UpdateHostKeys=no`, `VerifyHostKeyDNS=no`, and `BatchMode=yes` against `SYNAPSE_SSH_KNOWN_HOSTS` (default `<SYNAPSE_DATA_DIR>/ssh_known_hosts`).
+- Fails closed without spawning `ssh` or writing systemd units when the `known_hosts` file is missing, empty, comment-only, a symlink, non-regular, or larger than `4 MiB`, or when paths contain unsafe characters.
+
 Expose `:3000` and `:8081` behind an HTTPS reverse proxy (`https://<YOUR_CORE_DOMAIN>`) and keep `:8443/tcp` reachable for outbound `axon` mTLS 1.3 tunnels. Open the WebUI to set the administrator password, or forward `127.0.0.1:3000` over SSH for local testing.
 
 ## 2. Enroll a Linux Host (`Muscle`) over HTTPS
@@ -45,11 +59,17 @@ Installer security behavior (`scripts/install-axon.sh` and `apps/core-gateway/in
 
 ## 3. Local 2-Container Lab
 
-`containers/manage.sh` runs an isolated two-container lab (`synapse-core` and `synapse-muscle`) using Docker Compose or a rootless Linux namespace fallback:
+`containers/manage.sh` runs an isolated two-container lab (`synapse-core` and `synapse-muscle`) using Docker Compose (`containers/docker-compose.yml`) or a rootless Linux namespace fallback:
+
+- In Docker Compose mode, both containers run as `UID/GID 10001` with named Docker volumes (`synapse_lab_core_data:/var/lib/synapse`, `synapse_lab_muscle_config:/etc/axon`, and `synapse_lab_muscle_workspaces:/opt/axon/workspaces`) so Docker initializes `0700` `10001:10001` ownership automatically.
+- On initial enrollment (when `/etc/axon/config.json` and `/etc/axon/node.crt` are missing or empty via `test -s` in the muscle volume), `manage.sh` mints the one-time join token inside `synapse-core` via `docker exec` without exposing tokens in host or container CLI arguments.
+- `bash containers/manage.sh down` (or `stop`) stops and removes containers while preserving named volumes. `bash containers/manage.sh logs` prints the last 30 lines via `docker compose logs --tail=30`. `bash containers/manage.sh clean` removes containers, named volumes (`down -v --remove-orphans`), and local namespace artifacts.
 
 ```bash
-bash containers/manage.sh restart
+bash containers/manage.sh up
 bash containers/manage.sh status
+bash containers/manage.sh logs
+bash containers/manage.sh clean
 ```
 
 ## 4. Build and Run the Go Core (`cmd/synapse`)
