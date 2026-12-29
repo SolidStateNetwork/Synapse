@@ -36,6 +36,7 @@ func buildControlMux(
 	mux.HandleFunc("/api/v1/nodes", requireInternalAuth(internalToken, newControlNodesHandler(nodeHub)))
 	mux.HandleFunc("/api/v1/tokens", requireInternalAuth(internalToken, newControlTokensHandler(authority, nodeHub, tokenMu)))
 	mux.HandleFunc("/api/v1/nodes/evict", requireInternalAuth(internalToken, newControlEvictHandler(authority, nodeHub)))
+	mux.HandleFunc("/api/v1/pty/stream", requireInternalAuth(internalToken, newControlPtyStreamHandler(nodeHub)))
 
 	previewHandler := proxy.NewLivePreviewHandler(nodeHub)
 	mux.HandleFunc("/preview/", requireInternalAuth(internalToken, func(w http.ResponseWriter, r *http.Request) {

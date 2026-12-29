@@ -246,6 +246,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("init cockpit service: %w", err)
 	}
 
+	gwTokenGetter := func() (string, error) {
+		return readGatewayInternalToken(dataDir)
+	}
 	srvAPI, err := api.NewServer(api.Dependencies{
 		Store:      st,
 		Audit:      aud,
@@ -288,10 +291,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			CoreUpdateAllowLoopbackHTTP: coreUpdateCfg.CoreUpdateAllowLoopbackHTTP,
 			CoreUpdateChannel:           coreUpdateCfg.CoreUpdateChannel,
 			GatewayDebug: api.NewHTTPGatewayDebugProber(api.HTTPGatewayDebugProberConfig{
-				BaseURL: fdFlags.gatewayControlURL,
-				TokenGetter: func() (string, error) {
-					return readGatewayInternalToken(dataDir)
-				},
+				BaseURL:     fdFlags.gatewayControlURL,
+				TokenGetter: gwTokenGetter,
+			}),
+			GatewayStreams: api.NewHTTPGatewayStreamProxy(api.HTTPGatewayStreamProxyConfig{
+				BaseURL:     fdFlags.gatewayControlURL,
+				TokenGetter: gwTokenGetter,
 			}),
 		},
 	})

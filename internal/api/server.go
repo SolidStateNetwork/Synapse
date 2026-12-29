@@ -60,6 +60,7 @@ type ServerConfig struct {
 	MetricsToken                string
 	DebugEnabled                bool
 	GatewayDebug                GatewayDebugProber
+	GatewayStreams              *HTTPGatewayStreamProxy
 	MCPHMACSecret               string
 	MCPHMACRequired             bool
 	MCPAutonomyTier             string
@@ -70,43 +71,44 @@ type ServerConfig struct {
 
 // Dependencies groups all initialized subsystems wired into the v2 HTTP server.
 type Dependencies struct {
-	Store        *store.Store
-	Audit        *audit.Logger
-	Auth         *auth.Service
-	NodeHub      *hub.Hub
-	Modules      *modules.Supervisor
-	Events       *events.Outbox
-	Jobs         *jobs.Queue
-	Projects     *projects.Service
-	Tokens       *projects.TokenIssuer
-	Widgets      *widgetsvc.Service
-	Health       *healthsvc.Service
-	Status       *statussvc.Service
-	Alerts       *alertsvc.Service
-	Logs         *logsvc.Service
-	AI           *aisvc.Service
-	Backups      *backupsvc.Service
-	OpsGuard     *opsguard.Service
-	Panic        *panicsvc.Service
-	Stacks       *stackssvc.Service
-	Deploy       *deploysvc.Service
-	Edge         *edgesvc.Service
-	Security     *securitysvc.Service
-	Archive      *archivesvc.Service
-	Stage6       *stage6svc.Service
-	CoreUpdate   *coreupdate.Manager
-	Cockpit      *cockpitsvc.Service
-	Secrets      mcp.SecretStore
-	MCPBridge    mcp.MutationBridge
-	MCP          *mcp.Server
-	UI           http.Handler
-	Version      string
-	StartedAt    time.Time
-	DataDir      string
-	MetricsToken string
-	DebugEnabled bool
-	GatewayDebug GatewayDebugProber
-	Config       ServerConfig
+	Store          *store.Store
+	Audit          *audit.Logger
+	Auth           *auth.Service
+	NodeHub        *hub.Hub
+	Modules        *modules.Supervisor
+	Events         *events.Outbox
+	Jobs           *jobs.Queue
+	Projects       *projects.Service
+	Tokens         *projects.TokenIssuer
+	Widgets        *widgetsvc.Service
+	Health         *healthsvc.Service
+	Status         *statussvc.Service
+	Alerts         *alertsvc.Service
+	Logs           *logsvc.Service
+	AI             *aisvc.Service
+	Backups        *backupsvc.Service
+	OpsGuard       *opsguard.Service
+	Panic          *panicsvc.Service
+	Stacks         *stackssvc.Service
+	Deploy         *deploysvc.Service
+	Edge           *edgesvc.Service
+	Security       *securitysvc.Service
+	Archive        *archivesvc.Service
+	Stage6         *stage6svc.Service
+	CoreUpdate     *coreupdate.Manager
+	Cockpit        *cockpitsvc.Service
+	Secrets        mcp.SecretStore
+	MCPBridge      mcp.MutationBridge
+	MCP            *mcp.Server
+	UI             http.Handler
+	Version        string
+	StartedAt      time.Time
+	DataDir        string
+	MetricsToken   string
+	DebugEnabled   bool
+	GatewayDebug   GatewayDebugProber
+	GatewayStreams *HTTPGatewayStreamProxy
+	Config         ServerConfig
 }
 
 // Server serves the Synapse P2a/P2b Go Core HTTP API and embedded minimal cockpit UI.
@@ -152,6 +154,10 @@ func NewServer(deps Dependencies) (*Server, error) {
 		deps.Config.GatewayDebug = deps.GatewayDebug
 	}
 	deps.GatewayDebug = deps.Config.GatewayDebug
+	if deps.Config.GatewayStreams == nil && deps.GatewayStreams != nil {
+		deps.Config.GatewayStreams = deps.GatewayStreams
+	}
+	deps.GatewayStreams = deps.Config.GatewayStreams
 	mcpHMAC, err := mcp.NewHMACVerifier(deps.Config.MCPHMACSecret, deps.Config.MCPHMACRequired, nil)
 	if err != nil {
 		return nil, fmt.Errorf("init mcp hmac verifier: %w", err)
