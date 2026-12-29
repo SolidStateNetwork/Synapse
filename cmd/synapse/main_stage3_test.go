@@ -186,14 +186,17 @@ func TestLiveCLIStage3DebugEnvGateServiceOpsAndBuiltBinarySmoke(t *testing.T) {
 
 	addrRx := regexp.MustCompile(`listening on http://(127\.0\.0\.1:\d+)`)
 	var binBaseURL string
-	for range 400 {
+	for range 600 {
 		if m := addrRx.FindStringSubmatch(binErr.String()); len(m) == 2 {
 			binBaseURL = "http://" + m[1]
 			break
 		}
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(25 * time.Millisecond)
 	}
 	if binBaseURL == "" {
+		cmdDone = true
+		procCancel()
+		_ = cmd.Wait()
 		t.Fatalf("built synapse binary did not start in time; stderr=%s", binErr.String())
 	}
 

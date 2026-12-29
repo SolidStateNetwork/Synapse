@@ -101,21 +101,29 @@ func TestUpdateAndGateCompiledBinarySmoke(t *testing.T) {
 	srvCtx, srvCancel := context.WithCancel(context.Background())
 	srvCmd := exec.CommandContext(srvCtx, binV1Path, "--listen", addr, "--data-dir", dataDir, "--modules", "none")
 	srvCmd.Env = append(os.Environ(), serverEnv...)
-	var srvOut, srvErr bytes.Buffer
+	var srvOut, srvErr safeBuffer
 	srvCmd.Stdout = &srvOut
 	srvCmd.Stderr = &srvErr
+	srvCmd.WaitDelay = 2 * time.Second
 	if err := srvCmd.Start(); err != nil {
+		srvCancel()
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	stopped := false
+	stopServer := func() {
+		if stopped {
+			return
+		}
+		stopped = true
 		srvCancel()
 		_ = srvCmd.Wait()
-	})
+	}
+	t.Cleanup(stopServer)
 
 	// Wait for /healthz
 	httpClient := &http.Client{Timeout: 5 * time.Second}
 	var healthy bool
-	for range 50 {
+	for range 150 {
 		resp, err := httpClient.Get(baseURL + "/healthz")
 		if err == nil {
 			_, _ = io.ReadAll(resp.Body)
@@ -128,6 +136,7 @@ func TestUpdateAndGateCompiledBinarySmoke(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !healthy {
+		stopServer()
 		t.Fatalf("compiled server did not become healthy; stderr=%s", srvErr.String())
 	}
 
@@ -359,8 +368,7 @@ func TestUpdateAndGateCompiledBinarySmoke(t *testing.T) {
 	}
 
 	// Stop live server before opening DB for leak scan + --verify-audit.
-	srvCancel()
-	_ = srvCmd.Wait()
+	stopServer()
 
 	// Scenario 7: --verify-audit returns valid:true.
 	vaOut, vaErr, err := runBin(t, binV1Path, serverEnv, "--data-dir", dataDir, "--verify-audit")

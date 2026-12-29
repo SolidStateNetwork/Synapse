@@ -213,20 +213,29 @@ func TestCompiledBinaryMCPBridgeSmokeHTTPAndStdio(t *testing.T) {
 		"--gateway-control-url", gw.URL,
 	)
 	srvCmd.Env = append(os.Environ(), "SYNAPSE_MCP_AUTONOMY_TIER=TIER_3_SUPERVISED")
-	var srvStderr bytes.Buffer
+	var srvStderr safeBuffer
 	srvCmd.Stderr = &srvStderr
+	srvCmd.WaitDelay = 2 * time.Second
 	if err := srvCmd.Start(); err != nil {
+		cancel()
 		t.Fatalf("start synapse HTTP: %v", err)
 	}
-	defer func() {
+	stopped := false
+	stopServer := func() {
+		if stopped {
+			return
+		}
+		stopped = true
 		cancel()
 		_ = srvCmd.Wait()
-	}()
+	}
+	t.Cleanup(stopServer)
 
 	baseURL := "http://" + listenAddr
+	healthClient := &http.Client{Timeout: 5 * time.Second}
 	ready := false
-	for i := 0; i < 50; i++ {
-		resp, err := http.Get(baseURL + "/healthz")
+	for i := 0; i < 150; i++ {
+		resp, err := healthClient.Get(baseURL + "/healthz")
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -237,6 +246,7 @@ func TestCompiledBinaryMCPBridgeSmokeHTTPAndStdio(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !ready {
+		stopServer()
 		t.Fatalf("synapse HTTP did not become ready; stderr=%s", srvStderr.String())
 	}
 
@@ -343,8 +353,7 @@ func TestCompiledBinaryMCPBridgeSmokeHTTPAndStdio(t *testing.T) {
 	}
 
 	// Stop HTTP server cleanly before stdio / audit checks.
-	cancel()
-	_ = srvCmd.Wait()
+	stopServer()
 
 	// --- Stdio Mode ---
 	stdioCmd := exec.Command(binPath, "mcp", "stdio", "--data-dir", dataDir, "--project-id", "demo-proj", "--mcp-key-env", "SYNAPSE_SMOKE_MCP_KEY")
