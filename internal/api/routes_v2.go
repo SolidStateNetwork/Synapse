@@ -94,7 +94,15 @@ func (s *Server) buildRouter() http.Handler {
 			s.handleCockpitRoute(w, r)
 		case "/api/v2/usage-export":
 			s.handleUsageExportRoute(w, r)
+		case "/api/v2/pty/stream":
+			s.handlePtyStreamRoute(w, r)
+		case "/api/v2/preview":
+			s.handlePreviewRoute(w, r)
 		default:
+			if strings.HasPrefix(r.URL.Path, "/api/v2/preview/") {
+				s.handlePreviewRoute(w, r)
+				return
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/v2/cockpit/") {
 				s.handleCockpitSubpath(w, r)
 				return
