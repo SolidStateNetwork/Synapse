@@ -141,10 +141,12 @@ func TestCockpitCompiledBinarySmoke(t *testing.T) {
 		CockpitFakeRuntimeURLEnvVar+"="+fakeRuntime.URL,
 		CockpitAllowLoopbackHTTPEnvVar+"=1",
 	)
-	var srvOut, srvErr bytes.Buffer
+	var srvOut, srvErr safeBuffer
 	cmd.Stdout = &srvOut
 	cmd.Stderr = &srvErr
+	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Start(); err != nil {
+		srvCancel()
 		t.Fatal(err)
 	}
 	stopped := false
@@ -160,7 +162,7 @@ func TestCockpitCompiledBinarySmoke(t *testing.T) {
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	healthy := false
-	for range 60 {
+	for range 150 {
 		if resp, err := client.Get(baseURL + "/healthz"); err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -171,6 +173,7 @@ func TestCockpitCompiledBinarySmoke(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !healthy {
+		stopServer()
 		t.Fatalf("daemon did not become healthy; stderr=%s", srvErr.String())
 	}
 

@@ -103,15 +103,16 @@ func TestCLIModesLiveLoopbackServerAndAuditVerify(t *testing.T) {
 
 	addrRx := regexp.MustCompile(`listening on http://(127\.0\.0\.1:\d+)`)
 	var baseURL string
-	for i := 0; i < 100; i++ {
+	for i := 0; i < 600; i++ {
 		if m := addrRx.FindStringSubmatch(srvErr.String()); len(m) == 2 {
 			baseURL = "http://" + m[1]
 			break
 		}
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(25 * time.Millisecond)
 	}
 	if baseURL == "" {
 		cancel()
+		<-doneCh
 		t.Fatalf("server did not start listening in time; stderr=%s", srvErr.String())
 	}
 
@@ -253,11 +254,11 @@ func TestCLIModesLiveLoopbackServerAndAuditVerify(t *testing.T) {
 	go func() {
 		envDone <- run(shortCtx, nil, &envOut, &envErr)
 	}()
-	for i := 0; i < 200; i++ {
+	for i := 0; i < 600; i++ {
 		if strings.Contains(envErr.String(), "listening on http://") {
 			break
 		}
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(25 * time.Millisecond)
 	}
 	shortCancel()
 	if err := <-envDone; err != nil {

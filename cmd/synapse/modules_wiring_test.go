@@ -83,14 +83,15 @@ func startLiveCore(t *testing.T, args []string) *liveCore {
 	lc := &liveCore{t: t, cancel: cancel, done: make(chan error, 1)}
 	go func() { lc.done <- run(ctx, args, &stdout, &stderr) }()
 	addrRx := regexp.MustCompile(`listening on http://(127\.0\.0\.1:\d+)`)
-	for i := 0; i < 800; i++ {
+	for i := 0; i < 600; i++ {
 		if m := addrRx.FindStringSubmatch(stderr.String()); len(m) == 2 {
 			lc.baseURL = "http://" + m[1]
 			return lc
 		}
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(25 * time.Millisecond)
 	}
 	cancel()
+	<-lc.done
 	t.Fatalf("core did not start; stderr=%s", stderr.String())
 	return nil
 }
