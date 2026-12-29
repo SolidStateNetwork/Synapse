@@ -86,7 +86,7 @@ REQUIRED_FILES = [
     "apps/core-web/tests/architecture.test.ts", "apps/core-web/tests/architecture-baseline.json", "apps/core-web/tests/confirm-dialog.test.ts", "apps/core-web/tests/readme.test.ts", "apps/core-web/tests/readme-visuals.helpers.ts", "apps/core-web/playwright.config.ts", "apps/core-web/tests/e2e/run-e2e.mjs", "apps/core-web/tests/e2e/smoke.spec.ts", "apps/core-web/tests/e2e/auth-and-rbac.spec.ts", "apps/core-web/tests/e2e/axe-a11y.spec.ts", "apps/core-web/tests/e2e/axe-baseline.json",
     "scripts/dev/synapse-browser.sh", "scripts/packaging/build-packages.sh", "packaging/nfpm.yaml", "packaging/synapse.service", "packaging/scripts/postinstall.sh", "packaging/scripts/preremove.sh",
     "apps/core-web/src/lib/enrollmentCommands.ts", "apps/core-web/src/lib/frontDoorTrust.ts", "apps/core-web/src/lib/internalToken.ts", "apps/core-web/src/lib/vault/masterKey.ts", "apps/core-web/src/lib/vault/secretsCrypto.ts", "apps/core-web/src/lib/vault/secretsMigration.ts", "apps/core-web/src/middleware.ts", "apps/core-web/src/__tests__/front-door-trust.test.ts", "packages/mcp-server/LICENSE",
-    "playbooks/01-feature-and-milestone-sop.md", "playbooks/02-container-lab-and-release-sop.md", "playbooks/scripts/init-repo.py", "playbooks/scripts/verify-go-coverage.sh", "playbooks/scripts/verify-lexicon-completeness.py",
+    "playbooks/01-feature-and-milestone-sop.md", "playbooks/02-container-lab-and-release-sop.md", "playbooks/03-shadow-rollout-and-replacement-gate-sop.md", "playbooks/scripts/init-repo.py", "playbooks/scripts/verify-go-coverage.sh", "playbooks/scripts/verify-lexicon-completeness.py",
 ]
 
 FORBIDDEN_PATHS = [

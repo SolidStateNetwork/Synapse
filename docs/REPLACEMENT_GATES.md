@@ -11,6 +11,7 @@ This document defines the read-only readiness gates and rollback procedures for 
 - `overall_verdict` returns `ready_for_owner_review` only when all technical criteria across all eight tracks pass and the audit chain is valid and non-empty.
 - `overall_verdict` returns `blocked` when any technical criterion fails, when the audit chain is empty (`audit_chain_empty`), or when chain verification fails (`audit_chain_invalid` or `audit_verify_error`).
 - Shadow-window spans ignore malformed timestamps and timestamps newer than evaluation time so future-dated or clock-skewed rows cannot inflate readiness.
+- Step-by-step operator commands for parallel shadow startup, daily gate checks, canary updates, and rollback live in [`../playbooks/03-shadow-rollout-and-replacement-gate-sop.md`](../playbooks/03-shadow-rollout-and-replacement-gate-sop.md).
 
 ## Mandatory Gate Criteria
 
