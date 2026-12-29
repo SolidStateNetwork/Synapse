@@ -119,15 +119,21 @@ func TestResolveOrCreateInternalToken(t *testing.T) {
 		t.Fatalf("second resolve mismatch: %q %v", tok2, err)
 	}
 
-	// 2. Concurrent bootstrap races converge cleanly on one persisted token.
+	// 2. Concurrent bootstrap races converge cleanly on one persisted token without leftover temp files.
 	raceDir := t.TempDir()
+	const racers = 16
 	var wg sync.WaitGroup
-	results := make(chan string, 6)
-	errs := make(chan error, 6)
-	for range 6 {
+	var ready sync.WaitGroup
+	start := make(chan struct{})
+	results := make(chan string, racers)
+	errs := make(chan error, racers)
+	ready.Add(racers)
+	for range racers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			ready.Done()
+			<-start
 			tok, rErr := ResolveOrCreateInternalToken(raceDir)
 			if rErr != nil {
 				errs <- rErr
@@ -136,6 +142,8 @@ func TestResolveOrCreateInternalToken(t *testing.T) {
 			results <- tok
 		}()
 	}
+	ready.Wait()
+	close(start)
 	wg.Wait()
 	close(results)
 	close(errs)
@@ -143,12 +151,44 @@ func TestResolveOrCreateInternalToken(t *testing.T) {
 		t.Fatalf("concurrent ResolveOrCreateInternalToken error: %v", rErr)
 	}
 	var first string
+	count := 0
 	for tok := range results {
+		count++
+		if len(tok) < MinInternalTokenLength {
+			t.Fatalf("concurrent token too short: %d", len(tok))
+		}
 		if first == "" {
 			first = tok
 		} else if tok != first {
 			t.Fatalf("concurrent token mismatch: %q vs %q", tok, first)
 		}
+	}
+	if count != racers || first == "" {
+		t.Fatalf("expected %d concurrent token results, got %d (first len=%d)", racers, count, len(first))
+	}
+	raceTokPath := filepath.Join(raceDir, InternalTokenFilename)
+	raceInfo, err := os.Lstat(raceTokPath)
+	if err != nil {
+		t.Fatalf("lstat concurrent token file: %v", err)
+	}
+	if raceInfo.Mode()&os.ModeSymlink != 0 || !raceInfo.Mode().IsRegular() || raceInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("expected regular 0600 token file after race, got mode %v", raceInfo.Mode())
+	}
+	rawRaceTok, err := os.ReadFile(raceTokPath)
+	if err != nil || strings.TrimRight(string(rawRaceTok), "\r\n") != first {
+		t.Fatalf("persisted token mismatch after race: err=%v got=%q want=%q", err, strings.TrimRight(string(rawRaceTok), "\r\n"), first)
+	}
+	entries, err := os.ReadDir(raceDir)
+	if err != nil {
+		t.Fatalf("readdir raceDir: %v", err)
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".tmp.") {
+			t.Fatalf("leftover temporary token file found: %s", entry.Name())
+		}
+	}
+	if len(entries) != 1 || entries[0].Name() != InternalTokenFilename {
+		t.Fatalf("unexpected files in raceDir: %v", entries)
 	}
 
 	// 3. Env precedence and fail-closed validation (short, whitespace-only, > MaxTokenBytes).
@@ -166,7 +206,7 @@ func TestResolveOrCreateInternalToken(t *testing.T) {
 	}
 	t.Setenv(InternalTokenEnvVar, "")
 
-	// 4. Empty dataDir and symlink token/dataDir rejection.
+	// 4. Empty dataDir, symlink token/dataDir rejection, and 0644 -> 0600 permission tightening.
 	if _, err := ResolveOrCreateInternalToken(""); err == nil {
 		t.Fatal("expected error for empty dataDir")
 	}
@@ -190,6 +230,19 @@ func TestResolveOrCreateInternalToken(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(shortFileDir, InternalTokenFilename), []byte("too-short"), 0o600)
 	if _, err := ResolveOrCreateInternalToken(shortFileDir); err == nil {
 		t.Fatal("expected short token file rejection")
+	}
+	looseDir := t.TempDir()
+	loosePath := filepath.Join(looseDir, InternalTokenFilename)
+	if err := os.WriteFile(loosePath, []byte(validEnv+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gotLoose, err := ResolveOrCreateInternalToken(looseDir)
+	if err != nil || gotLoose != validEnv {
+		t.Fatalf("expected valid token after tightening 0644->0600, got %q %v", gotLoose, err)
+	}
+	looseInfo, err := os.Stat(loosePath)
+	if err != nil || looseInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("expected tightened 0600 mode, got info=%v err=%v", looseInfo, err)
 	}
 }
 

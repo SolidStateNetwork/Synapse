@@ -4,6 +4,13 @@ All notable changes to **Synapse** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed, Security & Refactor (Wave 3L: Atomic Internal Token Publishing, `-race` Front-Door Poll & Stream Handler Split, `BB-146`)
+
+- Fix the concurrent internal token creation TOCTOU race in `internal/gatewayembed/token.go`: re-verify `dataDir` matches the opened `os.Root` via `os.Lstat` + `os.SameFile`, write/sync/`0600`-chmod/stat (enforcing regular `0600`)/close a random `.synapse-internal.token.tmp.<16-hex>` temp file inside `root` with deferred `root.Remove`, re-verify temp-file identity via `root.Lstat`, publish atomically and exclusively via Go `1.27.5` `root.Link` (never `os.Rename`, preserving both `os.Root` dirfd confinement and the single-winning-token invariant), perform best-effort root directory `Sync()`, resolve `os.ErrExist` races via `readExistingTokenFile` (tightened with `os.SameFile`), and clear secret byte buffers (`buf`, `raw`) on return. Expand `internal/gatewayembed/token_config_test.go` to a 16-goroutine barrier-synchronized race test verifying zero errors, identical winning token, regular `0600` mode, persisted content match, zero leftover `.tmp.*` files, and `0644 -> 0600` permission tightening.
+- Widen both HTTPS and ACME startup poll loops in `cmd/synapse/frontdoor_flags_test.go` from `120 * 15ms` (`1.8s`) to `400 * 25ms` (`10s` max, immediate early break preserved) with non-blocking `done`/`acmeDone` early-exit checks and `<-done` drain on timeout.
+- Split `internal/api/handlers_gateway_streams.go` (`498 -> 265` lines) and new `internal/api/handlers_gateway_preview.go` (`262` lines, keeping shared stream proxy routing/helpers and preview handlers; `21/21` functions preserved with zero logic drift) plus two Low Goldfish drift hardening fixes (multi-header `Authorization` check in `serveStreamRoute` and `defer clear(buf)` in `copyStreamFlushed`).
+- Update `docs/adr/ADR-042-*.md` §2 bullet 4 (`root.Link` atomic exclusive publishing), register `internal/api/handlers_gateway_preview.go` in `playbooks/scripts/verify-lexicon-completeness.py` (`207` lines, `616` artifacts), and sync `memory/{PROJECT_STATE,MILESTONES,BLACKBOX}.md`.
+
 ### Added, Security & Test (Wave 3K: `tests/r23-cors.test.ts` CI Registration & Go Core `/api/v2/preview/*` + `/api/v2/pty/stream` Parity, `BB-145`)
 
 - Register `tests/r23-cors.test.ts` in `apps/core-web/package.json` `scripts.test` (`14/14` suites, `99/99` tests in CI; zero dependency or `package-lock.json` changes).
