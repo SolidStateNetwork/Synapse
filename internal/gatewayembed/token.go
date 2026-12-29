@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -68,28 +69,36 @@ func ResolveOrCreateInternalToken(dataDir string) (string, error) {
 	}
 
 	buf := make([]byte, 48)
+	defer clear(buf)
 	if _, err := rand.Read(buf); err != nil {
 		return "", fmt.Errorf("gatewayembed: generate random internal token: %w", err)
 	}
 	generated := base64.RawURLEncoding.EncodeToString(buf)
 
-	f, err := root.OpenFile(InternalTokenFilename, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			tok, ok, readErr := readExistingTokenFile(root)
-			if readErr != nil {
-				return "", readErr
-			}
-			if !ok {
-				return "", errors.New("gatewayembed: concurrent internal token file disappeared")
-			}
-			return tok, nil
-		}
-		return "", fmt.Errorf("gatewayembed: create internal token file: %w", err)
+	var suffix [8]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return "", fmt.Errorf("gatewayembed: generate temp token suffix: %w", err)
 	}
+	rootInfo, err := root.Stat(".")
+	if err != nil {
+		return "", fmt.Errorf("gatewayembed: stat dataDir root: %w", err)
+	}
+	curDirInfo, err := os.Lstat(cleanDir)
+	if err != nil || curDirInfo.Mode()&os.ModeSymlink != 0 || !curDirInfo.IsDir() || !os.SameFile(dirInfo, rootInfo) || !os.SameFile(curDirInfo, rootInfo) {
+		return "", errors.New("gatewayembed: dataDir identity changed")
+	}
+
+	tmpName := InternalTokenFilename + ".tmp." + hex.EncodeToString(suffix[:])
+	f, err := root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", fmt.Errorf("gatewayembed: create temp internal token file: %w", err)
+	}
+	defer func() { _ = root.Remove(tmpName) }()
+
 	_, writeErr := f.WriteString(generated + "\n")
 	syncErr := f.Sync()
 	chmodErr := f.Chmod(0o600)
+	tmpStat, statErr := f.Stat()
 	closeErr := f.Close()
 	if writeErr != nil {
 		return "", fmt.Errorf("gatewayembed: write internal token file: %w", writeErr)
@@ -100,8 +109,38 @@ func ResolveOrCreateInternalToken(dataDir string) (string, error) {
 	if chmodErr != nil {
 		return "", fmt.Errorf("gatewayembed: chmod internal token file: %w", chmodErr)
 	}
+	if statErr != nil {
+		return "", fmt.Errorf("gatewayembed: stat temp internal token file: %w", statErr)
+	}
+	if !tmpStat.Mode().IsRegular() || tmpStat.Mode().Perm()&0o077 != 0 {
+		return "", errors.New("gatewayembed: temp internal token file must be regular 0600")
+	}
 	if closeErr != nil {
 		return "", fmt.Errorf("gatewayembed: close internal token file: %w", closeErr)
+	}
+
+	tmpLstat, err := root.Lstat(tmpName)
+	if err != nil || tmpLstat.Mode()&os.ModeSymlink != 0 || !tmpLstat.Mode().IsRegular() || !os.SameFile(tmpStat, tmpLstat) {
+		return "", errors.New("gatewayembed: temp internal token file identity changed")
+	}
+
+	// Publish atomically and exclusively via root.Link (never os.Rename, which overwrites a concurrent winner).
+	if err := root.Link(tmpName, InternalTokenFilename); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			tok, ok, readErr := readExistingTokenFile(root)
+			if readErr != nil {
+				return "", readErr
+			}
+			if !ok {
+				return "", errors.New("gatewayembed: concurrent internal token file disappeared")
+			}
+			return tok, nil
+		}
+		return "", fmt.Errorf("gatewayembed: publish internal token file: %w", err)
+	}
+	if dirFD, err := root.Open("."); err == nil {
+		_ = dirFD.Sync()
+		_ = dirFD.Close()
 	}
 	return generated, nil
 }
@@ -124,10 +163,11 @@ func readExistingTokenFile(root *os.Root) (string, bool, error) {
 	defer f.Close()
 
 	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() {
+	if err != nil || !st.Mode().IsRegular() || !os.SameFile(info, st) {
 		return "", false, errors.New("gatewayembed: internal token file changed to non-regular file")
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, MaxTokenBytes+2))
+	defer clear(raw)
 	if err != nil {
 		return "", false, fmt.Errorf("gatewayembed: read internal token file: %w", err)
 	}

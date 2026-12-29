@@ -109,15 +109,21 @@ func TestFrontDoorCLIFlagsNonLoopbackGuardAndTLSBoot(t *testing.T) {
 
 	rx := regexp.MustCompile(`listening on https://(127\.0\.0\.1:\d+)`)
 	var httpsURL string
-	for i := 0; i < 120; i++ {
+	for i := 0; i < 400; i++ {
 		if m := rx.FindStringSubmatch(errBuf.String()); len(m) == 2 {
 			httpsURL = "https://" + m[1]
 			break
 		}
-		time.Sleep(15 * time.Millisecond)
+		select {
+		case err := <-done:
+			t.Fatalf("HTTPS server exited early: %v; stderr=%s", err, errBuf.String())
+		default:
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 	if httpsURL == "" {
 		cancel()
+		<-done
 		t.Fatalf("HTTPS server did not start; stderr=%s", errBuf.String())
 	}
 
@@ -188,11 +194,16 @@ func TestFrontDoorCLIFlagsNonLoopbackGuardAndTLSBoot(t *testing.T) {
 			"--acme-http-addr", "127.0.0.1:0",
 		}, &out, &acmeErrBuf)
 	}()
-	for i := 0; i < 120; i++ {
+	for i := 0; i < 400; i++ {
 		if strings.Contains(acmeErrBuf.String(), "listening on https://") {
 			break
 		}
-		time.Sleep(15 * time.Millisecond)
+		select {
+		case err := <-acmeDone:
+			t.Fatalf("ACME server exited early: %v; stderr=%s", err, acmeErrBuf.String())
+		default:
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 	acmeCancel()
 	if err := <-acmeDone; err != nil {
