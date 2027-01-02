@@ -31,7 +31,7 @@ Complete every item before starting parallel shadow services. Leave active `v2.5
    ```
 
    Expect exit code `0` and JSON stdout containing `"valid":true`. Double-check `<SHADOW_DATA_DIR>` carefully because `--verify-audit` calls `resolveOrCreateDataDir` and `store.OpenDataDir` (creating a missing directory or empty migrated `synapse.db`). Note that `synapse --verify-audit` reports `"valid":true` on an empty newly initialized database (`0` entries), whereas `synapse gate` requires a valid **and non-empty** chain (emitting `audit_chain_empty` until at least one audit entry is recorded).
-4. **Confirm `E16 [OPEN]` shadow-window targets with the project owner:** Record approved observation durations per [`docs/OPEN-QUESTIONS.md`](../docs/OPEN-QUESTIONS.md) (`E16`). `internal/gatecheck` defaults are advisory estimates only: `14` standard shadow days (`DefaultShadowDaysTarget`), `28` panic shadow days (`DefaultPanicShadowDaysTarget`), and `30` warm-standby days (`DefaultStandbyDaysTarget`), bounded to `1..3650` days (`MaxDaysTarget`). `cutover_allowed` is unconditionally `false`.
+4. **Verify `E16` shadow-window targets and record project owner shadow-activation start:** Per resolved `E16` (`[BB-150]`, [`docs/OPEN-QUESTIONS.md`](../docs/OPEN-QUESTIONS.md) §2), the project owner approved **`14` standard parallel shadow days** (`DefaultShadowDaysTarget`), **`28` security-critical `panic` (`P6`) parallel shadow days** (`DefaultPanicShadowDaysTarget`), and **`30` warm-standby days** with a clean snapshot before removal (`DefaultStandbyDaysTarget`), configurable within `1..3650` days (`MaxDaysTarget`). Operational shadow-day tracking itself starts **only** when the project owner activates the shadow deployment; `internal/gatecheck` retains `advisory_estimate_e16: true` in the `synapse.replacement-gates.v1` wire/SQLite schema (`0019_p8_coreupdate_gates.sql`) and keeps `cutover_allowed` unconditionally `false`.
 5. **Confirm offline `minisign` key status (`Wave 3B` / `P3b Slice 4b`):** Parallel shadow startup and observation do **not** require a pinned production `minisign` public key in source code. Offline `Ed25519` release key generation (`minisign -G`) and `.github/workflows/release.yml` / `scripts/install-axon.sh` signing enforcement remain gated behind Wave 3B (`P3b Slice 4b`, [`docs/MINISIGN.md`](../docs/MINISIGN.md) and [`docs/adr/ADR-021-release-binary-signing-with-minisign.md`](../docs/adr/ADR-021-release-binary-signing-with-minisign.md)). When running offline verification commands:
    - `synapse verify` requires at least one `--pubkey <RW...>` or `--pubkey-file <PUBKEY_PATH>` in Mode 1 (`--file <path> --sig <path.minisig> [--json]`) or Mode 2 (`--sums <SHA256SUMS.txt> --sums-sig <SHA256SUMS.txt.minisig> --artifact <path> [--artifact-name <name>] [--json]`).
    - `synapse update check` and `synapse update stage` fail closed (`keys_not_configured`) unless at least one public key is supplied via `--pubkey`, `--pubkey-file`, `SYNAPSE_COREUPDATE_MINISIGN_PUB`, or `SYNAPSE_COREUPDATE_MINISIGN_PUB_FILE`.
@@ -115,9 +115,9 @@ All 9 flags share one `FlagSet` in `cmd/synapse/gate_cmd.go` (`--format`, `--lim
 
 ### 3.2 Eight Replacement-Gate Tracks & Mandatory Criteria
 
-Every track evaluates six criteria (`docs/ROADMAP.md` section 4): `shadow_run` (advisory `E16 [OPEN]`), `live_drill`, `rollback_plan`, `owner_signoff` (always `pending_owner_signoff`), `warm_standby` (always `parallel_active`), and `blackbox_audit` (valid non-empty SHA-256 chain). `overall_verdict` returns `ready_for_owner_review` or `blocked`; `cutover_allowed` stays `false`.
+Every track evaluates six criteria (`docs/ROADMAP.md` section 4): `shadow_run` (`E16` approved target: `14d` standard / `28d` `panic`, starting upon owner shadow-deployment activation; `v1` wire field `advisory_estimate_e16: true`), `live_drill`, `rollback_plan`, `owner_signoff` (always `pending_owner_signoff`), `warm_standby` (always `parallel_active`, `30d` approved `E16` target with clean snapshot), and `blackbox_audit` (valid non-empty SHA-256 chain). `overall_verdict` returns `ready_for_owner_review` or `blocked`; `cutover_allowed` stays `false`.
 
-| Track | ID | Phase | Advisory Target | Required Live-Drill Evidence | Rollback Anchor |
+| Track | ID | Phase | Shadow Target (`E16`) | Required Live-Drill Evidence | Rollback Anchor |
 | :---: | :--- | :---: | :---: | :--- | :--- |
 | 1 | `health_status` | `P3` | `14d` | `health_incidents >= 1` | [`#track-1-p3-health_status`](../docs/REPLACEMENT_GATES.md#track-1-p3-health_status) |
 | 2 | `alerts_logs` | `P4` | `14d` | `alert_deliveries` with `status = 'delivered' >= 1` | [`#track-2-p4-alerts_logs`](../docs/REPLACEMENT_GATES.md#track-2-p4-alerts_logs) |
@@ -132,7 +132,7 @@ Track 8 note (`Track8CleanRoomNote`, `[BB-128]`): new `internal/auth` audit entr
 
 ### 3.3 `Readiness` UI Tab, `synapse usage export`, and Non-Destructive Panic Drill
 
-- **Embedded `Readiness` tab (`TabID = "readiness"`):** Sign in to the embedded Go Core SPA to review the `E16 [OPEN]` advisory banner, per-track criterion rows, Core A/B slot status, and JSON/Markdown downloads backed by `/api/v2/gates`, `/api/v2/gates/status`, `/api/v2/gates/evaluate`, `/api/v2/gates/export`, and `/api/v2/core-update*`.
+- **Embedded `Readiness` tab (`TabID = "readiness"`):** Sign in to the embedded Go Core SPA to review the readiness advisory banner (which retains the pre-`[BB-150]` `E16 [OPEN]` `v1` wire/UI label alongside `cutover_allowed: false` and `owner_signoff_required: true`), per-track criterion rows, Core A/B slot status, and JSON/Markdown downloads backed by `/api/v2/gates`, `/api/v2/gates/status`, `/api/v2/gates/evaluate`, `/api/v2/gates/export`, and `/api/v2/core-update*`.
 - **Clean-room `N2` usage export check (`cmd/synapse/usage_cmd.go`):** Requires an existing `synapse.db` unless `--persist` is passed (`--from`/`--to` are aliases of `--period-start`/`--period-end`; `--format` is `json|csv`, default `json`; `--json` conflicts with `--format csv`):
 
   ```bash
@@ -237,7 +237,7 @@ synapse update confirm --data-dir <SHADOW_DATA_DIR> \
 
 ### 5.1 Offline No-Core Break-Glass (`synapse panic`)
 
-When Core, AI, and WebUI are unreachable, connect via out-of-band `SSH` or `WireGuard` and run `synapse panic <status|lockdown|release|drill>` (`ADR-032`, `R4`, `R21`). Zero CLI secret flags exist:
+When Core, AI, and WebUI are unreachable, connect via out-of-band `SSH` or `WireGuard` and run `synapse panic <status|lockdown|release|drill>` (`ADR-032`, `E4`, `R4`, `R21`). Zero CLI secret flags exist:
 
 - `--bundle` and `--data-dir` are mutually exclusive; optional `--state-file` overrides the tamper-evident `0600` offline state file.
 - `--key-file` is accepted on `lockdown`, `release`, and `drill` (**not** `status`). Isolated `--bundle` mode requires `--key-file` or `SYNAPSE_PANIC_BREAKGLASS_KEY_B64`; `--data-dir` mode falls back to local `.synapse-master.key` / `SYNAPSE_MASTER_KEY`.
@@ -271,5 +271,5 @@ unset TOTP_INPUT
 
 ### 5.3 30-Day Warm Standby & Blackbox `[BB-XXX]` Audit Record
 
-- After explicit project owner sign-off on any replacement track, keep the retired legacy service or cockpit **stopped-but-ready with a clean snapshot** for **30 days** (`E16 [OPEN]`, [`docs/ROADMAP.md`](../docs/ROADMAP.md) section 4) before final decommissioning.
+- After explicit project owner sign-off on any replacement track, keep the retired legacy service or cockpit **stopped-but-ready with a clean snapshot** for **30 days** (resolved `E16`, `[BB-150]`, [`docs/ROADMAP.md`](../docs/ROADMAP.md) section 4; starts after the owner-activated `14`/`28`-day parallel shadow window and explicit owner sign-off) before final decommissioning.
 - Prepend a sequential `[BB-XXX]` entry in [`memory/BLACKBOX.md`](../memory/BLACKBOX.md) documenting every manual cut-over decision, emergency `synapse panic` lockdown/release, or rollback (with timestamp, actor, checkpoint ID, affected track, and verification output).

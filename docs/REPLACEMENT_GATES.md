@@ -5,7 +5,8 @@ This document defines the read-only readiness gates and rollback procedures for 
 ## Policy Summary
 
 - Evaluation runs read-only through `internal/gatecheck` using `store.ReaderDB()` and `audit.Verify`, exposed via the `synapse gate {status,evaluate,export}` CLI, authenticated `/api/v2/gates`, `/api/v2/gates/status`, `/api/v2/gates/evaluate`, and `/api/v2/gates/export` HTTP endpoints, and the bilingual embedded `Readiness` tab (`TabID = "readiness"`, `ADR-040`).
-- Day targets (`14` standard shadow days, `28` panic shadow days, `30` warm-standby days) are advisory estimates under `E16 [OPEN]`.
+- Day targets (`14` standard parallel shadow days, `28` security-critical `panic` parallel shadow days in `P6`, and `30` warm-standby days with a clean snapshot before final removal) are project-owner-approved durations under resolved `E16` (`[BB-150]`, [`OPEN-QUESTIONS.md`](./OPEN-QUESTIONS.md) §2), matching the compiled-in `internal/gatecheck` defaults (`DefaultShadowDaysTarget = 14`, `DefaultPanicShadowDaysTarget = 28`, `DefaultStandbyDaysTarget = 30`).
+- Operational shadow-day tracking itself starts only when the project owner activates the shadow deployment. Because `internal/gatecheck` evaluates observed SQLite timestamp spans read-only without authorizing cut-over, the `synapse.replacement-gates.v1` wire/SQLite field `advisory_estimate_e16: true` (`0019_p8_coreupdate_gates.sql` `CHECK (advisory_estimate_e16 IN (1))`) and the pre-`[BB-150]` `E16 [OPEN]` label strings in `gatecheck` summaries/Markdown exports and the embedded `Readiness` tab banner remain unchanged in code for wire/schema compatibility.
 - Configurable targets must stay within `1` to `3650` days (`MaxDaysTarget = 3650`). Zero values resolve to the documented defaults.
 - `cutover_allowed` always remains `false`. No automated code path performs cut-over or decommissions a legacy service.
 - `overall_verdict` returns `ready_for_owner_review` only when all technical criteria across all eight tracks pass and the audit chain is valid and non-empty.
@@ -17,11 +18,11 @@ This document defines the read-only readiness gates and rollback procedures for 
 
 Every replacement track evaluates six criteria from `docs/ROADMAP.md` section 4:
 
-1. `shadow_run`: Observed UTC span across the track tables meets the advisory target (`14` days standard, `28` days for `panic_breakglass`). Marked `advisory_estimate_e16: true`.
+1. `shadow_run`: Observed UTC span across the track tables meets the owner-approved `E16` target (`14` days standard, `28` days for `panic_breakglass`; operational shadow-day tracking starts only when the project owner activates the shadow deployment). Emits `advisory_estimate_e16: true` in the `synapse.replacement-gates.v1` schema.
 2. `live_drill`: Verified real rows prove fault detection, delivery, triage, restore, break-glass verification, rollback, or sealed compliance artifacts exist in SQLite.
 3. `rollback_plan`: The track references a valid rollback anchor inside this document.
 4. `owner_signoff`: Always reports `pending_owner_signoff` with `owner_signoff_required: true`. This criterion never auto-passes.
-5. `warm_standby`: Always reports `parallel_active` with the advisory `30`-day standby target. This criterion never auto-passes.
+5. `warm_standby`: Always reports `parallel_active` with the owner-approved `30`-day warm-standby target (retired service kept stopped-but-ready with a clean snapshot before removal; emits `advisory_estimate_e16: true` in the `v1` schema). This criterion never auto-passes.
 6. `blackbox_audit`: Requires `audit.Verify` to confirm a valid, non-empty SHA-256 chain.
 
 ## Track 1 P3 health_status
@@ -51,7 +52,7 @@ Every replacement track evaluates six criteria from `docs/ROADMAP.md` section 4:
 ## Track 5 P6 panic_breakglass
 
 - Evidence tables: `panic_states`, `panic_drills`, plus `store.VerifyPanicActionChain` over `panic_action_log`.
-- Shadow window target: `28` days (`E16 [OPEN]` advisory estimate).
+- Shadow window target: `28` days (`E16` approved security-critical `P6` parallel shadow duration; operational shadow-day tracking starts upon owner activation).
 - Live drill requirement: At least one row in `panic_drills` with `verified = 1` and a valid, non-empty `panic_action_log` hash chain. An empty chain emits `panic_action_chain_empty`; a broken chain emits `panic_action_chain_invalid`.
 - Rollback procedure: Execute the documented out-of-band break-glass procedure directly over protected management access (`SSH` or `WireGuard`) and keep legacy emergency controls armed until the project owner approves retirement.
 
